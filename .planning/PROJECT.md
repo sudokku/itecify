@@ -8,6 +8,21 @@ iTECify is a real-time collaborative AI-powered coding sandbox. Multiple develop
 
 Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
 
+## Current Milestone: v1.1 Sandbox Execution Engine
+
+**Goal:** Build the complete Docker sandbox execution pipeline — from container lifecycle management through real-time bidirectional terminal I/O — producing a drop-in Terminal component for Dev 1 and sandbox:error events for Dev 3's AI fix flow.
+
+**Target features:**
+- Docker sandbox images with dev tools (Node.js 20 + Python 3.12, non-root, with typescript/tsx/nodemon and ipython/black/ruff)
+- SandboxManager: container create/start/destroy via dockerode with hard resource limits (256MB, 0.5 CPU, 100 PIDs)
+- Code executor: writeFiles (putArchive), executeWithTimeout (30s AbortController), streaming stdout/stderr
+- Container pool: pre-warm 2 containers/language on server start, 15-min idle timeout, SANDBOX_POOL_SIZE env var
+- Express + Socket.io server (port 3002): all sandbox/terminal events, project room broadcast
+- Bidirectional terminal: persistent bash session per container (stdin+stdout), not read-only
+- Terminal React component: xterm.js with fit + web-links addons, VS Dark theme, status bar, show/hide without destroying instance
+- Run button: language detection (JS/TS/MJS → node, .py → python), file sync → execute flow
+- Standalone test page (/sandbox-test): full pipeline test without React build
+
 ## Requirements
 
 ### Validated
@@ -26,6 +41,11 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 - [ ] Hocuspocus collaboration server (port 3001) with SQLite persistence
 - [ ] Express + Socket.io event server (port 3002) for terminal, sandbox, and AI events
 - [ ] Docker sandbox execution via dockerode with xterm.js terminal in frontend
+- [ ] Container pool: pre-warm 2 containers/language on server start, 15-min idle timeout (SANDBOX_POOL_SIZE)
+- [ ] Node.js sandbox image ships with typescript, tsx, nodemon globally installed (SBOX-07)
+- [ ] Python sandbox image ships with ipython, black, ruff, numpy, requests installed (IMG-03)
+- [ ] Root `build:sandbox-images` script builds itecify/node-sandbox and itecify/python-sandbox
+- [ ] Run button component with language detection (JS/TS/MJS → node, .py → python), file sync → execute
 - [ ] AI peer (packages/ai-peer) using Anthropic Claude API with Ollama local fallback
 - [ ] PostgreSQL + Prisma schema (User, Project, Session models)
 - [ ] NextAuth.js v5 authentication with GitHub OAuth
@@ -97,4 +117,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-28 — Phase 01 complete*
+*Last updated: 2026-03-28 — Milestone v1.1 Sandbox Execution Engine started*
