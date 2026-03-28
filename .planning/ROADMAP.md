@@ -12,7 +12,7 @@ iTECify is built in four sequential-then-parallel phases. Phase 1 locks the mono
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Monorepo Scaffold and Integration Contracts** - Lock the foundation every other package imports from
+- [x] **Phase 1: Monorepo Scaffold and Integration Contracts** - Lock the foundation every other package imports from (completed 2026-03-28)
 - [ ] **Phase 2: Real-Time Collaboration Core** - Multi-user editor, auth, presence, and project management
 - [ ] **Phase 3: Docker Sandbox and Terminal** - Live code execution in isolated containers with xterm.js terminal
 - [ ] **Phase 4: AI Peer Integration** - AI as a Y.js peer writing directly into the shared document
@@ -36,7 +36,7 @@ Plans:
 - [x] 01-02-PLAN.md — Shared integration contracts (packages/shared + ai-peer stub)
 - [x] 01-03-PLAN.md — Server stubs, Prisma schema, test HTML, Docker images
 - [x] 01-04-PLAN.md — Next.js app with shadcn/ui and route groups
-- [ ] 01-05-PLAN.md — Integration wiring (npm install, workspace verification)
+- [x] 01-05-PLAN.md — Integration wiring (npm install, workspace verification)
 
 **UI hint**: yes
 
@@ -84,7 +84,7 @@ Phases 2 and 3 can be developed in parallel after Phase 1. Phase 4 requires Phas
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Monorepo Scaffold and Integration Contracts | 3/5 | In Progress|  |
+| 1. Monorepo Scaffold and Integration Contracts | 5/5 | Complete   | 2026-03-28 |
 | 2. Real-Time Collaboration Core | 0/? | Not started | - |
 | 3. Docker Sandbox and Terminal | 0/? | Not started | - |
 | 4. AI Peer Integration | 0/? | Not started | - |
