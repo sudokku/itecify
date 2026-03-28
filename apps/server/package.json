@@ -7,8 +7,11 @@
     "dev:express": "tsx watch src/express.ts"
   },
   "dependencies": {
+    "@hocuspocus/extension-sqlite": "^3.4.4",
+    "@hocuspocus/server": "^3.4.4",
     "@itecify/shared": "*",
     "@prisma/adapter-pg": "^7.6.0",
+    "jose": "^6.2.2",
     "pg": "^8.20.0"
   },
   "devDependencies": {

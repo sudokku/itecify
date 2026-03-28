@@ -24,6 +24,9 @@ Thumbs.db
 # Docker
 postgres_data/
 
+# Hocuspocus SQLite
+apps/server/data/
+
 # Debug
 npm-debug.log*
 *.tsbuildinfo
