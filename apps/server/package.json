@@ -7,10 +7,14 @@
     "dev:express": "tsx watch src/express.ts"
   },
   "dependencies": {
-    "@itecify/shared": "*"
+    "@itecify/shared": "*",
+    "@prisma/adapter-pg": "^7.6.0",
+    "pg": "^8.20.0"
   },
   "devDependencies": {
-    "typescript": "^6.0.2",
-    "@types/node": "^25.5.0"
+    "@prisma/config": "^7.6.0",
+    "@types/node": "^25.5.0",
+    "prisma": "^7.6.0",
+    "typescript": "^6.0.2"
   }
 }

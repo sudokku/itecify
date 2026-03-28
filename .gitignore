@@ -21,9 +21,6 @@ out/
 .DS_Store
 Thumbs.db
 
-# Prisma
-apps/server/prisma/migrations/
-
 # Docker
 postgres_data/
 
