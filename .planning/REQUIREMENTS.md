@@ -14,6 +14,7 @@
 - [x] **INFRA-05**: `.env.example` documents all environment variables used across the entire monorepo
 - [x] **INFRA-06**: `CLAUDE.md` documents monorepo structure, conventions, port assignments, and architecture for Claude Code context
 - [x] **INFRA-07**: `CONTRIBUTING.md` documents branch naming conventions (`feat/collab-*`, `feat/sandbox-*`, `feat/ai-*`) and PR process
+- [ ] **INFRA-08**: Root `package.json` includes `build:sandbox-images` script that builds `itecify/node-sandbox` and `itecify/python-sandbox`; root `package.json` `overrides` pins `tar-stream` to `^2.2.0` to prevent v3 from breaking `dockerode`'s `putArchive`
 
 ### Shared Contracts
 
@@ -22,6 +23,8 @@
 - [x] **SHARED-03**: `packages/shared/src/ai-types.ts` exports `AIModel`, `AIServiceRequest`, `AIServiceResponse`, and `AIProviderStatus` exactly as specified
 - [x] **SHARED-04**: `packages/shared/src/constants.ts` exports `PORTS`, `SANDBOX`, and `AI_PEER` constants exactly as specified
 - [x] **SHARED-05**: `packages/shared` is importable by all apps and packages as a workspace dependency
+- [ ] **SHARED-06**: `packages/shared/src/socket-events.ts` `ClientToServerEvents` includes `sandbox:run(projectId, files, entrypoint, language)`, `sandbox:stop(projectId)`, and `terminal:resize(cols, rows)` events
+- [ ] **SHARED-07**: `packages/shared/src/socket-events.ts` `ServerToClientEvents` includes `sandbox:error(projectId, message, stderr?)` event with stderr content for AI error-fix integration
 
 ### Authentication
 
@@ -62,6 +65,7 @@
 - [ ] **SBOX-04**: User can kill a running sandbox container
 - [ ] **SBOX-05**: Sandbox status changes (`creating`, `running`, `idle`, `stopped`, `error`) are broadcast to the client via `sandbox:status` event
 - [ ] **SBOX-06**: Zombie containers are cleaned up automatically (sweeper runs on server startup and idle timeout)
+- [ ] **SBOX-07**: Container pool pre-warms `SANDBOX_POOL_SIZE` containers per language on server start (default: 2 per language); `acquire()` is synchronous with no `await` between availability check and allocation; waiter queue with 10-second timeout handles pool exhaustion; `drain()` gracefully shuts down all pool containers on server exit
 
 ### Terminal
 
@@ -69,6 +73,7 @@
 - [ ] **TERM-02**: Terminal input (keystrokes) is sent to the container via `terminal:input` Socket.io event
 - [ ] **TERM-03**: Terminal output (stdout/stderr) is received from the container via `terminal:output` Socket.io event and rendered in xterm.js
 - [ ] **TERM-04**: Terminal panel can be shown/hidden without destroying the xterm.js instance
+- [ ] **TERM-05**: Run button component detects language from active file extension (`.ts`/`.js`/`.mjs` → `node`/`tsx`, `.py` → `python3`); syncs file content into container via `sandbox:run`; is disabled while execution is in progress and re-enabled on `sandbox:status → 'idle'`
 
 ### AI Peer
 
@@ -104,6 +109,8 @@
 
 - [x] **IMG-01**: `packages/sandbox-images/node/Dockerfile` builds a Node.js slim image running as a non-root user
 - [x] **IMG-02**: `packages/sandbox-images/python/Dockerfile` builds a Python slim image running as a non-root user
+- [ ] **IMG-03**: Node.js sandbox image (`itecify/node-sandbox`) includes `typescript`, `tsx`, and `nodemon` globally installed; `CMD` is `["bash"]` for interactive shell
+- [ ] **IMG-04**: Python sandbox image (`itecify/python-sandbox`) includes `ipython`, `black`, `ruff`, `numpy`, and `requests` installed; `CMD` is `["bash"]` for interactive shell
 
 ---
 
@@ -227,4 +234,4 @@
 
 ---
 *Requirements defined: 2026-03-28*
-*Last updated: 2026-03-28 — traceability finalized after roadmap creation*
+*Last updated: 2026-03-28 — v1.1 requirements added (IMG-03, IMG-04, INFRA-08, SHARED-06, SHARED-07, SBOX-07, TERM-05)*
