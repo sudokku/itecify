@@ -33,8 +33,8 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 
 ### Active (v1.1 — Dev 1 Scope)
 
-- [ ] Hocuspocus collaboration server (port 3001) with SQLite persistence and JWT auth
-- [ ] Y.Doc initialization with default structure (files, fileTree, ai-suggestions, metadata)
+- [x] Hocuspocus collaboration server (port 3001) with SQLite persistence and JWT auth — *Validated in Phase 06: hocuspocus-server*
+- [x] Y.Doc initialization with default structure (files, fileTree, ai-suggestions, metadata) — *Validated in Phase 06: hocuspocus-server*
 - [ ] Monaco Editor integration with Y.js CRDT collaboration (y-monaco, y-websocket client → port 3001)
 - [ ] Multi-cursor awareness with colored cursors and name tooltips
 - [ ] Presence bar showing connected user avatars
@@ -115,4 +115,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-28 — Phase 05 complete: Auth.js v5 + WS token bridge*
+*Last updated: 2026-03-29 — Phase 06 complete: Hocuspocus v3 server with JWT auth, SQLite persistence, Y.Doc seeding*
