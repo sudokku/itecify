@@ -97,13 +97,13 @@
 
 - [ ] **SRV-01**: Hocuspocus server runs on port 3001 with no Socket.io — Y.js WebSocket only
 - [ ] **SRV-02**: Express server runs on port 3002 with Socket.io and REST routes (`/api/*`)
-- [ ] **SRV-03**: Prisma schema defines User, Project, and Session models compatible with NextAuth.js v5
-- [ ] **SRV-04**: Standalone test HTML stubs exist: `apps/server/test/sandbox-test.html` and `apps/server/test/ai-test.html`
+- [x] **SRV-03**: Prisma schema defines User, Project, and Session models compatible with NextAuth.js v5
+- [x] **SRV-04**: Standalone test HTML stubs exist: `apps/server/test/sandbox-test.html` and `apps/server/test/ai-test.html`
 
 ### Sandbox Docker Images
 
-- [ ] **IMG-01**: `packages/sandbox-images/node/Dockerfile` builds a Node.js slim image running as a non-root user
-- [ ] **IMG-02**: `packages/sandbox-images/python/Dockerfile` builds a Python slim image running as a non-root user
+- [x] **IMG-01**: `packages/sandbox-images/node/Dockerfile` builds a Node.js slim image running as a non-root user
+- [x] **IMG-02**: `packages/sandbox-images/python/Dockerfile` builds a Python slim image running as a non-root user
 
 ---
 
@@ -170,10 +170,10 @@
 | SHARED-03 | Phase 1 | Complete |
 | SHARED-04 | Phase 1 | Complete |
 | SHARED-05 | Phase 1 | Complete |
-| SRV-03 | Phase 1 | Pending |
-| SRV-04 | Phase 1 | Pending |
-| IMG-01 | Phase 1 | Pending |
-| IMG-02 | Phase 1 | Pending |
+| SRV-03 | Phase 1 | Complete |
+| SRV-04 | Phase 1 | Complete |
+| IMG-01 | Phase 1 | Complete |
+| IMG-02 | Phase 1 | Complete |
 | UI-01 | Phase 1 | Pending |
 | UI-03 | Phase 1 | Pending |
 | AUTH-01 | Phase 2 | Pending |

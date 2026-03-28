@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 01-02-PLAN.md — integration contracts (packages/shared + ai-peer stub)
-last_updated: "2026-03-28T16:16:37.318Z"
+stopped_at: Completed 01-03-PLAN.md — server workspace stubs and sandbox Docker images
+last_updated: "2026-03-28T16:16:50.581Z"
 last_activity: 2026-03-28
 progress:
   total_phases: 4
@@ -54,6 +54,7 @@ Progress: [░░░░░░░░░░] 0%
 *Updated after each plan completion*
 | Phase 01-monorepo-scaffold-and-integration-contracts P01 | 2 | 2 tasks | 7 files |
 | Phase 01-monorepo-scaffold-and-integration-contracts P02 | 2 | 2 tasks | 10 files |
+| Phase 01-monorepo-scaffold-and-integration-contracts P03 | 3 | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -69,6 +70,8 @@ Recent decisions affecting current work:
 - [Phase 01-monorepo-scaffold-and-integration-contracts]: tsconfig strict: true only (no extra flags) — reduces friction while maintaining type safety (D-01)
 - [Phase 01-monorepo-scaffold-and-integration-contracts]: Parallel fire dev startup (docker-compose up -d + concurrently, no wait-on) — Prisma/pg clients handle connection retries natively (D-06)
 - [Phase 01-monorepo-scaffold-and-integration-contracts]: Live-types pattern for @itecify/shared: exports field points to ./src/index.ts, no build step needed in scaffold phase
+- [Phase 01-monorepo-scaffold-and-integration-contracts]: moduleResolution: node for server tsconfig — CommonJS Node.js runtime requires node resolution, not bundler
+- [Phase 01-monorepo-scaffold-and-integration-contracts]: @db.Text on OAuth token fields (refresh_token, access_token, id_token) — prevents PostgreSQL VARCHAR(255) truncation
 
 ### Pending Todos
 
@@ -81,6 +84,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-28T16:16:21.517Z
-Stopped at: Completed 01-02-PLAN.md — integration contracts (packages/shared + ai-peer stub)
+Last session: 2026-03-28T16:16:50.577Z
+Stopped at: Completed 01-03-PLAN.md — server workspace stubs and sandbox Docker images
 Resume file: None
