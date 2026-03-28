@@ -1,0 +1,15 @@
+{
+  "name": "@itecify/shared",
+  "version": "0.0.1",
+  "private": true,
+  "exports": {
+    ".": {
+      "itecify-source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "main": "./src/index.ts",
+  "devDependencies": {
+    "typescript": "^6.0.2"
+  }
+}
