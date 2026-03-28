@@ -1,7 +1,70 @@
-import { createServer } from 'http'
+import { mkdirSync } from 'fs'
+import { dirname, resolve } from 'path'
+import { Server } from '@hocuspocus/server'
+import { SQLite } from '@hocuspocus/extension-sqlite'
+import { jwtVerify } from 'jose'
+import { YDOC_KEYS, PORTS } from '@itecify/shared'
 
-const PORT = process.env.HOCUSPOCUS_PORT ?? 3001
-
-createServer().listen(Number(PORT), () =>
-  console.log(`Hocuspocus stub: port ${PORT}`)
+const DB_PATH = resolve(
+  process.env.HOCUSPOCUS_DB_PATH ?? 'apps/server/data/hocuspocus.db'
 )
+
+// Auto-create data directory — zero manual setup for new developers
+mkdirSync(dirname(DB_PATH), { recursive: true })
+
+const server = new Server({
+  port: PORTS.HOCUSPOCUS, // 3001
+  debounce: 2000, // 2s debounce within the 2-5s locked range
+  maxDebounce: 10000, // never defer more than 10s
+
+  extensions: [new SQLite({ database: DB_PATH })],
+
+  async onAuthenticate(data) {
+    const { token, documentName } = data
+
+    if (!token) {
+      console.log(`[hocuspocus] Auth rejected: no token | room=${documentName}`)
+      throw new Error('Unauthorized') // triggers close code 4401
+    }
+
+    try {
+      const secret = new TextEncoder().encode(process.env.AUTH_SECRET!)
+      const { payload } = await jwtVerify(token, secret, { algorithms: ['HS256'] })
+      const userId = payload.sub as string
+
+      console.log(`[hocuspocus] Auth OK: userId=${userId} room=${documentName}`)
+      return { userId } // merged into data.context for downstream hooks
+    } catch {
+      console.log(
+        `[hocuspocus] Auth rejected: invalid/expired JWT | room=${documentName}`
+      )
+      throw new Error('Unauthorized') // triggers close code 4401
+    }
+  },
+
+  async onLoadDocument(data) {
+    const { document, documentName } = data
+
+    // Only seed if this is a brand-new room (no persisted data from SQLite)
+    if (document.isEmpty(YDOC_KEYS.FILES)) {
+      console.log(`[hocuspocus] Seeding new room: ${documentName}`)
+
+      document.getMap(YDOC_KEYS.FILES) // Y.Map<Y.Text>
+      document.getArray(YDOC_KEYS.FILE_TREE) // Y.Array<FileNode>
+      document.getMap(YDOC_KEYS.AI_SUGGESTIONS) // Y.Map<AISuggestion>
+
+      const metadata = document.getMap(YDOC_KEYS.METADATA)
+      metadata.set('createdAt', Date.now())
+    }
+  },
+
+  async onConnect(data) {
+    console.log(`[hocuspocus] Connect: room=${data.documentName}`)
+  },
+
+  async onDisconnect(data) {
+    console.log(`[hocuspocus] Disconnect: room=${data.documentName}`)
+  },
+})
+
+server.listen()
