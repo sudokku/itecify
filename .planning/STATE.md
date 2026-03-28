@@ -2,16 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Collaborative Editor Core
-status: planning
-stopped_at: Phase 5 context gathered
-last_updated: "2026-03-28T20:37:41.284Z"
-last_activity: 2026-03-28 — v1.1 roadmap created (Phases 5-8)
+status: unknown
+stopped_at: Completed 05-01-PLAN.md
+last_updated: "2026-03-28T21:07:41.541Z"
 progress:
   total_phases: 4
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  total_plans: 3
+  completed_plans: 1
 ---
 
 # Project State
@@ -21,16 +19,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-28)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Milestone v1.1 — Phase 5: Auth Foundation and WS Token Bridge
+**Current focus:** Phase 05 — auth-foundation-and-ws-token-bridge
 
 ## Current Position
 
-Phase: 5 of 8 (Auth Foundation and WS Token Bridge)
-Plan: —
-Status: Ready to plan
-Last activity: 2026-03-28 — v1.1 roadmap created (Phases 5-8)
-
-Progress: [░░░░░░░░░░] 0%
+Phase: 05 (auth-foundation-and-ws-token-bridge) — EXECUTING
+Plan: 1 of 3
 
 ## Performance Metrics
 
@@ -47,6 +41,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 1 (v1.0) | 5 | ~15 min | ~3 min |
 
 *Updated after each plan completion*
+| Phase 05-auth-foundation-and-ws-token-bridge P01 | 15 | 2 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -59,6 +54,9 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 1]: @db.Text on OAuth token fields — prevents PostgreSQL VARCHAR(255) truncation
 - [v1.1 roadmap]: Auth.js split config mandatory from Phase 5 day one — retrofitting after RSC/middleware exists requires touching every file calling auth()
 - [v1.1 roadmap]: WS token bridge (/api/auth/ws-token) is the sole coupling point between Next.js and Hocuspocus — both share only AUTH_SECRET
+- [Phase 05]: Prisma v7 breaking change: datasource URL moved to prisma.config.ts defineConfig() — schema.prisma datasource block no longer accepts url field
+- [Phase 05]: Auth.js split config mandatory: auth.config.ts (Edge-safe, no Prisma) + auth.ts (full, PrismaAdapter + JWT)
+- [Phase 05]: Next.js apps override declaration:false in tsconfig — base tsconfig has declaration:true for packages, not apps
 
 ### Pending Todos
 
@@ -71,6 +69,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-28T20:37:41.281Z
-Stopped at: Phase 5 context gathered
-Resume file: .planning/phases/05-auth-foundation-and-ws-token-bridge/05-CONTEXT.md
+Last session: 2026-03-28T21:07:41.537Z
+Stopped at: Completed 05-01-PLAN.md
+Resume file: None

@@ -29,8 +29,8 @@
 - [ ] **AUTH-02**: User session persists across browser refresh
 - [ ] **AUTH-03**: Unauthenticated users are redirected to login page
 - [ ] **AUTH-04**: Auth session token is available server-side (RSC) and client-side without duplication
-- [ ] **AUTH-05**: Auth.js split-config (auth.config.ts + auth.ts) supports Edge Runtime middleware without Prisma import
-- [ ] **AUTH-06**: Account + VerificationToken Prisma models exist for OAuth flow
+- [x] **AUTH-05**: Auth.js split-config (auth.config.ts + auth.ts) supports Edge Runtime middleware without Prisma import
+- [x] **AUTH-06**: Account + VerificationToken Prisma models exist for OAuth flow
 
 ### WS Token Bridge
 
@@ -196,8 +196,8 @@
 | AUTH-02 | Phase 5 | Pending |
 | AUTH-03 | Phase 5 | Pending |
 | AUTH-04 | Phase 5 | Pending |
-| AUTH-05 | Phase 5 | Pending |
-| AUTH-06 | Phase 5 | Pending |
+| AUTH-05 | Phase 5 | Complete |
+| AUTH-06 | Phase 5 | Complete |
 | WSTK-01 | Phase 5 | Pending |
 | PROJ-01 | Phase 8 | Pending |
 | PROJ-02 | Phase 8 | Pending |
