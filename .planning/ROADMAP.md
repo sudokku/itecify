@@ -70,10 +70,11 @@ Plans:
   2. Code edits made in a room are synchronized to all connected clients via Y.js CRDT with no observable conflict
   3. After a server restart, a client reconnecting to a room sees the same document content that existed before the restart (SQLite persistence)
   4. A newly created room contains the four canonical Y.Doc keys (`files`, `fileTree`, `ai-suggestions`, `metadata`) without requiring client-side initialization
-**Plans**: 1 plan
+**Plans**: 2 plans
 
 Plans:
-- [ ] 06-01-PLAN.md — Hocuspocus server with JWT auth, SQLite persistence, and Y.Doc seeding
+- [x] 06-01-PLAN.md — Hocuspocus server with JWT auth, SQLite persistence, and Y.Doc seeding
+- [ ] 06-02-PLAN.md — Transport-level JWT gate via onUpgrade hook (gap closure)
 
 ### Phase 7: Collaborative Editor, File System, and Presence
 **Goal**: Multiple users simultaneously editing the same project see each other's cursors, can create and navigate files via a shared file tree, and the editor layout provides structural placeholder panels for the terminal and AI peer
@@ -106,6 +107,6 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 |-------|-----------|----------------|--------|-----------|
 | 1. Monorepo Scaffold and Integration Contracts | v1.0 | 5/5 | Complete | 2026-03-28 |
 | 5. Auth Foundation and WS Token Bridge | v1.1 | 3/3 | Complete | 2026-03-28 |
-| 6. Hocuspocus Server | 1/1 | Complete   | 2026-03-28 | - |
+| 6. Hocuspocus Server | v1.1 | 1/2 | Gap closure | - |
 | 7. Collaborative Editor, File System, and Presence | v1.1 | 0/? | Not started | - |
 | 8. Dashboard and Project Management | v1.1 | 0/? | Not started | - |
