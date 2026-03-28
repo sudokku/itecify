@@ -14,7 +14,7 @@
 - [x] **INFRA-05**: `.env.example` documents all environment variables used across the entire monorepo
 - [x] **INFRA-06**: `CLAUDE.md` documents monorepo structure, conventions, port assignments, and architecture for Claude Code context
 - [x] **INFRA-07**: `CONTRIBUTING.md` documents branch naming conventions (`feat/collab-*`, `feat/sandbox-*`, `feat/ai-*`) and PR process
-- [ ] **INFRA-08**: Root `package.json` includes `build:sandbox-images` script that builds `itecify/node-sandbox` and `itecify/python-sandbox`; root `package.json` `overrides` pins `tar-stream` to `^2.2.0` to prevent v3 from breaking `dockerode`'s `putArchive`
+- [x] **INFRA-08**: Root `package.json` includes `build:sandbox-images` script that builds `itecify/node-sandbox` and `itecify/python-sandbox`; root `package.json` `overrides` pins `tar-stream` to `^2.2.0` to prevent v3 from breaking `dockerode`'s `putArchive`
 
 ### Shared Contracts
 
@@ -109,8 +109,8 @@
 
 - [x] **IMG-01**: `packages/sandbox-images/node/Dockerfile` builds a Node.js slim image running as a non-root user
 - [x] **IMG-02**: `packages/sandbox-images/python/Dockerfile` builds a Python slim image running as a non-root user
-- [ ] **IMG-03**: Node.js sandbox image (`itecify/node-sandbox`) includes `typescript`, `tsx`, and `nodemon` globally installed; `CMD` is `["bash"]` for interactive shell
-- [ ] **IMG-04**: Python sandbox image (`itecify/python-sandbox`) includes `ipython`, `black`, `ruff`, `numpy`, and `requests` installed; `CMD` is `["bash"]` for interactive shell
+- [x] **IMG-03**: Node.js sandbox image (`itecify/node-sandbox`) includes `typescript`, `tsx`, and `nodemon` globally installed; `CMD` is `["bash"]` for interactive shell
+- [x] **IMG-04**: Python sandbox image (`itecify/python-sandbox`) includes `ipython`, `black`, `ruff`, `numpy`, and `requests` installed; `CMD` is `["bash"]` for interactive shell
 
 ---
 
@@ -172,7 +172,7 @@
 | INFRA-05 | Phase 1 | Complete |
 | INFRA-06 | Phase 1 | Complete |
 | INFRA-07 | Phase 1 | Complete |
-| INFRA-08 | Phase 9 | Pending |
+| INFRA-08 | Phase 9 | Complete |
 | SHARED-01 | Phase 1 | Complete |
 | SHARED-02 | Phase 1 | Complete |
 | SHARED-03 | Phase 1 | Complete |
@@ -184,8 +184,8 @@
 | SRV-04 | Phase 1 | Complete |
 | IMG-01 | Phase 1 | Complete |
 | IMG-02 | Phase 1 | Complete |
-| IMG-03 | Phase 9 | Pending |
-| IMG-04 | Phase 9 | Pending |
+| IMG-03 | Phase 9 | Complete |
+| IMG-04 | Phase 9 | Complete |
 | UI-01 | Phase 1 | Complete |
 | UI-03 | Phase 1 | Complete |
 | AUTH-01 | Phase 2 | Pending |

@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Completed 09-02-PLAN.md
-last_updated: "2026-03-28T22:25:12.162Z"
-last_activity: 2026-03-28
+last_updated: "2026-03-29T00:00:00.000Z"
+last_activity: 2026-03-29
 progress:
   total_phases: 9
   completed_phases: 1
@@ -26,9 +26,9 @@ See: .planning/PROJECT.md (updated 2026-03-28)
 ## Current Position
 
 Phase: 09 (sandbox-images-and-socket-contracts) — EXECUTING
-Plan: 2 of 2
-Status: Ready to execute
-Last activity: 2026-03-28
+Plan: 2 of 2 complete
+Status: Awaiting verification
+Last activity: 2026-03-29
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -64,7 +64,8 @@ Prior milestone (v1.0) performance for reference:
 | Phase 01-monorepo-scaffold-and-integration-contracts P03 | 3 | 2 tasks | 9 files |
 | Phase 01-monorepo-scaffold-and-integration-contracts P04 | 6m 26s | 2 tasks | 13 files |
 | Phase 01 P05 | 5m | 1 tasks | 1 files |
-| Phase 09 P02 | 51s | 2 tasks | 1 files |
+| Phase 09-sandbox-images-and-socket-contracts P01 | 1m 24s | 2 tasks | 3 files |
+| Phase 09-sandbox-images-and-socket-contracts P02 | 51s | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -87,6 +88,9 @@ Recent decisions affecting current work:
 - [Phase 01]: Live-types pattern retained: @itecify/shared exports ./src/index.ts directly — no compile step needed in scaffold phase
 - [Phase 09]: language: 'node' | 'python' union enforced at compile time for sandbox:run — TypeScript catches unknown languages early (D-02)
 - [Phase 09]: files: Record<string, string> inline in sandbox:run — no named alias, consistent with Y.Map<Y.Text> string exposure pattern (D-01)
+- [Phase 09]: Sandbox images use unpinned global installs (typescript tsx nodemon; ipython black ruff numpy requests) — freshness > reproducibility for dev sandboxes
+- [Phase 09]: tar-stream@^2.2.0 override in npm overrides field — prevents dockerode transitive v3 resolution that breaks putArchive
+- [Phase 09]: build:sandbox-images is inline sequential docker build in package.json — fails fast, no extra tooling
 
 ### Pending Todos
 
@@ -101,6 +105,6 @@ Recent decisions affecting current work:
 
 ## Session Continuity
 
-Last session: 2026-03-28T22:25:12.158Z
-Stopped at: Completed 09-02-PLAN.md
+Last session: 2026-03-29T00:00:00.000Z
+Stopped at: Completed 09-02-PLAN.md — both phase 9 plans done, awaiting verification
 Resume file: None

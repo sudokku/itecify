@@ -84,7 +84,7 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 09-01-PLAN.md — Upgrade sandbox Docker images with dev tooling and add build script
+- [x] 09-01-PLAN.md — Upgrade sandbox Docker images with dev tooling and add build script
 - [x] 09-02-PLAN.md — Extend socket event contracts with sandbox execution events
 
 ### Phase 10: SandboxManager and CodeExecutor
@@ -159,7 +159,7 @@ Phase 9 starts v1.1 (Dev 2 branch). Phases 10 and 11 build the server-side pipel
 | 2. Real-Time Collaboration Core | 0/? | Future milestone (Dev 1) | - |
 | 4. AI Peer Integration | 0/? | Future milestone | - |
 | 5–8. (Reserved — Dev 1 collaboration branch) | — | Parallel branch | - |
-| 9. Sandbox Images and Socket Contracts | 1/2 | In Progress|  |
+| 9. Sandbox Images and Socket Contracts | 2/2 | In Progress | - |
 | 10. SandboxManager and CodeExecutor | 0/? | Not started | - |
 | 11. Container Pool | 0/? | Not started | - |
 | 12. Express and Socket.io Server | 0/? | Not started | - |
