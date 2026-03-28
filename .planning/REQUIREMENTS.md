@@ -47,12 +47,12 @@
 ### Real-Time Collaboration
 
 - [ ] **COLLAB-01**: Multiple users can open the same project and edit code simultaneously in a shared Monaco Editor
-- [ ] **COLLAB-02**: Code changes are synchronized in real time via Y.js CRDT on Hocuspocus (port 3001)
-- [ ] **COLLAB-03**: Y.Doc persists to SQLite via Hocuspocus extension so sessions survive server restart
-- [ ] **COLLAB-04**: Each file in the project maps to a `Y.Text` entry in `Y.Map("files")` keyed by filename
-- [ ] **COLLAB-05**: File tree structure is stored in `Y.Array("fileTree")` and reflects the current project file structure
+- [x] **COLLAB-02**: Code changes are synchronized in real time via Y.js CRDT on Hocuspocus (port 3001)
+- [x] **COLLAB-03**: Y.Doc persists to SQLite via Hocuspocus extension so sessions survive server restart
+- [x] **COLLAB-04**: Each file in the project maps to a `Y.Text` entry in `Y.Map("files")` keyed by filename
+- [x] **COLLAB-05**: File tree structure is stored in `Y.Array("fileTree")` and reflects the current project file structure
 - [ ] **COLLAB-06**: User can create, rename, and delete files within the editor; changes propagate to all peers via Y.Doc
-- [ ] **COLLAB-07**: Y.Doc initialized with default structure (files, fileTree, ai-suggestions, metadata) on first room load
+- [x] **COLLAB-07**: Y.Doc initialized with default structure (files, fileTree, ai-suggestions, metadata) on first room load
 
 ### Presence
 
@@ -107,7 +107,7 @@
 
 ### Server Shell
 
-- [ ] **SRV-01**: Hocuspocus server runs on port 3001 with no Socket.io — Y.js WebSocket only
+- [x] **SRV-01**: Hocuspocus server runs on port 3001 with no Socket.io — Y.js WebSocket only
 - [ ] **SRV-02**: Express server runs on port 3002 with Socket.io and REST routes (`/api/*`)
 - [x] **SRV-03**: Prisma schema defines User, Project, and Session models compatible with NextAuth.js v5
 - [x] **SRV-04**: Standalone test HTML stubs exist: `apps/server/test/sandbox-test.html` and `apps/server/test/ai-test.html`
@@ -205,16 +205,16 @@
 | PROJ-04 | Phase 8 | Pending |
 | PROJ-05 | Phase 8 | Pending |
 | COLLAB-01 | Phase 7 | Pending |
-| COLLAB-02 | Phase 6 | Pending |
-| COLLAB-03 | Phase 6 | Pending |
-| COLLAB-04 | Phase 6 | Pending |
-| COLLAB-05 | Phase 6 | Pending |
+| COLLAB-02 | Phase 6 | Complete |
+| COLLAB-03 | Phase 6 | Complete |
+| COLLAB-04 | Phase 6 | Complete |
+| COLLAB-05 | Phase 6 | Complete |
 | COLLAB-06 | Phase 7 | Pending |
-| COLLAB-07 | Phase 6 | Pending |
+| COLLAB-07 | Phase 6 | Complete |
 | PRES-01 | Phase 7 | Pending |
 | PRES-02 | Phase 7 | Pending |
 | PRES-03 | Phase 7 | Pending |
-| SRV-01 | Phase 6 | Pending |
+| SRV-01 | Phase 6 | Complete |
 | SRV-02 | Phase TBD (Dev 2 milestone) | Pending |
 | UI-02 | Phase 7 | Pending |
 | UI-04 | Phase 7 | Pending |

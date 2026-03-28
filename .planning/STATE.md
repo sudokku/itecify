@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Collaborative Editor Core
 status: unknown
-stopped_at: Phase 6 context gathered
-last_updated: "2026-03-28T22:26:18.925Z"
+stopped_at: Completed 06-01-PLAN.md
+last_updated: "2026-03-28T22:45:13.858Z"
 progress:
   total_phases: 4
-  completed_phases: 1
-  total_plans: 3
-  completed_plans: 3
+  completed_phases: 2
+  total_plans: 4
+  completed_plans: 4
 ---
 
 # Project State
@@ -19,12 +19,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-28)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Phase 05 — auth-foundation-and-ws-token-bridge
+**Current focus:** Phase 06 — hocuspocus-server
 
 ## Current Position
 
-Phase: 05 (auth-foundation-and-ws-token-bridge) — COMPLETE
-Plan: 3 of 3 (all plans complete)
+Phase: 06 (hocuspocus-server) — EXECUTING
+Plan: 1 of 1
 
 ## Performance Metrics
 
@@ -44,6 +44,7 @@ Plan: 3 of 3 (all plans complete)
 | Phase 05-auth-foundation-and-ws-token-bridge P01 | 15 | 2 tasks | 13 files |
 | Phase 05-auth-foundation-and-ws-token-bridge P02 | 2 | 2 tasks | 5 files |
 | Phase 05-auth-foundation-and-ws-token-bridge P03 | 5 | 1 task | 1 file |
+| Phase 06 P01 | 2 | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -63,6 +64,8 @@ Plan: 3 of 3 (all plans complete)
 - [Phase 05 Plan 02]: Login error display inline on card (no dedicated /error page) — avoids extra route complexity
 - [Phase 05 Plan 03]: Minimal JWT claims (sub + exp only) for WS token — Hocuspocus needs only user identity, no extra claims
 - [Phase 05 Plan 03]: AUTH_SECRET is the sole shared secret between Next.js and Hocuspocus — no additional WS-specific secret needed
+- [Phase 06]: Skip SQLite WAL mode: @hocuspocus/extension-sqlite@3.4.4 uses sqlite3 async driver, WAL non-trivial and unnecessary at 2-5 users
+- [Phase 06]: tsconfig ignoreDeprecations:6.0 added to suppress TypeScript 6.x moduleResolution:node deprecation error in apps/server
 
 ### Pending Todos
 
@@ -75,6 +78,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-28T22:26:18.921Z
-Stopped at: Phase 6 context gathered
-Resume file: .planning/phases/06-hocuspocus-server/06-CONTEXT.md
+Last session: 2026-03-28T22:45:13.855Z
+Stopped at: Completed 06-01-PLAN.md
+Resume file: None
