@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: planning
-stopped_at: Phase 9 context gathered
-last_updated: "2026-03-28T22:10:23.831Z"
-last_activity: 2026-03-28 — Milestone v1.1 roadmap created (Phases 9–14; phases 5–8 reserved for Dev 1 collaboration branch)
+status: executing
+stopped_at: Completed 09-02-PLAN.md
+last_updated: "2026-03-28T22:25:12.162Z"
+last_activity: 2026-03-28
 progress:
   total_phases: 9
   completed_phases: 1
-  total_plans: 5
-  completed_plans: 5
+  total_plans: 7
+  completed_plans: 6
   percent: 0
 ---
 
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-28)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Phase 9 — Sandbox Images and Socket Contracts
+**Current focus:** Phase 09 — sandbox-images-and-socket-contracts
 
 ## Current Position
 
-Phase: 9 — Sandbox Images and Socket Contracts
-Plan: Not started
-Status: Planning (roadmap created, plan not yet started)
-Last activity: 2026-03-28 — Milestone v1.1 roadmap created (Phases 9–14; phases 5–8 reserved for Dev 1 collaboration branch)
+Phase: 09 (sandbox-images-and-socket-contracts) — EXECUTING
+Plan: 2 of 2
+Status: Ready to execute
+Last activity: 2026-03-28
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -64,6 +64,7 @@ Prior milestone (v1.0) performance for reference:
 | Phase 01-monorepo-scaffold-and-integration-contracts P03 | 3 | 2 tasks | 9 files |
 | Phase 01-monorepo-scaffold-and-integration-contracts P04 | 6m 26s | 2 tasks | 13 files |
 | Phase 01 P05 | 5m | 1 tasks | 1 files |
+| Phase 09 P02 | 51s | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -84,6 +85,8 @@ Recent decisions affecting current work:
 - [Phase 01-monorepo-scaffold-and-integration-contracts]: shadcn/ui v4 uses base-nova internally; components.json retains new-york+zinc strings for design traceability per D-02/D-03
 - [Phase 01-monorepo-scaffold-and-integration-contracts]: editor/[id]/page.tsx uses async params type (Promise<{id: string}>) per Next.js 15+ convention
 - [Phase 01]: Live-types pattern retained: @itecify/shared exports ./src/index.ts directly — no compile step needed in scaffold phase
+- [Phase 09]: language: 'node' | 'python' union enforced at compile time for sandbox:run — TypeScript catches unknown languages early (D-02)
+- [Phase 09]: files: Record<string, string> inline in sandbox:run — no named alias, consistent with Y.Map<Y.Text> string exposure pattern (D-01)
 
 ### Pending Todos
 
@@ -98,6 +101,6 @@ Recent decisions affecting current work:
 
 ## Session Continuity
 
-Last session: 2026-03-28T22:10:23.821Z
-Stopped at: Phase 9 context gathered
-Resume file: .planning/phases/09-sandbox-images-and-socket-contracts/09-CONTEXT.md
+Last session: 2026-03-28T22:25:12.158Z
+Stopped at: Completed 09-02-PLAN.md
+Resume file: None

@@ -23,8 +23,8 @@
 - [x] **SHARED-03**: `packages/shared/src/ai-types.ts` exports `AIModel`, `AIServiceRequest`, `AIServiceResponse`, and `AIProviderStatus` exactly as specified
 - [x] **SHARED-04**: `packages/shared/src/constants.ts` exports `PORTS`, `SANDBOX`, and `AI_PEER` constants exactly as specified
 - [x] **SHARED-05**: `packages/shared` is importable by all apps and packages as a workspace dependency
-- [ ] **SHARED-06**: `packages/shared/src/socket-events.ts` `ClientToServerEvents` includes `sandbox:run(projectId, files, entrypoint, language)`, `sandbox:stop(projectId)`, and `terminal:resize(cols, rows)` events
-- [ ] **SHARED-07**: `packages/shared/src/socket-events.ts` `ServerToClientEvents` includes `sandbox:error(projectId, message, stderr?)` event with stderr content for AI error-fix integration
+- [x] **SHARED-06**: `packages/shared/src/socket-events.ts` `ClientToServerEvents` includes `sandbox:run(projectId, files, entrypoint, language)`, `sandbox:stop(projectId)`, and `terminal:resize(cols, rows)` events
+- [x] **SHARED-07**: `packages/shared/src/socket-events.ts` `ServerToClientEvents` includes `sandbox:error(projectId, message, stderr?)` event with stderr content for AI error-fix integration
 
 ### Authentication
 
@@ -178,8 +178,8 @@
 | SHARED-03 | Phase 1 | Complete |
 | SHARED-04 | Phase 1 | Complete |
 | SHARED-05 | Phase 1 | Complete |
-| SHARED-06 | Phase 9 | Pending |
-| SHARED-07 | Phase 9 | Pending |
+| SHARED-06 | Phase 9 | Complete |
+| SHARED-07 | Phase 9 | Complete |
 | SRV-03 | Phase 1 | Complete |
 | SRV-04 | Phase 1 | Complete |
 | IMG-01 | Phase 1 | Complete |
