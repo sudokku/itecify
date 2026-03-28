@@ -154,25 +154,71 @@
 
 ## Traceability
 
-*Populated during roadmap creation.*
+*Finalized during roadmap creation — 2026-03-28*
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| INFRA-01 through INFRA-07 | Phase 1 | Pending |
-| SHARED-01 through SHARED-05 | Phase 1 | Pending |
-| SRV-03, SRV-04 | Phase 1 | Pending |
-| IMG-01, IMG-02 | Phase 1 | Pending |
-| UI-01, UI-03 | Phase 1 | Pending |
-| AUTH-01 through AUTH-04 | Phase 2 | Pending |
-| PROJ-01 through PROJ-05 | Phase 2 | Pending |
-| COLLAB-01 through COLLAB-06 | Phase 2 | Pending |
-| PRES-01 through PRES-04 | Phase 2 | Pending |
-| SRV-01, SRV-02 | Phase 2 | Pending |
-| UI-02, UI-04 | Phase 2 | Pending |
-| SBOX-01 through SBOX-06 | Phase 3 | Pending |
-| TERM-01 through TERM-04 | Phase 3 | Pending |
-| AI-01 through AI-06 | Phase 4 | Pending |
-| AIUI-01 through AIUI-04 | Phase 4 | Pending |
+| INFRA-01 | Phase 1 | Pending |
+| INFRA-02 | Phase 1 | Pending |
+| INFRA-03 | Phase 1 | Pending |
+| INFRA-04 | Phase 1 | Pending |
+| INFRA-05 | Phase 1 | Pending |
+| INFRA-06 | Phase 1 | Pending |
+| INFRA-07 | Phase 1 | Pending |
+| SHARED-01 | Phase 1 | Pending |
+| SHARED-02 | Phase 1 | Pending |
+| SHARED-03 | Phase 1 | Pending |
+| SHARED-04 | Phase 1 | Pending |
+| SHARED-05 | Phase 1 | Pending |
+| SRV-03 | Phase 1 | Pending |
+| SRV-04 | Phase 1 | Pending |
+| IMG-01 | Phase 1 | Pending |
+| IMG-02 | Phase 1 | Pending |
+| UI-01 | Phase 1 | Pending |
+| UI-03 | Phase 1 | Pending |
+| AUTH-01 | Phase 2 | Pending |
+| AUTH-02 | Phase 2 | Pending |
+| AUTH-03 | Phase 2 | Pending |
+| AUTH-04 | Phase 2 | Pending |
+| PROJ-01 | Phase 2 | Pending |
+| PROJ-02 | Phase 2 | Pending |
+| PROJ-03 | Phase 2 | Pending |
+| PROJ-04 | Phase 2 | Pending |
+| PROJ-05 | Phase 2 | Pending |
+| COLLAB-01 | Phase 2 | Pending |
+| COLLAB-02 | Phase 2 | Pending |
+| COLLAB-03 | Phase 2 | Pending |
+| COLLAB-04 | Phase 2 | Pending |
+| COLLAB-05 | Phase 2 | Pending |
+| COLLAB-06 | Phase 2 | Pending |
+| PRES-01 | Phase 2 | Pending |
+| PRES-02 | Phase 2 | Pending |
+| PRES-03 | Phase 2 | Pending |
+| PRES-04 | Phase 2 | Pending |
+| SRV-01 | Phase 2 | Pending |
+| SRV-02 | Phase 2 | Pending |
+| UI-02 | Phase 2 | Pending |
+| UI-04 | Phase 2 | Pending |
+| SBOX-01 | Phase 3 | Pending |
+| SBOX-02 | Phase 3 | Pending |
+| SBOX-03 | Phase 3 | Pending |
+| SBOX-04 | Phase 3 | Pending |
+| SBOX-05 | Phase 3 | Pending |
+| SBOX-06 | Phase 3 | Pending |
+| TERM-01 | Phase 3 | Pending |
+| TERM-02 | Phase 3 | Pending |
+| TERM-03 | Phase 3 | Pending |
+| TERM-04 | Phase 3 | Pending |
+| AI-01 | Phase 4 | Pending |
+| AI-02 | Phase 4 | Pending |
+| AI-03 | Phase 4 | Pending |
+| AI-04 | Phase 4 | Pending |
+| AI-05 | Phase 4 | Pending |
+| AI-06 | Phase 4 | Pending |
+| AIUI-01 | Phase 4 | Pending |
+| AIUI-02 | Phase 4 | Pending |
+| AIUI-03 | Phase 4 | Pending |
+| AIUI-04 | Phase 4 | Pending |
 
 **Coverage:**
 - v1 requirements: 54 total
@@ -181,4 +227,4 @@
 
 ---
 *Requirements defined: 2026-03-28*
-*Last updated: 2026-03-28 after initial definition*
+*Last updated: 2026-03-28 — traceability finalized after roadmap creation*
