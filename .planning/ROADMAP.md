@@ -57,9 +57,9 @@ Plans:
 **Plans**: 3 plans
 
 Plans:
-- [ ] 05-01-PLAN.md — Auth infrastructure (dependencies, split config, Prisma migration, OAuth route handler)
-- [ ] 05-02-PLAN.md — Login page, route protection proxy, SessionProvider, sign-out button
-- [ ] 05-03-PLAN.md — WS token bridge endpoint (/api/auth/ws-token)
+- [x] 05-01-PLAN.md — Auth infrastructure (dependencies, split config, Prisma migration, OAuth route handler)
+- [x] 05-02-PLAN.md — Login page, route protection proxy, SessionProvider, sign-out button
+- [x] 05-03-PLAN.md — WS token bridge endpoint (/api/auth/ws-token)
 
 ### Phase 6: Hocuspocus Server
 **Goal**: The Hocuspocus server runs on port 3001, authenticates connections with the WS JWT, persists Y.Doc state to SQLite, and seeds every new room with the canonical Y.Doc structure
@@ -70,7 +70,10 @@ Plans:
   2. Code edits made in a room are synchronized to all connected clients via Y.js CRDT with no observable conflict
   3. After a server restart, a client reconnecting to a room sees the same document content that existed before the restart (SQLite persistence)
   4. A newly created room contains the four canonical Y.Doc keys (`files`, `fileTree`, `ai-suggestions`, `metadata`) without requiring client-side initialization
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+- [ ] 06-01-PLAN.md — Hocuspocus server with JWT auth, SQLite persistence, and Y.Doc seeding
 
 ### Phase 7: Collaborative Editor, File System, and Presence
 **Goal**: Multiple users simultaneously editing the same project see each other's cursors, can create and navigate files via a shared file tree, and the editor layout provides structural placeholder panels for the terminal and AI peer
@@ -102,7 +105,7 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. Monorepo Scaffold and Integration Contracts | v1.0 | 5/5 | Complete | 2026-03-28 |
-| 5. Auth Foundation and WS Token Bridge | 3/3 | Complete   | 2026-03-28 | - |
-| 6. Hocuspocus Server | v1.1 | 0/? | Not started | - |
+| 5. Auth Foundation and WS Token Bridge | v1.1 | 3/3 | Complete | 2026-03-28 |
+| 6. Hocuspocus Server | v1.1 | 0/1 | Not started | - |
 | 7. Collaborative Editor, File System, and Presence | v1.1 | 0/? | Not started | - |
 | 8. Dashboard and Project Management | v1.1 | 0/? | Not started | - |
