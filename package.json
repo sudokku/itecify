@@ -1,0 +1,15 @@
+{
+  "name": "itecify",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": { "node": ">=22.0.0" },
+  "scripts": {
+    "dev": "docker-compose up -d && concurrently --kill-others-on-fail -n web,hocuspocus,express -c blue,green,yellow \"cd apps/web && npm run dev\" \"cd apps/server && npm run dev:hocuspocus\" \"cd apps/server && npm run dev:express\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.2",
+    "@types/node": "^25.5.0"
+  }
+}
