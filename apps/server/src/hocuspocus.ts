@@ -6,7 +6,7 @@ import { jwtVerify } from 'jose'
 import { YDOC_KEYS, PORTS } from '@itecify/shared'
 
 const DB_PATH = resolve(
-  process.env.HOCUSPOCUS_DB_PATH ?? 'apps/server/data/hocuspocus.db'
+  process.env.HOCUSPOCUS_DB_PATH ?? 'data/hocuspocus.db'
 )
 
 // Auto-create data directory — zero manual setup for new developers
