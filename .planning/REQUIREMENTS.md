@@ -25,10 +25,10 @@
 
 ### Authentication
 
-- [ ] **AUTH-01**: User can sign in via GitHub OAuth (NextAuth.js v5)
-- [ ] **AUTH-02**: User session persists across browser refresh
-- [ ] **AUTH-03**: Unauthenticated users are redirected to login page
-- [ ] **AUTH-04**: Auth session token is available server-side (RSC) and client-side without duplication
+- [x] **AUTH-01**: User can sign in via GitHub OAuth (NextAuth.js v5)
+- [x] **AUTH-02**: User session persists across browser refresh
+- [x] **AUTH-03**: Unauthenticated users are redirected to login page
+- [x] **AUTH-04**: Auth session token is available server-side (RSC) and client-side without duplication
 - [x] **AUTH-05**: Auth.js split-config (auth.config.ts + auth.ts) supports Edge Runtime middleware without Prisma import
 - [x] **AUTH-06**: Account + VerificationToken Prisma models exist for OAuth flow
 
@@ -192,10 +192,10 @@
 | IMG-02 | Phase 1 | Complete |
 | UI-01 | Phase 1 | Complete |
 | UI-03 | Phase 1 | Complete |
-| AUTH-01 | Phase 5 | Pending |
-| AUTH-02 | Phase 5 | Pending |
-| AUTH-03 | Phase 5 | Pending |
-| AUTH-04 | Phase 5 | Pending |
+| AUTH-01 | Phase 5 | Complete |
+| AUTH-02 | Phase 5 | Complete |
+| AUTH-03 | Phase 5 | Complete |
+| AUTH-04 | Phase 5 | Complete |
 | AUTH-05 | Phase 5 | Complete |
 | AUTH-06 | Phase 5 | Complete |
 | WSTK-01 | Phase 5 | Complete |

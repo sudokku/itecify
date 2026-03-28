@@ -42,6 +42,7 @@ Plan: 3 of 3 (all plans complete)
 
 *Updated after each plan completion*
 | Phase 05-auth-foundation-and-ws-token-bridge P01 | 15 | 2 tasks | 13 files |
+| Phase 05-auth-foundation-and-ws-token-bridge P02 | 2 | 2 tasks | 5 files |
 | Phase 05-auth-foundation-and-ws-token-bridge P03 | 5 | 1 task | 1 file |
 
 ## Accumulated Context
@@ -58,6 +59,8 @@ Plan: 3 of 3 (all plans complete)
 - [Phase 05]: Prisma v7 breaking change: datasource URL moved to prisma.config.ts defineConfig() — schema.prisma datasource block no longer accepts url field
 - [Phase 05]: Auth.js split config mandatory: auth.config.ts (Edge-safe, no Prisma) + auth.ts (full, PrismaAdapter + JWT)
 - [Phase 05]: Next.js apps override declaration:false in tsconfig — base tsconfig has declaration:true for packages, not apps
+- [Phase 05 Plan 02]: proxy.ts exports named 'proxy' (not 'middleware') — Next.js 16 changed the convention for route protection
+- [Phase 05 Plan 02]: Login error display inline on card (no dedicated /error page) — avoids extra route complexity
 - [Phase 05 Plan 03]: Minimal JWT claims (sub + exp only) for WS token — Hocuspocus needs only user identity, no extra claims
 - [Phase 05 Plan 03]: AUTH_SECRET is the sole shared secret between Next.js and Hocuspocus — no additional WS-specific secret needed
 
@@ -72,6 +75,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-28T21:20:00.000Z
-Stopped at: Completed 05-03-PLAN.md
+Last session: 2026-03-28T21:11:00Z
+Stopped at: Completed 05-02-PLAN.md (backfilled after 05-03 — all Phase 05 plans complete)
 Resume file: None

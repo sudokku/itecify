@@ -37,7 +37,7 @@ Plans:
 
 **Phase Numbering Note:** Phases 2-4 from the original roadmap are superseded by this granular breakdown (Phases 5-8). Phases 2-4 coverage for Dev 2 (sandbox/terminal) and Dev 3 (AI peer) will be roadmapped in their respective milestones.
 
-- [ ] **Phase 5: Auth Foundation and WS Token Bridge** - GitHub OAuth, protected routes, and a verifiable JWT for Hocuspocus
+- [x] **Phase 5: Auth Foundation and WS Token Bridge** - GitHub OAuth, protected routes, and a verifiable JWT for Hocuspocus (completed 2026-03-28)
 - [ ] **Phase 6: Hocuspocus Server** - Production Hocuspocus on port 3001 with JWT auth, SQLite persistence, and Y.Doc seeding
 - [ ] **Phase 7: Collaborative Editor, File System, and Presence** - Monaco+Y.js real-time editing, file tree CRUD, multi-file tabs, and user presence
 - [ ] **Phase 8: Dashboard and Project Management** - Login page, project dashboard, creation flow, and editor route entry point
@@ -102,7 +102,7 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. Monorepo Scaffold and Integration Contracts | v1.0 | 5/5 | Complete | 2026-03-28 |
-| 5. Auth Foundation and WS Token Bridge | 2/3 | In Progress|  | - |
+| 5. Auth Foundation and WS Token Bridge | 3/3 | Complete   | 2026-03-28 | - |
 | 6. Hocuspocus Server | v1.1 | 0/? | Not started | - |
 | 7. Collaborative Editor, File System, and Presence | v1.1 | 0/? | Not started | - |
 | 8. Dashboard and Project Management | v1.1 | 0/? | Not started | - |
