@@ -42,9 +42,9 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 - [ ] Express + Socket.io event server (port 3002) for terminal, sandbox, and AI events
 - [ ] Docker sandbox execution via dockerode with xterm.js terminal in frontend
 - [ ] Container pool: pre-warm 2 containers/language on server start, 15-min idle timeout (SANDBOX_POOL_SIZE)
-- [ ] Node.js sandbox image ships with typescript, tsx, nodemon globally installed (SBOX-07)
-- [ ] Python sandbox image ships with ipython, black, ruff, numpy, requests installed (IMG-03)
-- [ ] Root `build:sandbox-images` script builds itecify/node-sandbox and itecify/python-sandbox
+- [x] Node.js sandbox image ships with typescript, tsx, nodemon globally installed — *Validated in Phase 09*
+- [x] Python sandbox image ships with ipython, black, ruff, numpy, requests installed — *Validated in Phase 09*
+- [x] Root `build:sandbox-images` script builds itecify/node-sandbox and itecify/python-sandbox — *Validated in Phase 09*
 - [ ] Run button component with language detection (JS/TS/MJS → node, .py → python), file sync → execute
 - [ ] AI peer (packages/ai-peer) using Anthropic Claude API with Ollama local fallback
 - [ ] PostgreSQL + Prisma schema (User, Project, Session models)
