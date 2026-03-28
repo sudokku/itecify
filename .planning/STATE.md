@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: verifying
-stopped_at: Completed 01-05-PLAN.md — monorepo integration wiring complete (all Phase 01 plans done)
-last_updated: "2026-03-28T16:31:11.982Z"
-last_activity: 2026-03-28
+stopped_at: Completed 09-01-PLAN.md — sandbox images upgraded with dev tooling, build:sandbox-images script added
+last_updated: "2026-03-29T00:00:00.000Z"
+last_activity: 2026-03-29
 progress:
   total_phases: 4
   completed_phases: 1
@@ -25,10 +25,10 @@ See: .planning/PROJECT.md (updated 2026-03-28)
 
 ## Current Position
 
-Phase: 2
-Plan: Not started
-Status: Phase complete — ready for verification
-Last activity: 2026-03-28
+Phase: 09-sandbox-images-and-socket-contracts
+Plan: 01 complete, 02 pending
+Status: In progress
+Last activity: 2026-03-29
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -57,6 +57,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01-monorepo-scaffold-and-integration-contracts P03 | 3 | 2 tasks | 9 files |
 | Phase 01-monorepo-scaffold-and-integration-contracts P04 | 6m 26s | 2 tasks | 13 files |
 | Phase 01 P05 | 5m | 1 tasks | 1 files |
+| Phase 09-sandbox-images-and-socket-contracts P01 | 1m 24s | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -77,6 +78,9 @@ Recent decisions affecting current work:
 - [Phase 01-monorepo-scaffold-and-integration-contracts]: shadcn/ui v4 uses base-nova internally; components.json retains new-york+zinc strings for design traceability per D-02/D-03
 - [Phase 01-monorepo-scaffold-and-integration-contracts]: editor/[id]/page.tsx uses async params type (Promise<{id: string}>) per Next.js 15+ convention
 - [Phase 01]: Live-types pattern retained: @itecify/shared exports ./src/index.ts directly — no compile step needed in scaffold phase
+- [Phase 09-sandbox-images-and-socket-contracts]: Sandbox images use unpinned global installs (typescript tsx nodemon; ipython black ruff numpy requests) — freshness > reproducibility for dev sandboxes
+- [Phase 09-sandbox-images-and-socket-contracts]: tar-stream@^2.2.0 override in npm overrides field — prevents dockerode transitive v3 resolution that breaks putArchive
+- [Phase 09-sandbox-images-and-socket-contracts]: build:sandbox-images is inline sequential docker build in package.json — fails fast, no extra tooling
 
 ### Pending Todos
 
@@ -89,6 +93,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-28T16:26:05.145Z
-Stopped at: Completed 01-05-PLAN.md — monorepo integration wiring complete (all Phase 01 plans done)
+Last session: 2026-03-29T00:00:00.000Z
+Stopped at: Completed 09-01-PLAN.md — sandbox images upgraded with dev tooling, build:sandbox-images script added
 Resume file: None

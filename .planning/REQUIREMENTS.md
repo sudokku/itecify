@@ -14,6 +14,7 @@
 - [x] **INFRA-05**: `.env.example` documents all environment variables used across the entire monorepo
 - [x] **INFRA-06**: `CLAUDE.md` documents monorepo structure, conventions, port assignments, and architecture for Claude Code context
 - [x] **INFRA-07**: `CONTRIBUTING.md` documents branch naming conventions (`feat/collab-*`, `feat/sandbox-*`, `feat/ai-*`) and PR process
+- [x] **INFRA-08**: Root `package.json` includes `build:sandbox-images` script that builds `itecify/node-sandbox` and `itecify/python-sandbox`; root `package.json` `overrides` pins `tar-stream` to `^2.2.0` to prevent v3 from breaking `dockerode`'s `putArchive`
 
 ### Shared Contracts
 
@@ -22,6 +23,8 @@
 - [x] **SHARED-03**: `packages/shared/src/ai-types.ts` exports `AIModel`, `AIServiceRequest`, `AIServiceResponse`, and `AIProviderStatus` exactly as specified
 - [x] **SHARED-04**: `packages/shared/src/constants.ts` exports `PORTS`, `SANDBOX`, and `AI_PEER` constants exactly as specified
 - [x] **SHARED-05**: `packages/shared` is importable by all apps and packages as a workspace dependency
+- [x] **SHARED-06**: `packages/shared/src/socket-events.ts` `ClientToServerEvents` includes `sandbox:run(projectId, files, entrypoint, language)`, `sandbox:stop(projectId)`, and `terminal:resize(cols, rows)` events
+- [x] **SHARED-07**: `packages/shared/src/socket-events.ts` `ServerToClientEvents` includes `sandbox:error(projectId, message, stderr?)` event with stderr content for AI error-fix integration
 
 ### Authentication
 
@@ -62,6 +65,7 @@
 - [ ] **SBOX-04**: User can kill a running sandbox container
 - [ ] **SBOX-05**: Sandbox status changes (`creating`, `running`, `idle`, `stopped`, `error`) are broadcast to the client via `sandbox:status` event
 - [ ] **SBOX-06**: Zombie containers are cleaned up automatically (sweeper runs on server startup and idle timeout)
+- [ ] **SBOX-07**: Container pool pre-warms `SANDBOX_POOL_SIZE` containers per language on server start (default: 2 per language); `acquire()` is synchronous with no `await` between availability check and allocation; waiter queue with 10-second timeout handles pool exhaustion; `drain()` gracefully shuts down all pool containers on server exit
 
 ### Terminal
 
@@ -69,6 +73,7 @@
 - [ ] **TERM-02**: Terminal input (keystrokes) is sent to the container via `terminal:input` Socket.io event
 - [ ] **TERM-03**: Terminal output (stdout/stderr) is received from the container via `terminal:output` Socket.io event and rendered in xterm.js
 - [ ] **TERM-04**: Terminal panel can be shown/hidden without destroying the xterm.js instance
+- [ ] **TERM-05**: Run button component detects language from active file extension (`.ts`/`.js`/`.mjs` → `node`/`tsx`, `.py` → `python3`); syncs file content into container via `sandbox:run`; is disabled while execution is in progress and re-enabled on `sandbox:status → 'idle'`
 
 ### AI Peer
 
@@ -104,6 +109,8 @@
 
 - [x] **IMG-01**: `packages/sandbox-images/node/Dockerfile` builds a Node.js slim image running as a non-root user
 - [x] **IMG-02**: `packages/sandbox-images/python/Dockerfile` builds a Python slim image running as a non-root user
+- [x] **IMG-03**: Node.js sandbox image (`itecify/node-sandbox`) includes `typescript`, `tsx`, and `nodemon` globally installed; `CMD` is `["bash"]` for interactive shell
+- [x] **IMG-04**: Python sandbox image (`itecify/python-sandbox`) includes `ipython`, `black`, `ruff`, `numpy`, and `requests` installed; `CMD` is `["bash"]` for interactive shell
 
 ---
 
@@ -154,7 +161,7 @@
 
 ## Traceability
 
-*Finalized during roadmap creation — 2026-03-28*
+*Updated for Milestone v1.1 — 2026-03-28*
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
@@ -165,15 +172,20 @@
 | INFRA-05 | Phase 1 | Complete |
 | INFRA-06 | Phase 1 | Complete |
 | INFRA-07 | Phase 1 | Complete |
+| INFRA-08 | Phase 9 | Complete |
 | SHARED-01 | Phase 1 | Complete |
 | SHARED-02 | Phase 1 | Complete |
 | SHARED-03 | Phase 1 | Complete |
 | SHARED-04 | Phase 1 | Complete |
 | SHARED-05 | Phase 1 | Complete |
+| SHARED-06 | Phase 9 | Complete |
+| SHARED-07 | Phase 9 | Complete |
 | SRV-03 | Phase 1 | Complete |
 | SRV-04 | Phase 1 | Complete |
 | IMG-01 | Phase 1 | Complete |
 | IMG-02 | Phase 1 | Complete |
+| IMG-03 | Phase 9 | Complete |
+| IMG-04 | Phase 9 | Complete |
 | UI-01 | Phase 1 | Complete |
 | UI-03 | Phase 1 | Complete |
 | AUTH-01 | Phase 2 | Pending |
@@ -196,19 +208,21 @@
 | PRES-03 | Phase 2 | Pending |
 | PRES-04 | Phase 2 | Pending |
 | SRV-01 | Phase 2 | Pending |
-| SRV-02 | Phase 2 | Pending |
+| SRV-02 | Phase 12 | Pending |
 | UI-02 | Phase 2 | Pending |
 | UI-04 | Phase 2 | Pending |
-| SBOX-01 | Phase 3 | Pending |
-| SBOX-02 | Phase 3 | Pending |
-| SBOX-03 | Phase 3 | Pending |
-| SBOX-04 | Phase 3 | Pending |
-| SBOX-05 | Phase 3 | Pending |
-| SBOX-06 | Phase 3 | Pending |
-| TERM-01 | Phase 3 | Pending |
-| TERM-02 | Phase 3 | Pending |
-| TERM-03 | Phase 3 | Pending |
-| TERM-04 | Phase 3 | Pending |
+| SBOX-01 | Phase 10 | Pending |
+| SBOX-02 | Phase 10 | Pending |
+| SBOX-03 | Phase 10 | Pending |
+| SBOX-04 | Phase 10 | Pending |
+| SBOX-05 | Phase 10 | Pending |
+| SBOX-06 | Phase 11 | Pending |
+| SBOX-07 | Phase 11 | Pending |
+| TERM-01 | Phase 13 | Pending |
+| TERM-02 | Phase 13 | Pending |
+| TERM-03 | Phase 13 | Pending |
+| TERM-04 | Phase 13 | Pending |
+| TERM-05 | Phase 13 | Pending |
 | AI-01 | Phase 4 | Pending |
 | AI-02 | Phase 4 | Pending |
 | AI-03 | Phase 4 | Pending |
@@ -221,10 +235,10 @@
 | AIUI-04 | Phase 4 | Pending |
 
 **Coverage:**
-- v1 requirements: 54 total
-- Mapped to phases: 54
+- v1 requirements: 61 total
+- Mapped to phases: 61
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-03-28*
-*Last updated: 2026-03-28 — traceability finalized after roadmap creation*
+*Last updated: 2026-03-28 — Traceability updated for v1.1 (Phases 9–14); phases 5–8 reserved for Dev 1 collaboration branch; SRV-02 moved to Phase 12; SBOX-01–06 mapped to Phases 10–11; TERM-01–05 mapped to Phase 13; IMG-03, IMG-04, INFRA-08, SHARED-06, SHARED-07, SBOX-07, TERM-05 added*
