@@ -54,7 +54,12 @@ Plans:
   3. `GET /api/auth/ws-token` returns a short-lived HS256 JWT when called from an authenticated session, and returns 401 when unauthenticated
   4. The Auth.js split config (`auth.config.ts` / `auth.ts`) allows middleware to run on the Edge Runtime without importing Prisma
   5. `Account` and `VerificationToken` Prisma models exist and the database migration runs cleanly
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+- [ ] 05-01-PLAN.md — Auth infrastructure (dependencies, split config, Prisma migration, OAuth route handler)
+- [ ] 05-02-PLAN.md — Login page, route protection proxy, SessionProvider, sign-out button
+- [ ] 05-03-PLAN.md — WS token bridge endpoint (/api/auth/ws-token)
 
 ### Phase 6: Hocuspocus Server
 **Goal**: The Hocuspocus server runs on port 3001, authenticates connections with the WS JWT, persists Y.Doc state to SQLite, and seeds every new room with the canonical Y.Doc structure
@@ -97,7 +102,7 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. Monorepo Scaffold and Integration Contracts | v1.0 | 5/5 | Complete | 2026-03-28 |
-| 5. Auth Foundation and WS Token Bridge | v1.1 | 0/? | Not started | - |
+| 5. Auth Foundation and WS Token Bridge | v1.1 | 0/3 | Not started | - |
 | 6. Hocuspocus Server | v1.1 | 0/? | Not started | - |
 | 7. Collaborative Editor, File System, and Presence | v1.1 | 0/? | Not started | - |
 | 8. Dashboard and Project Management | v1.1 | 0/? | Not started | - |
