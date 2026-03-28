@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Sandbox Execution Engine
-status: defining_requirements
-stopped_at: Milestone v1.1 started — defining requirements
+status: planning
+stopped_at: Roadmap created — Phase 9 is next
 last_updated: "2026-03-28T00:00:00.000Z"
 last_activity: 2026-03-28
 progress:
-  total_phases: 0
+  total_phases: 6
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-28)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Phase 01 — monorepo-scaffold-and-integration-contracts
+**Current focus:** Phase 9 — Sandbox Images and Socket Contracts
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-03-28 — Milestone v1.1 started
+Phase: 9 — Sandbox Images and Socket Contracts
+Plan: Not started
+Status: Planning (roadmap created, plan not yet started)
+Last activity: 2026-03-28 — Milestone v1.1 roadmap created (Phases 9–14; phases 5–8 reserved for Dev 1 collaboration branch)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -36,7 +36,7 @@ Progress: [░░░░░░░░░░] 0%
 
 **Velocity:**
 
-- Total plans completed: 0
+- Total plans completed: 0 (v1.1)
 - Average duration: -
 - Total execution time: 0 hours
 
@@ -44,7 +44,12 @@ Progress: [░░░░░░░░░░] 0%
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| 9 — Sandbox Images and Socket Contracts | TBD | - | - |
+| 10 — SandboxManager and CodeExecutor | TBD | - | - |
+| 11 — Container Pool | TBD | - | - |
+| 12 — Express and Socket.io Server | TBD | - | - |
+| 13 — Frontend Terminal Components | TBD | - | - |
+| 14 — End-to-End Validation | TBD | - | - |
 
 **Recent Trend:**
 
@@ -52,6 +57,8 @@ Progress: [░░░░░░░░░░] 0%
 - Trend: -
 
 *Updated after each plan completion*
+
+Prior milestone (v1.0) performance for reference:
 | Phase 01-monorepo-scaffold-and-integration-contracts P01 | 2 | 2 tasks | 7 files |
 | Phase 01-monorepo-scaffold-and-integration-contracts P02 | 2 | 2 tasks | 10 files |
 | Phase 01-monorepo-scaffold-and-integration-contracts P03 | 3 | 2 tasks | 9 files |
@@ -80,15 +87,17 @@ Recent decisions affecting current work:
 
 ### Pending Todos
 
-None yet.
+- Decide before Phase 7 planning: hand-rolled 20-line waiter queue vs `generic-pool` library for pool exhaustion handling (research flags this as the one open implementation decision in v1.1)
+- Decide before Phase 8 planning: all room members can emit `terminal:input` vs only the session initiator (multi-user stdin ownership — unspecified in research)
+- Verify before Phase 9: `global.__socket` singleton pattern handles Next.js App Router hot reload without accumulating connections
 
 ### Blockers/Concerns
 
-- Phase 4: openDirectConnection() behavior under concurrent AI + human writes is undocumented; a focused research spike is recommended before Phase 4 planning begins.
-- Phase 2: SQLite WAL mode enablement via Hocuspocus onListen hook is not officially documented — validate during Phase 2 implementation.
+- Phase 4 (future): openDirectConnection() behavior under concurrent AI + human writes is undocumented; a focused research spike is recommended before Phase 4 planning begins.
+- Phase 2 (future): SQLite WAL mode enablement via Hocuspocus onListen hook is not officially documented — validate during Phase 2 implementation.
 
 ## Session Continuity
 
-Last session: 2026-03-28T16:26:05.145Z
-Stopped at: Completed 01-05-PLAN.md — monorepo integration wiring complete (all Phase 01 plans done)
+Last session: 2026-03-28T00:00:00.000Z
+Stopped at: Milestone v1.1 roadmap created — Phases 9–14 defined; ready to plan Phase 9
 Resume file: None

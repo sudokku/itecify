@@ -161,7 +161,7 @@
 
 ## Traceability
 
-*Finalized during roadmap creation — 2026-03-28*
+*Updated for Milestone v1.1 — 2026-03-28*
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
@@ -172,15 +172,20 @@
 | INFRA-05 | Phase 1 | Complete |
 | INFRA-06 | Phase 1 | Complete |
 | INFRA-07 | Phase 1 | Complete |
+| INFRA-08 | Phase 9 | Pending |
 | SHARED-01 | Phase 1 | Complete |
 | SHARED-02 | Phase 1 | Complete |
 | SHARED-03 | Phase 1 | Complete |
 | SHARED-04 | Phase 1 | Complete |
 | SHARED-05 | Phase 1 | Complete |
+| SHARED-06 | Phase 9 | Pending |
+| SHARED-07 | Phase 9 | Pending |
 | SRV-03 | Phase 1 | Complete |
 | SRV-04 | Phase 1 | Complete |
 | IMG-01 | Phase 1 | Complete |
 | IMG-02 | Phase 1 | Complete |
+| IMG-03 | Phase 9 | Pending |
+| IMG-04 | Phase 9 | Pending |
 | UI-01 | Phase 1 | Complete |
 | UI-03 | Phase 1 | Complete |
 | AUTH-01 | Phase 2 | Pending |
@@ -203,19 +208,21 @@
 | PRES-03 | Phase 2 | Pending |
 | PRES-04 | Phase 2 | Pending |
 | SRV-01 | Phase 2 | Pending |
-| SRV-02 | Phase 2 | Pending |
+| SRV-02 | Phase 12 | Pending |
 | UI-02 | Phase 2 | Pending |
 | UI-04 | Phase 2 | Pending |
-| SBOX-01 | Phase 3 | Pending |
-| SBOX-02 | Phase 3 | Pending |
-| SBOX-03 | Phase 3 | Pending |
-| SBOX-04 | Phase 3 | Pending |
-| SBOX-05 | Phase 3 | Pending |
-| SBOX-06 | Phase 3 | Pending |
-| TERM-01 | Phase 3 | Pending |
-| TERM-02 | Phase 3 | Pending |
-| TERM-03 | Phase 3 | Pending |
-| TERM-04 | Phase 3 | Pending |
+| SBOX-01 | Phase 10 | Pending |
+| SBOX-02 | Phase 10 | Pending |
+| SBOX-03 | Phase 10 | Pending |
+| SBOX-04 | Phase 10 | Pending |
+| SBOX-05 | Phase 10 | Pending |
+| SBOX-06 | Phase 11 | Pending |
+| SBOX-07 | Phase 11 | Pending |
+| TERM-01 | Phase 13 | Pending |
+| TERM-02 | Phase 13 | Pending |
+| TERM-03 | Phase 13 | Pending |
+| TERM-04 | Phase 13 | Pending |
+| TERM-05 | Phase 13 | Pending |
 | AI-01 | Phase 4 | Pending |
 | AI-02 | Phase 4 | Pending |
 | AI-03 | Phase 4 | Pending |
@@ -228,10 +235,10 @@
 | AIUI-04 | Phase 4 | Pending |
 
 **Coverage:**
-- v1 requirements: 54 total
-- Mapped to phases: 54
+- v1 requirements: 61 total
+- Mapped to phases: 61
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-03-28*
-*Last updated: 2026-03-28 — v1.1 requirements added (IMG-03, IMG-04, INFRA-08, SHARED-06, SHARED-07, SBOX-07, TERM-05)*
+*Last updated: 2026-03-28 — Traceability updated for v1.1 (Phases 9–14); phases 5–8 reserved for Dev 1 collaboration branch; SRV-02 moved to Phase 12; SBOX-01–06 mapped to Phases 10–11; TERM-01–05 mapped to Phase 13; IMG-03, IMG-04, INFRA-08, SHARED-06, SHARED-07, SBOX-07, TERM-05 added*
