@@ -17,11 +17,11 @@
 
 ### Shared Contracts
 
-- [ ] **SHARED-01**: `packages/shared/src/yjs-schema.ts` exports `YDOC_KEYS`, `AISuggestion` interface, and `FileNode` interface exactly as specified
-- [ ] **SHARED-02**: `packages/shared/src/socket-events.ts` exports `ServerToClientEvents`, `ClientToServerEvents`, `AISocketEvents`, and `SandboxStatus` exactly as specified
-- [ ] **SHARED-03**: `packages/shared/src/ai-types.ts` exports `AIModel`, `AIServiceRequest`, `AIServiceResponse`, and `AIProviderStatus` exactly as specified
-- [ ] **SHARED-04**: `packages/shared/src/constants.ts` exports `PORTS`, `SANDBOX`, and `AI_PEER` constants exactly as specified
-- [ ] **SHARED-05**: `packages/shared` is importable by all apps and packages as a workspace dependency
+- [x] **SHARED-01**: `packages/shared/src/yjs-schema.ts` exports `YDOC_KEYS`, `AISuggestion` interface, and `FileNode` interface exactly as specified
+- [x] **SHARED-02**: `packages/shared/src/socket-events.ts` exports `ServerToClientEvents`, `ClientToServerEvents`, `AISocketEvents`, and `SandboxStatus` exactly as specified
+- [x] **SHARED-03**: `packages/shared/src/ai-types.ts` exports `AIModel`, `AIServiceRequest`, `AIServiceResponse`, and `AIProviderStatus` exactly as specified
+- [x] **SHARED-04**: `packages/shared/src/constants.ts` exports `PORTS`, `SANDBOX`, and `AI_PEER` constants exactly as specified
+- [x] **SHARED-05**: `packages/shared` is importable by all apps and packages as a workspace dependency
 
 ### Authentication
 
@@ -165,11 +165,11 @@
 | INFRA-05 | Phase 1 | Complete |
 | INFRA-06 | Phase 1 | Complete |
 | INFRA-07 | Phase 1 | Complete |
-| SHARED-01 | Phase 1 | Pending |
-| SHARED-02 | Phase 1 | Pending |
-| SHARED-03 | Phase 1 | Pending |
-| SHARED-04 | Phase 1 | Pending |
-| SHARED-05 | Phase 1 | Pending |
+| SHARED-01 | Phase 1 | Complete |
+| SHARED-02 | Phase 1 | Complete |
+| SHARED-03 | Phase 1 | Complete |
+| SHARED-04 | Phase 1 | Complete |
+| SHARED-05 | Phase 1 | Complete |
 | SRV-03 | Phase 1 | Pending |
 | SRV-04 | Phase 1 | Pending |
 | IMG-01 | Phase 1 | Pending |
