@@ -32,7 +32,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Plans**: 5 plans
 
 Plans:
-- [ ] 01-01-PLAN.md — Monorepo root infrastructure (package.json, tsconfig, docker-compose, docs)
+- [x] 01-01-PLAN.md — Monorepo root infrastructure (package.json, tsconfig, docker-compose, docs)
 - [ ] 01-02-PLAN.md — Shared integration contracts (packages/shared + ai-peer stub)
 - [ ] 01-03-PLAN.md — Server stubs, Prisma schema, test HTML, Docker images
 - [ ] 01-04-PLAN.md — Next.js app with shadcn/ui and route groups

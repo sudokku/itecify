@@ -7,13 +7,13 @@
 
 ### Infrastructure & Scaffold
 
-- [ ] **INFRA-01**: Monorepo root is configured with npm workspaces (apps/web, apps/server, packages/shared, packages/ai-peer, packages/sandbox-images)
-- [ ] **INFRA-02**: Root `package.json` includes a `dev` script that starts PostgreSQL via docker-compose and all services concurrently
-- [ ] **INFRA-03**: `tsconfig.base.json` exists at root with shared TypeScript config; each package/app extends it
-- [ ] **INFRA-04**: `docker-compose.yml` runs PostgreSQL at port 5432 for local development
-- [ ] **INFRA-05**: `.env.example` documents all environment variables used across the entire monorepo
-- [ ] **INFRA-06**: `CLAUDE.md` documents monorepo structure, conventions, port assignments, and architecture for Claude Code context
-- [ ] **INFRA-07**: `CONTRIBUTING.md` documents branch naming conventions (`feat/collab-*`, `feat/sandbox-*`, `feat/ai-*`) and PR process
+- [x] **INFRA-01**: Monorepo root is configured with npm workspaces (apps/web, apps/server, packages/shared, packages/ai-peer, packages/sandbox-images)
+- [x] **INFRA-02**: Root `package.json` includes a `dev` script that starts PostgreSQL via docker-compose and all services concurrently
+- [x] **INFRA-03**: `tsconfig.base.json` exists at root with shared TypeScript config; each package/app extends it
+- [x] **INFRA-04**: `docker-compose.yml` runs PostgreSQL at port 5432 for local development
+- [x] **INFRA-05**: `.env.example` documents all environment variables used across the entire monorepo
+- [x] **INFRA-06**: `CLAUDE.md` documents monorepo structure, conventions, port assignments, and architecture for Claude Code context
+- [x] **INFRA-07**: `CONTRIBUTING.md` documents branch naming conventions (`feat/collab-*`, `feat/sandbox-*`, `feat/ai-*`) and PR process
 
 ### Shared Contracts
 
@@ -158,13 +158,13 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| INFRA-01 | Phase 1 | Pending |
-| INFRA-02 | Phase 1 | Pending |
-| INFRA-03 | Phase 1 | Pending |
-| INFRA-04 | Phase 1 | Pending |
-| INFRA-05 | Phase 1 | Pending |
-| INFRA-06 | Phase 1 | Pending |
-| INFRA-07 | Phase 1 | Pending |
+| INFRA-01 | Phase 1 | Complete |
+| INFRA-02 | Phase 1 | Complete |
+| INFRA-03 | Phase 1 | Complete |
+| INFRA-04 | Phase 1 | Complete |
+| INFRA-05 | Phase 1 | Complete |
+| INFRA-06 | Phase 1 | Complete |
+| INFRA-07 | Phase 1 | Complete |
 | SHARED-01 | Phase 1 | Pending |
 | SHARED-02 | Phase 1 | Pending |
 | SHARED-03 | Phase 1 | Pending |
