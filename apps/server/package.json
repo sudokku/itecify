@@ -1,0 +1,16 @@
+{
+  "name": "@itecify/server",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "dev:hocuspocus": "tsx watch src/hocuspocus.ts",
+    "dev:express": "tsx watch src/express.ts"
+  },
+  "dependencies": {
+    "@itecify/shared": "*"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2",
+    "@types/node": "^25.5.0"
+  }
+}
