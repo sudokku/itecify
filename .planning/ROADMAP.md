@@ -29,7 +29,15 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. The Next.js app loads at localhost:3000 with shadcn/ui Button and Card components rendering (no SSR crash)
   4. Node and Python Dockerfiles in packages/sandbox-images build successfully as non-root images
   5. CLAUDE.md, CONTRIBUTING.md, and .env.example exist and document the two-port architecture, branch conventions, and all env vars
-**Plans**: TBD
+**Plans**: 5 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Monorepo root infrastructure (package.json, tsconfig, docker-compose, docs)
+- [ ] 01-02-PLAN.md — Shared integration contracts (packages/shared + ai-peer stub)
+- [ ] 01-03-PLAN.md — Server stubs, Prisma schema, test HTML, Docker images
+- [ ] 01-04-PLAN.md — Next.js app with shadcn/ui and route groups
+- [ ] 01-05-PLAN.md — Integration wiring (npm install, workspace verification)
+
 **UI hint**: yes
 
 ### Phase 2: Real-Time Collaboration Core
@@ -76,7 +84,7 @@ Phases 2 and 3 can be developed in parallel after Phase 1. Phase 4 requires Phas
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Monorepo Scaffold and Integration Contracts | 0/? | Not started | - |
+| 1. Monorepo Scaffold and Integration Contracts | 0/5 | Planned | - |
 | 2. Real-Time Collaboration Core | 0/? | Not started | - |
 | 3. Docker Sandbox and Terminal | 0/? | Not started | - |
 | 4. AI Peer Integration | 0/? | Not started | - |
