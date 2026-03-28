@@ -1,16 +1,16 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.0
-milestone_name: milestone
-status: verifying
-stopped_at: Completed 01-05-PLAN.md — monorepo integration wiring complete (all Phase 01 plans done)
-last_updated: "2026-03-28T16:31:11.982Z"
+milestone: v1.1
+milestone_name: Collaborative Editor Core
+status: planning
+stopped_at: Milestone v1.1 started — defining requirements
+last_updated: "2026-03-28T17:00:00.000Z"
 last_activity: 2026-03-28
 progress:
-  total_phases: 4
-  completed_phases: 1
-  total_plans: 5
-  completed_plans: 5
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
   percent: 0
 ---
 
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-28)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Phase 01 — monorepo-scaffold-and-integration-contracts
+**Current focus:** Milestone v1.1 — Collaborative Editor Core (Dev 1 scope)
 
 ## Current Position
 
-Phase: 2
-Plan: Not started
-Status: Phase complete — ready for verification
-Last activity: 2026-03-28
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-03-28 — Milestone v1.1 started
 
 Progress: [░░░░░░░░░░] 0%
 

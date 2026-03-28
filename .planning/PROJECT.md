@@ -8,6 +8,18 @@ iTECify is a real-time collaborative AI-powered coding sandbox. Multiple develop
 
 Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
 
+## Current Milestone: v1.1 Collaborative Editor Core
+
+**Goal:** Deliver the full collaborative code editor experience — Hocuspocus backend, Monaco+Y.js editor, file system, auth, and presence — as Dev 1's independent scope.
+
+**Target features:**
+- Hocuspocus server with SQLite persistence and JWT auth
+- Monaco Editor with Y.js CRDT collaboration (multi-cursor, real-time sync)
+- File tree sidebar with full CRUD via Y.js transactions
+- NextAuth.js v5 with GitHub OAuth, protected routes, dashboard
+- User presence system (avatars, colored cursors, awareness)
+- Placeholder panels for Dev 2 (terminal) and Dev 3 (AI)
+
 ## Requirements
 
 ### Validated
@@ -19,20 +31,26 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 - [x] docker-compose.yml for dev environment (postgres + all services) — *Validated in Phase 01*
 - [x] CLAUDE.md, CONTRIBUTING.md, .env.example — *Validated in Phase 01*
 
-### Active
+### Active (v1.1 — Dev 1 Scope)
 
+- [ ] Hocuspocus collaboration server (port 3001) with SQLite persistence and JWT auth
+- [ ] Y.Doc initialization with default structure (files, fileTree, ai-suggestions, metadata)
 - [ ] Monaco Editor integration with Y.js CRDT collaboration (y-monaco, y-websocket client → port 3001)
-- [ ] Monaco Editor integration with Y.js CRDT collaboration (y-monaco, y-websocket client → port 3001)
-- [ ] Hocuspocus collaboration server (port 3001) with SQLite persistence
+- [ ] Multi-cursor awareness with colored cursors and name tooltips
+- [ ] Presence bar showing connected user avatars
+- [ ] File tree sidebar reading/writing Y.Array("fileTree") with full CRUD
+- [ ] File tabs with multi-file open/switch/close
+- [ ] NextAuth.js v5 authentication with GitHub OAuth (JWT strategy)
+- [ ] Protected editor routes with middleware redirect
+- [ ] Dashboard page with project listing and creation
+- [ ] Editor layout with placeholder panels for terminal (Dev 2) and AI (Dev 3)
+
+### Deferred (Dev 2 & Dev 3 Scope)
+
 - [ ] Express + Socket.io event server (port 3002) for terminal, sandbox, and AI events
 - [ ] Docker sandbox execution via dockerode with xterm.js terminal in frontend
 - [ ] AI peer (packages/ai-peer) using Anthropic Claude API with Ollama local fallback
-- [ ] PostgreSQL + Prisma schema (User, Project, Session models)
-- [ ] NextAuth.js v5 authentication with GitHub OAuth
-- [ ] Presence system: user avatars and cursor positions via Y.js awareness
 - [ ] AI panel: suggestions + chat UI consuming ai-suggestions Y.Map
-- [ ] docker-compose.yml for dev environment (postgres + all services)
-- [ ] CLAUDE.md, CONTRIBUTING.md, .env.example
 
 ### Out of Scope
 
@@ -97,4 +115,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-28 — Phase 01 complete*
+*Last updated: 2026-03-28 — Milestone v1.1 started*
