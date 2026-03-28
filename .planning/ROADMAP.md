@@ -35,7 +35,7 @@ Plans:
 - [x] 01-01-PLAN.md — Monorepo root infrastructure (package.json, tsconfig, docker-compose, docs)
 - [x] 01-02-PLAN.md — Shared integration contracts (packages/shared + ai-peer stub)
 - [x] 01-03-PLAN.md — Server stubs, Prisma schema, test HTML, Docker images
-- [ ] 01-04-PLAN.md — Next.js app with shadcn/ui and route groups
+- [x] 01-04-PLAN.md — Next.js app with shadcn/ui and route groups
 - [ ] 01-05-PLAN.md — Integration wiring (npm install, workspace verification)
 
 **UI hint**: yes

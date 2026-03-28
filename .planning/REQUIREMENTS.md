@@ -88,9 +88,9 @@
 
 ### Frontend Shell
 
-- [ ] **UI-01**: Next.js 15 app uses App Router with route groups: `(auth)`, `(dashboard)`, `editor/[id]`
+- [x] **UI-01**: Next.js 15 app uses App Router with route groups: `(auth)`, `(dashboard)`, `editor/[id]`
 - [ ] **UI-02**: Monaco Editor is loaded via `dynamic(..., { ssr: false })` inside a `'use client'` component
-- [ ] **UI-03**: shadcn/ui is initialized with at least Button and Card components
+- [x] **UI-03**: shadcn/ui is initialized with at least Button and Card components
 - [ ] **UI-04**: Editor layout renders three panels: file tree (left), Monaco editor (center), AI panel + terminal (right/bottom)
 
 ### Server Shell
@@ -174,8 +174,8 @@
 | SRV-04 | Phase 1 | Complete |
 | IMG-01 | Phase 1 | Complete |
 | IMG-02 | Phase 1 | Complete |
-| UI-01 | Phase 1 | Pending |
-| UI-03 | Phase 1 | Pending |
+| UI-01 | Phase 1 | Complete |
+| UI-03 | Phase 1 | Complete |
 | AUTH-01 | Phase 2 | Pending |
 | AUTH-02 | Phase 2 | Pending |
 | AUTH-03 | Phase 2 | Pending |
