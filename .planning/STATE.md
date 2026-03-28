@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Collaborative Editor Core
 status: unknown
-stopped_at: Completed 06-01-PLAN.md
-last_updated: "2026-03-28T22:47:36.765Z"
+stopped_at: Completed 06-02-PLAN.md
+last_updated: "2026-03-28T23:49:28.969Z"
 progress:
   total_phases: 4
   completed_phases: 2
-  total_plans: 4
-  completed_plans: 4
+  total_plans: 5
+  completed_plans: 5
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-03-28)
 ## Current Position
 
 Phase: 06 (hocuspocus-server) — EXECUTING
-Plan: 1 of 1
+Plan: 1 of 2
 
 ## Performance Metrics
 
@@ -45,6 +45,7 @@ Plan: 1 of 1
 | Phase 05-auth-foundation-and-ws-token-bridge P02 | 2 | 2 tasks | 5 files |
 | Phase 05-auth-foundation-and-ws-token-bridge P03 | 5 | 1 task | 1 file |
 | Phase 06 P01 | 2 | 2 tasks | 5 files |
+| Phase 06-hocuspocus-server P02 | 1 | 1 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -66,6 +67,8 @@ Plan: 1 of 1
 - [Phase 05 Plan 03]: AUTH_SECRET is the sole shared secret between Next.js and Hocuspocus — no additional WS-specific secret needed
 - [Phase 06]: Skip SQLite WAL mode: @hocuspocus/extension-sqlite@3.4.4 uses sqlite3 async driver, WAL non-trivial and unnecessary at 2-5 users
 - [Phase 06]: tsconfig ignoreDeprecations:6.0 added to suppress TypeScript 6.x moduleResolution:node deprecation error in apps/server
+- [Phase 06]: onUpgrade hook placed before onAuthenticate: transport layer rejects bare connections, protocol layer remains defense-in-depth
+- [Phase 06]: throw undefined (not throw new Error) in onUpgrade: falsy suppresses Hocuspocus handleUpgrade without process-level uncaught exception
 
 ### Pending Todos
 
@@ -78,6 +81,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-28T22:45:13.855Z
-Stopped at: Completed 06-01-PLAN.md
+Last session: 2026-03-28T23:49:28.966Z
+Stopped at: Completed 06-02-PLAN.md
 Resume file: None
