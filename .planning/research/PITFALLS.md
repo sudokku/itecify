@@ -1,323 +1,322 @@
 # Pitfalls Research
 
-**Domain:** Real-time collaborative AI-powered coding sandbox (Y.js + Hocuspocus + Monaco + Docker + Anthropic Claude)
+**Domain:** Real-time collaborative AI-powered coding sandbox — v1.1 Collaborative Editor Core (Hocuspocus, Y.js, Monaco, NextAuth v5, presence)
 **Researched:** 2026-03-28
-**Confidence:** HIGH (issues verified against official repos and GitHub issue trackers)
+**Confidence:** HIGH (issues verified against official GitHub issue trackers, Auth.js migration guide, Hocuspocus docs, and Yjs documentation)
 
 ---
 
 ## Critical Pitfalls
 
-### Pitfall 1: Y.js Awareness States Never Cleaned Up — 30-Second Ghost Cursors + Memory Accumulation
+### Pitfall 1: Hocuspocus Auth Fails Silently on Reconnect — Users Locked Out After Idle
 
 **What goes wrong:**
-When a browser tab closes or a network connection drops without a clean WebSocket teardown, the Y.js awareness state for that client remains active on all other peers for up to 30 seconds. In iTECify, this means ghost cursors float in the editor. On the server side (Hocuspocus), if `awareness.destroy()` is never called, the Awareness instance keeps the Y.Doc reference alive in memory indefinitely — confirmed in y-websocket issue #47.
+Hocuspocus (pre-v3) has a confirmed bug where after a server-side idle timeout the connection closes with code 4401. On the subsequent WebSocket reconnect, `HocuspocusProvider` retains `isAuthenticated: true` from the prior session and does not re-send the auth token. The server rejects the unauthenticated connection, logs "An authentication token is required, but you didn't send one… Won't try again," and the user is silently locked out. Simultaneously, the token-expiry close code 4401 is also emitted for non-authentication events (e.g., idle timeout), making the error message misleading and masking the actual cause.
+
+Furthermore, NextAuth v5 (Auth.js) encrypts its JWTs with AES-256-GCM (JWE, not JWS). If you attempt to verify the token passed to Hocuspocus's `onAuthenticate` hook using `jsonwebtoken.verify()` or `jose.jwtVerify()`, the verification will always fail because those libraries expect a signed JWT (JWS), not an encrypted envelope (JWE). The correct approach is to call NextAuth's own `decode()` function.
 
 **Why it happens:**
-Awareness has no state vector and no efficient sync protocol. It relies purely on a 30-second timeout before marking remote clients as offline. The `WSSharedDoc` in y-websocket originally never destroyed its Awareness instance when all clients disconnected, meaning the interval timer retained a reference and the document map never released the entry.
+The `HocuspocusProvider` authentication state machine does not reset `isAuthenticated` when a new WebSocket connection is established after a server-side timeout. Additionally, developers copy-paste `jwt.verify(token, secret)` patterns without reading the Auth.js v5 docs which document the JWE format explicitly.
 
 **How to avoid:**
-- On the client (y-websocket provider): listen to the `beforeunload` window event and call `provider.awareness.setLocalState(null)` to signal offline immediately before disconnect.
-- On the server (Hocuspocus): ensure you are on Hocuspocus v3+ and y-protocols >= 1.0.2, where the Awareness destroy-on-document-destroy fix is in place.
-- When writing awareness update handlers in React components, always return a cleanup function from `useEffect` that removes the listener: `return () => awareness.off("update", handler)`.
-- Never store the full `awareness.getStates()` map in React state — subscribe to it and derive display data in the render path instead.
+- Pin `@hocuspocus/server` and `@hocuspocus/provider` to v3+.
+- Pass `token` as an async function so it is re-evaluated on every reconnect, not as a static string:
+  ```typescript
+  new HocuspocusProvider({
+    url: 'ws://localhost:3001',
+    name: documentName,
+    token: async () => {
+      const session = await getSession(); // re-fetched every connect
+      return session?.accessToken ?? '';
+    },
+  });
+  ```
+- In `onAuthenticate` on the server, decode using NextAuth's `decode()`:
+  ```typescript
+  import { decode } from 'next-auth/jwt';
+  const payload = await decode({ token, secret: process.env.AUTH_SECRET! });
+  if (!payload) throw new Error('Unauthorized');
+  ```
+- Add an explicit `onClose` handler on the provider to detect code 4401 and force a session refresh before reconnecting.
 
 **Warning signs:**
-- Cursor decorations that linger after a user closes their tab
-- Node.js `--inspect` heap snapshot shows growing `Map` entries with `WSSharedDoc` keys
-- Hocuspocus server memory grows steadily under load-test even when clients disconnect cleanly
+- Users see "collaboration disconnected" that never recovers after leaving a tab idle 15+ minutes
+- Console shows "An authentication token is required, but you didn't send one" even though a token is configured
+- `onAuthenticate` always throws when the token is valid (indicates JWE/JWS mismatch)
 
-**Phase to address:** Collab/Editor phase (Dev 1). Implement cleanup in the same PR that introduces awareness cursor rendering.
+**Phase to address:** Hocuspocus server phase (Dev 1). Auth must be wired correctly in the initial Hocuspocus integration — retrofitting it after routes and awareness are built touches every connection path.
 
 ---
 
-### Pitfall 2: Monaco Editor Breaks SSR — Crashes Next.js App Router Build
+### Pitfall 2: NextAuth v5 Silent Session Failures — Wrong Env Var, Wrong Cookie Name, Edge Runtime Crash
 
 **What goes wrong:**
-Monaco Editor (and `@monaco-editor/react`) accesses `window`, `navigator`, and spawns Web Workers during module initialization. In Next.js App Router, Server Components are rendered server-side where these globals do not exist. Importing Monaco in any Server Component — or forgetting `'use client'` — produces `ReferenceError: window is not defined` at build time or runtime, halting the entire Next.js server.
+Three silent failures strike developers applying v4 knowledge to v5:
 
-Additionally, with Turbopack (the new default bundler in Next.js 15), Monaco's truly dynamic imports like `` import(`${url}`) `` could not be statically analyzed and threw "Module not found" errors. This was tracked in vercel/next.js #72613. The issue was resolved in Next.js 15 (PR #79153 merged), but the fix required `/* turbopackIgnore: true */` directives inside Monaco itself.
+1. **NEXTAUTH_SECRET set, AUTH_SECRET not set**: v5 only reads `AUTH_SECRET`. Sessions are created but cannot be decrypted, producing instant signed-out state with no error message. `[auth][error] JWTDecryptionFailed` only appears in server logs, not the browser.
+2. **Session cookie name changed**: v4 used `next-auth.session-token`; v5 uses `authjs.session-token`. Any middleware or cookie logic reading the old name gets no session silently.
+3. **Prisma adapter in middleware crashes Edge Runtime**: `@auth/prisma-adapter` generates Node.js-specific bindings. Importing it in `middleware.ts` (which runs on the Next.js Edge Runtime by default) produces `TypeError: PrismaClient is unable to run in Edge Runtime` — but only at runtime, not during `tsc`.
 
 **Why it happens:**
-Next.js App Router renders all components on the server unless explicitly marked `'use client'`. Monaco assumes a browser environment at import time. Even with `'use client'`, Next.js prerendering still runs the component once on the server before hydrating.
+Auth.js v5 is a ground-up rewrite with different env var names, a new unified `auth()` API, and strict edge/node runtime separation. Copy-pasting v4 patterns from tutorials or Stack Overflow omits all of these changes.
+
+**How to avoid:**
+- Set `AUTH_SECRET` (not `NEXTAUTH_SECRET`) in `.env.example` from day one. Add a server startup assertion that throws if `AUTH_SECRET` is absent.
+- Use the **split-configuration pattern** to satisfy the Edge Runtime constraint:
+  - `apps/web/auth.config.ts`: plain config object — providers only, no adapter, no database access
+  - `apps/web/auth.ts`: imports config + Prisma adapter, calls `NextAuth()`, exports `{ handlers, auth, signIn, signOut }`
+  - `apps/web/middleware.ts`: imports ONLY from `auth.config.ts`
+- Replace all v4 access patterns:
+  - `getServerSession()` → `auth()` in Server Components
+  - `getSession()` → `auth()` in Route Handlers
+  - `useSession()` is unchanged in Client Components
+- Use `@auth/prisma-adapter` (not `@next-auth/prisma-adapter` — different package scope).
+- Set `AUTH_URL` explicitly in production even though it is optional in dev.
+
+**Warning signs:**
+- `useSession()` returns `status: "unauthenticated"` immediately after successful GitHub OAuth sign-in
+- GitHub OAuth callback redirects correctly but session is null on the next request
+- `[auth][error] JWTDecryptionFailed` in server logs
+- `middleware.ts` build fails with "PrismaClient is not a constructor" in the Edge Runtime
+
+**Phase to address:** Auth phase (Dev 1, early). Auth must be wired before any protected route is created — fixing the split-config pattern after server components and route handlers exist requires touching every file that calls `auth()`.
+
+---
+
+### Pitfall 3: Monaco Editor Crashes Next.js App Router Build — SSR + Web Workers
+
+**What goes wrong:**
+Monaco Editor (and `@monaco-editor/react`) accesses `window`, `navigator`, and spawns Web Workers during module initialization. In Next.js App Router, all components render server-side unless explicitly marked `'use client'`. Importing Monaco anywhere that executes server-side produces `ReferenceError: window is not defined` at build time or startup, halting the entire Next.js server.
+
+A secondary problem: with Turbopack (the default bundler flag in Next.js 15 when `--turbopack` is used), Monaco's truly dynamic `import(\`${url}\`)` calls cannot be statically analyzed and produce "Module not found" errors. This was tracked in vercel/next.js #72613. Even without Turbopack, `y-websocket` accesses `window` at module level, so it must also be behind a dynamic import.
+
+**Why it happens:**
+Next.js App Router prerendering runs even `'use client'` component code on the server once (for the initial HTML). Monaco assumes a browser at import time, not just at render time. Forgetting `ssr: false` in the dynamic import is the single most common mistake.
 
 **How to avoid:**
 - Use `next/dynamic` with `{ ssr: false }` for all Monaco-related components:
   ```typescript
-  const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
+  const EditorPanel = dynamic(() => import('@/components/editor/EditorPanel'), { ssr: false });
   ```
-- Place the dynamic import in a dedicated `'use client'` component file. Do NOT import Monaco anywhere from a Server Component.
-- Use `@monaco-editor/react` (the wrapper library) rather than raw `monaco-editor` — it handles loader complexity and is the recommended approach for Next.js.
-- Do NOT enable Turbopack in Next.js 15 for this project unless on a version that includes the Monaco fix (post PR #79153). Use webpack (default when not passing `--turbopack` flag).
-- In `next.config.ts`, if using webpack manually, add `monaco-editor-webpack-plugin` to configure worker files.
+- The dynamic import target must be a dedicated `'use client'` file that contains ALL Monaco and y-websocket imports inside it. Do NOT re-export Monaco from any file that could be imported by a Server Component.
+- Use `@monaco-editor/react` rather than raw `monaco-editor` — it handles loader complexity.
+- Do NOT use `--turbopack` until the Turbopack/Monaco dynamic import fix (post PR #79153) is confirmed stable in your Next.js version.
+- Keep `y-websocket` and `yjs` imports inside the same client-only file as Monaco — they also access browser globals.
 
 **Warning signs:**
 - `ReferenceError: window is not defined` in server logs at startup
 - `ReferenceError: navigator is not defined` during `next build`
 - "Module not found" errors for Monaco worker paths when Turbopack is active
+- `next build` succeeds but `next start` crashes (indicates the SSR guard was applied in the wrong place)
 
-**Phase to address:** Collab/Editor phase (Dev 1). The `'use client'` boundary and `dynamic()` import must be established in the very first commit that introduces the editor component.
+**Phase to address:** Editor phase (Dev 1, first commit). The `'use client'` boundary and `dynamic()` import must be in the very first commit that introduces the editor component — not added later.
 
 ---
 
-### Pitfall 3: Hocuspocus Authentication Fails Silently on Reconnect — Users Get Locked Out
+### Pitfall 4: React + Y.js Synchronization Loop — Infinite Re-Renders from YArray Observer
 
 **What goes wrong:**
-Hocuspocus (pre-v3) has a bug where after an idle timeout the server closes the WebSocket with code 4401 (Unauthorized). On reconnect, the `HocuspocusProvider` keeps `isAuthenticated: true` from the prior session and does not re-send the auth token. The server rejects the unauthenticated connection, the provider logs "An authentication token is required, but you didn't send one… Won't try again," and the user is silently locked out of the collaborative document. The misleading close code also caused a cascade: a warning appearing in the console even when a valid token was sent, because the server uses 4401 for non-auth events like idle timeouts (issue #566, issue #813).
+When Y.js observers are connected directly to React state setters, a synchronization loop forms: user action → React updates state → state change writes to Y.js shared type → Y.js fires observer → observer updates React state → React re-renders → repeat. This is especially acute for the file tree (`Y.Array<FileNode>`): every remote insert or delete fires the `fileTree.observe()` callback, which calls `setFileTree(fileTree.toArray())`, which triggers a full re-render of the file tree sidebar, which causes the selection state to reset — visually flashing the UI on every remote collaborator's keystroke.
+
+A related but distinct problem: using `fileTree.observeDeep()` to detect changes to nested FileNode objects (e.g., file rename) — but `observeDeep` fires on ALL descendant changes, not just direct children. Without filtering by `event.transaction.origin`, a single file rename generates cascading observer calls.
 
 **Why it happens:**
-The `HocuspocusProvider` authentication state machine does not reset `isAuthenticated` when a new WebSocket connection is established after a server-side timeout. The provider conflates idle timeout disconnection with normal client-initiated disconnection. Fixed in Hocuspocus v3.
+Developers familiar with React state management apply the `useState` + `useEffect` pattern directly to Y.js shared types. The Y.js observer is a reactive primitive designed to update external systems, but plugging it directly into React's reconciliation loop causes the two reactive systems to fight each other.
 
 **How to avoid:**
-- Pin `@hocuspocus/server` and `@hocuspocus/provider` to v3+. Confirm version in `package.json` before starting development.
-- In the `onAuthenticate` hook on the server, validate the NextAuth JWT using NextAuth's own `decode()` function — do NOT use `jwt.verify()` directly because NextAuth encrypts its JWTs with AES-256-GCM, which is incompatible with standard `jsonwebtoken` verify.
-- Provide the token dynamically (as a function) rather than as a static string in the `HocuspocusProvider` constructor so that a fresh token is fetched on every reconnect:
+- Store Y.js shared types in a `useRef`, not `useState`. Derive display data in render from the ref, not from a Y.js-driven state variable:
   ```typescript
-  new HocuspocusProvider({
-    url: 'ws://localhost:3001',
-    name: documentName,
-    token: async () => session.accessToken, // re-evaluated on each connect
+  const fileTreeRef = useRef(doc.getArray<FileNode>('fileTree'));
+  const [renderCount, forceUpdate] = useReducer(x => x + 1, 0);
+
+  useEffect(() => {
+    const observer = () => forceUpdate();
+    fileTreeRef.current.observe(observer);
+    return () => fileTreeRef.current.unobserve(observer);
+  }, []);
+  // In render: fileTreeRef.current.toArray()
+  ```
+- For awareness state (cursors), never put `awareness.getStates()` result into React state on every update. Use a ref and subscribe to `awareness.on("update")` with the same `forceUpdate` pattern.
+- Filter observers by transaction origin to prevent responding to your own writes:
+  ```typescript
+  fileTree.observe(event => {
+    if (event.transaction.origin === 'local-user') return; // skip own writes
+    forceUpdate();
   });
   ```
-- Set up an explicit `onClose` handler to detect code 4401 and force re-authentication rather than relying on the automatic reconnect path.
+- Wrap all file tree CRUD mutations in `doc.transact(() => { ... }, 'local-user')` so they carry the origin tag.
 
 **Warning signs:**
-- Users see "collaboration disconnected" state that never recovers after leaving a tab idle for 15+ minutes
-- Console shows "An authentication token is required, but you didn't send one" even when a token is configured
-- Awareness state shows user as present but document edits are rejected
+- File tree flickers or resets selection whenever a remote collaborator types
+- React DevTools Profiler shows file tree component re-rendering at 60fps during remote editing
+- `Maximum update depth exceeded` error in React console (confirms the loop has formed)
+- `fileTree.observe()` fires twice per local mutation (indicates you forgot the `ydoc.transact` origin tag)
 
-**Phase to address:** Collab/Editor phase (Dev 1) — authentication must be wired correctly in the initial Hocuspocus integration, not retrofitted later.
+**Phase to address:** File tree phase (Dev 1). Establish the ref-based observer pattern in the first file tree PR and apply it consistently to all Y.js shared type subscriptions, including awareness.
 
 ---
 
-### Pitfall 4: Hocuspocus SQLite Document Not Unloaded After Redis Lock Failure
+### Pitfall 5: Y.js Awareness States Never Cleaned Up — Ghost Cursors + Server Memory Leak
 
 **What goes wrong:**
-When the Hocuspocus SQLite (or any persistence) extension's `storeDocument` hook throws (e.g., due to lock contention, write failure, or a serialization error), the document is NOT unloaded from the in-memory `documents` Map. Over time, documents accumulate in server RAM even after all clients have disconnected. Confirmed in Hocuspocus issue #846, closed as fixed April 2025. For the iTECify project (which uses SQLite without Redis), the trigger is write serialization errors under concurrent saves.
+When a browser tab closes or a network connection drops without a clean WebSocket teardown, the Y.js awareness state for that client remains active on all other peers for up to 30 seconds. In iTECify, this means floating ghost cursors in the Monaco editor. On the Hocuspocus server, if `awareness.destroy()` is never called, the Awareness instance holds the Y.Doc reference alive in memory indefinitely, confirmed in y-websocket issue #47.
+
+The multi-cursor styling problem is separate but related: by default, all remote cursors share the same CSS class. Without injecting per-`clientId` styles dynamically, all remote cursors render identically — no name tooltip, same color — making multi-user presence useless.
 
 **Why it happens:**
-SQLite operates with a single write lock: only one write transaction can run at a time; concurrent writes return `SQLITE_BUSY`. If Hocuspocus fires multiple `storeDocument` hooks simultaneously (e.g., two users simultaneously stop editing the same document), one write will fail, the hook throws, and the document cleanup path is bypassed.
+Awareness has no state vector and relies purely on a 30-second timeout before marking remote clients offline. The React component unmounting without calling `provider.awareness.setLocalState(null)` is a routine oversight. The per-user cursor styling requires dynamic `<style>` injection that is non-obvious from the y-monaco README.
 
 **How to avoid:**
-- Use `@hocuspocus/extension-sqlite` v3+ (post fix in PR #895). Verify the installed version after `npm install`.
-- Configure SQLite with `WAL` (Write-Ahead Logging) mode to improve concurrent read performance:
+- On component unmount AND on `beforeunload`:
   ```typescript
-  new SQLite({ database: 'collab.db' })
-  // In onListen hook, run: db.pragma('journal_mode = WAL')
+  useEffect(() => {
+    const handleUnload = () => provider.awareness.setLocalState(null);
+    window.addEventListener('beforeunload', handleUnload);
+    return () => {
+      provider.awareness.setLocalState(null);
+      window.removeEventListener('beforeunload', handleUnload);
+      provider.destroy();
+    };
+  }, [provider]);
   ```
-- Add a server-side cleanup interval that scans for documents with zero connections and manually calls `server.documents.delete(name)` as a safety net, matching the workaround described in issue #846.
-- Never use in-memory SQLite (`:memory:`) in production — it wipes all Y.Doc state on server restart and the error is silent.
+- On mount, set the local awareness state with `user` and `cursor` fields immediately:
+  ```typescript
+  provider.awareness.setLocalStateField('user', {
+    name: session.user.name,
+    color: generateUserColor(session.user.id),
+  });
+  ```
+- For per-user cursor coloring, listen to `awareness.on("update")` and inject CSS rules:
+  ```typescript
+  awareness.on('update', () => {
+    const states = awareness.getStates();
+    states.forEach((state, clientId) => {
+      if (!state.user) return;
+      injectStyle(`
+        .yRemoteSelection-${clientId} { background-color: ${state.user.color}40; }
+        .yRemoteSelectionHead-${clientId} { border-color: ${state.user.color}; }
+      `);
+    });
+  });
+  ```
+- Use Hocuspocus v3+ which includes the Awareness destroy-on-document-destroy fix.
 
 **Warning signs:**
-- Hocuspocus process RSS memory grows steadily during a dev session without declining after users leave
-- SQLite write errors appearing in Hocuspocus server logs
-- Document state is lost after server restart (indicates you accidentally left `:memory:` in the config)
+- Cursor decorations linger after a user closes their tab (persisting > 30s = destroy() not called)
+- All remote cursors show same color or no name label (indicates missing awareness state injection)
+- Hocuspocus server memory grows steadily during dev session without declining after users disconnect
+- Node.js `--inspect` heap snapshot shows growing `Map` entries with `WSSharedDoc` keys
 
-**Phase to address:** Collab/Editor phase (Dev 1) — persistence must be configured with WAL mode in the same PR that introduces Hocuspocus, not added later.
+**Phase to address:** Presence/awareness phase (Dev 1). Cursor cleanup and per-user styling must be implemented in the same PR that introduces awareness cursor rendering — not after.
 
 ---
 
-### Pitfall 5: Docker Container Lifecycle — Zombie Containers and Resource Exhaustion
+### Pitfall 6: Hocuspocus SQLite Persistence — Document Not Unloaded, Wrong Uint8Array Returned
 
 **What goes wrong:**
-When a user closes their browser or a Socket.io connection drops before the sandbox session is explicitly terminated, the Docker container continues running indefinitely. With 256MB memory limit and 100 PID limit per container, even a few leaked containers under a dev session will exhaust available system resources. Dockerode does not automatically clean up containers on process exit, and if the Node.js server crashes (or is restarted), any reference to running containers is lost entirely — the containers become orphaned with no way to tie them back to a session.
+Two independent SQLite persistence bugs:
 
-Additionally, Node.js as PID 1 inside containers does not receive SIGTERM unless the Dockerfile uses `EXEC` form (`CMD ["node", "server.js"]`, not `CMD node server.js`). Shell form wraps the command in `/bin/sh -c`, which intercepts signals and does not forward them to the child process.
+1. **Memory leak on write failure**: When the SQLite extension's `storeDocument` hook throws (e.g., SQLite SQLITE_BUSY write lock contention under concurrent saves), the document is NOT unloaded from Hocuspocus's in-memory `documents` Map. Documents accumulate in server RAM even after all clients disconnect. Tracked in Hocuspocus issue #846, fixed in v3.
+
+2. **Duplicate content on document load**: The Database extension's `fetch()` callback must return the raw `Uint8Array` that was stored by `store()` — exactly as-is. If you reconstruct a `Y.Doc` from the binary and return `Y.encodeStateAsUpdate(newDoc)`, you create a new document history. When Hocuspocus merges this with the existing in-memory document, content duplicates on every server restart.
 
 **Why it happens:**
-Dockerode's API is purely imperative: create/start/stop/remove must all be called explicitly. There is no lifecycle management built in. The sandbox execution model (create container → execute code → wait → read output) is straightforward, but edge cases (network drop, user navigating away, AI-triggered runaway code, 30s timeout exceeded) all bypass the happy-path cleanup.
+The first bug is a Hocuspocus v2 defect, fixed in v3. The second happens because developers try to "validate" the stored binary by decoding it through a Y.Doc before returning — but Y.js update encoding is not idempotent when applied twice.
 
 **How to avoid:**
-- Implement a container registry: store `{ containerId, userId, projectId, createdAt, lastPing }` in memory (or Redis for multi-process) on every container create. On Socket.io `disconnect`, look up all containers for that socket and call `container.stop()` → `container.remove({ force: true })`.
-- Add a background sweeper that runs every 60 seconds and removes any container whose `lastPing` is older than the `IDLE_TIMEOUT` constant (15min per project spec) using `dockerode.listContainers({ all: false })` and comparing against the registry.
-- Use `autoRemove: true` in `dockerode.createContainer` options so the Docker daemon removes the container filesystem when the container exits — this prevents disk space accumulation from stopped containers.
-- Enforce the 30-second exec timeout from project spec by wrapping `container.exec()` calls with `AbortController` and calling `exec.inspect()` then `container.kill()` if the timeout fires.
-- For Dockerfile CMD: always use exec form: `CMD ["node", "index.js"]` — never shell form.
+- Use `@hocuspocus/extension-sqlite` v3+ (includes the memory leak fix from PR #895).
+- Configure SQLite with WAL mode to reduce SQLITE_BUSY frequency:
+  ```typescript
+  // In the onListen hook:
+  db.pragma('journal_mode = WAL');
+  db.pragma('synchronous = NORMAL');
+  ```
+- In the `fetch()` callback, return the raw Uint8Array from storage with zero transformation:
+  ```typescript
+  fetch: async ({ documentName }) => {
+    const row = db.prepare('SELECT data FROM documents WHERE name = ?').get(documentName);
+    return row ? (row.data as Uint8Array) : null; // never create a new Y.Doc here
+  },
+  ```
+- Never use in-memory SQLite (`:memory:`) — it wipes all Y.Doc state on server restart with no warning.
+- Add a server-side cleanup interval that scans for documents with zero connections as a safety net: `server.documents.delete(name)` on zero-client documents.
 
 **Warning signs:**
-- `docker ps` showing containers with names like `sandbox-*` running after users have disconnected
-- `docker stats` showing memory headroom shrinking over a dev session
-- Server restart leaves orphaned containers visible in `docker ps -a`
+- Hocuspocus process RSS memory grows steadily during dev session without declining after users leave
+- Document content duplicates on page reload after server restart (indicates fetch() reconstruction bug)
+- SQLite write errors in Hocuspocus logs during concurrent user sessions
+- `collab.db` file does not exist in server directory (indicates `:memory:` was accidentally used)
 
-**Phase to address:** Sandbox/Terminal phase (Dev 2) — the container registry and sweeper must be in the first working sandbox PR. Retrofitting lifecycle management after the feature is built requires touching every code path.
+**Phase to address:** Hocuspocus persistence phase (Dev 1). WAL mode and the correct `fetch()` implementation must be in the initial persistence PR — retroactively fixing duplicate content requires wiping the SQLite database.
 
 ---
 
-### Pitfall 6: AI Writing to Y.Doc Corrupts the Document on Repeated ClientID Reuse
+### Pitfall 7: Session Not Ready When WebSocket Initializes — Undefined Token Race Condition
 
 **What goes wrong:**
-The Yjs CRDT assigns each `Y.Doc` instance a random `clientID` (a 32-bit integer) that is used to uniquely identify every operation in the document history. If the AI peer (packages/ai-peer) creates a new `Y.Doc` per request but somehow reuses an existing `clientID` — or if two server-side Y.Doc instances share the same ID — the document can become permanently corrupted because the CRDT history becomes ambiguous and unresolvable. The Yjs FAQ explicitly warns: "if two Y.Doc instances with the same clientID exist, the document might get permanently corrupted."
+In Next.js App Router, the NextAuth session is loaded asynchronously via `useSession()`. If the editor component mounts before the session is ready (status === "loading"), `HocuspocusProvider` initializes with `token: undefined`. Even with the token-as-function pattern, if the async function resolves to an empty string before the session loads, Hocuspocus's `onAuthenticate` hook throws and closes the connection. The provider then enters its backoff-and-retry loop, firing multiple reconnect attempts that each fail — filling the console with auth errors and causing the editor to appear broken until the session arrives.
 
-Additionally, when the AI writes large chunks via `yText.insert()` in a tight loop (e.g., streaming token-by-token), it generates one Yjs operation per token. Applying 500+ operations in rapid succession without using `ydoc.transact()` causes a separate awareness/observer event flood on all connected clients, creating visible editor lag.
+This is compounded by React Strict Mode (enabled by default in Next.js 15): in development, every component mounts, unmounts, and remounts. A WebSocket without a proper cleanup function in `useEffect` creates an orphaned connection on the first mount that the second mount cannot interact with.
 
 **Why it happens:**
-- Server-side Y.Doc instances are ephemeral and created fresh for each AI invocation — but if the AI peer maintains a shared `Y.Doc` across requests for the same document, it must use `HocuspocusProvider` (not a local doc) to avoid divergence.
-- Developers unfamiliar with Y.js sometimes call `yText.insert()` in a streaming `for...of` loop without wrapping in a transaction.
+Developers initialize WebSocket providers at the top of a component's render or in a `useEffect` without guarding on `session.status === 'authenticated'`. The Strict Mode double-mount issue goes undetected because it only occurs in development and orphaned connections do not produce visible errors.
 
 **How to avoid:**
-- The AI peer must connect to Hocuspocus as a first-class WebSocket client using `HocuspocusProvider` — it must never write to a local `Y.Doc` and manually sync. This ensures the clientID is assigned by Hocuspocus and is unique per session.
-- Batch all AI-generated text into a single `ydoc.transact(() => { ... })` block. For streaming Claude responses, accumulate the full delta, then apply in one transaction once the stream completes (or at a throttled interval of ~200ms).
-- For partial streaming updates, use a dedicated `Y.Map` key (`ai-suggestions`) as specified in YDOC_KEYS — never write partial results directly to the `files` Y.Map, which would trigger editor re-renders on every token.
-- Do NOT persist the AI peer's `clientID` across sessions — let Y.js generate a new random ID per connection.
+- Gate the `HocuspocusProvider` initialization on session readiness:
+  ```typescript
+  useEffect(() => {
+    if (status !== 'authenticated' || !session) return;
+    const provider = new HocuspocusProvider({ ... });
+    return () => provider.destroy(); // critical: cleanup on unmount
+  }, [status, session]);
+  ```
+- The `return () => provider.destroy()` cleanup is required for correct Strict Mode behavior. Without it, Strict Mode creates two providers that both write to the same Y.Doc, causing visible duplicate cursor renders.
+- Do NOT pass `token` as a string computed at component render time — it will be evaluated before the session is ready. Use the async function form.
+- Show a loading state (or null) for the editor component while `status === 'loading'` to avoid mounting MonacoBinding without a valid provider.
 
 **Warning signs:**
-- Multiple users seeing different document content that never converges (split-brain)
-- Console errors: "Mismatched types" or "Unknown type" in Yjs internals
-- AI edits cause the editor cursor to jump for all connected users simultaneously (indicates no transaction wrapping)
-- Editor becomes unresponsive during AI response generation
+- Console shows rapid auth error → reconnect → auth error loop on page load
+- Two cursor decorations appear for the local user (Strict Mode double-mount with missing cleanup)
+- Editor appears briefly then reloads on every dev-mode navigation (provider not destroyed on unmount)
+- Network tab shows multiple simultaneous WebSocket connections to port 3001 (orphaned providers)
 
-**Phase to address:** AI phase (Dev 3), with the integration contract (ai-types.ts in packages/shared) defined early so Dev 3 knows to connect as a Hocuspocus peer, not a REST endpoint.
+**Phase to address:** Editor integration phase (Dev 1). The session-guard pattern must be in the first PR connecting the editor to Hocuspocus — adding it retroactively while debugging requires understanding the full component lifecycle.
 
 ---
 
-### Pitfall 7: npm Workspaces TypeScript Resolution Breaks at Runtime — "exports" Field Not Respected
+### Pitfall 8: npm Workspaces TypeScript Resolution — Types Pass, Runtime Crashes
 
 **What goes wrong:**
-TypeScript resolves `packages/shared` correctly at type-check time via workspace symlinks, but at runtime (Node.js `require()`), the `exports` field in `package.json` governs what can be imported. If `packages/shared/package.json` defines an `exports` map that does not include a subpath entry, importing `@itecify/shared/socket-events` produces `ERR_PACKAGE_PATH_NOT_EXPORTED` at runtime even though TypeScript reported no errors. This is tracked in microsoft/TypeScript #54359.
+TypeScript resolves `@itecify/shared` correctly at type-check time via workspace symlinks. At runtime, Node.js uses the `exports` field in `package.json` to determine what can be imported. If `packages/shared/package.json` lacks explicit subpath entries, importing `@itecify/shared/yjs-schema` produces `ERR_PACKAGE_PATH_NOT_EXPORTED` at server startup — even though `tsc --noEmit` reported zero errors. This is tracked in microsoft/TypeScript #54359.
 
-Additionally, if TypeScript `moduleResolution` is set to `node` (the legacy resolver) rather than `bundler` or `node16`/`nodenext`, TypeScript will not even check the `exports` field, masking the mismatch between what TypeScript resolves and what Node.js resolves. The build passes, but the server crashes on startup.
+Additionally, if `"moduleResolution": "node"` (legacy) is set instead of `"bundler"` or `"node16"`, TypeScript ignores the `exports` field entirely, masking the runtime/compile-time mismatch until the process crashes.
 
 **Why it happens:**
-The TypeScript compiler and the Node.js runtime use different module resolution algorithms by default. Legacy `"moduleResolution": "node"` predates the `exports` field and ignores it entirely. The error is therefore invisible during `tsc --noEmit` but catastrophic at runtime.
+The TypeScript compiler and the Node.js runtime use different module resolution algorithms. Legacy `"moduleResolution": "node"` predates the `exports` field and ignores it. The scaffolded monorepo already uses a root `tsconfig.json` — but the resolution setting may have been left at the default.
 
 **How to avoid:**
-- Set `"moduleResolution": "bundler"` in the root `tsconfig.json` for the Next.js app (which Webpack/Turbopack handles) and `"moduleResolution": "node16"` in server-side packages.
-- In `packages/shared/package.json`, declare explicit `exports` for every entry point used across the monorepo:
+- In `packages/shared/package.json`, declare explicit `exports` for every entry point:
   ```json
   {
     "exports": {
       ".": { "types": "./src/index.ts", "default": "./src/index.ts" },
-      "./socket-events": { "types": "./src/socket-events.ts", "default": "./src/socket-events.ts" },
       "./yjs-schema": { "types": "./src/yjs-schema.ts", "default": "./src/yjs-schema.ts" },
+      "./socket-events": { "types": "./src/socket-events.ts", "default": "./src/socket-events.ts" },
       "./ai-types": { "types": "./src/ai-types.ts", "default": "./src/ai-types.ts" },
       "./constants": { "types": "./src/constants.ts", "default": "./src/constants.ts" }
     }
   }
   ```
-- Enable TypeScript project references (`"composite": true` in each package tsconfig, `"references"` in root tsconfig) and use `tsc --build` in CI to ensure build order respects inter-package dependencies.
-- Never use `compilerOptions.paths` as a substitute for proper `exports` configuration — paths are TypeScript-only and do not affect runtime resolution.
+- Set `"moduleResolution": "bundler"` for the Next.js app and `"moduleResolution": "node16"` for server packages.
+- Run `npm run build` (full compile) in CI, not just `tsc --noEmit` — the `build` command catches runtime resolution errors that `noEmit` misses.
+- Do not use `compilerOptions.paths` as a substitute for `exports` — paths are TypeScript-only.
 
 **Warning signs:**
 - `ERR_PACKAGE_PATH_NOT_EXPORTED` in server logs on startup, not during `tsc`
-- `tsc --noEmit` passes but `node dist/server.js` crashes
-- One developer's editor shows no type errors but another's shows "Cannot find module" (indicates inconsistent `moduleResolution` settings)
+- `tsc --noEmit` passes but `node dist/server.js` crashes immediately
+- One developer's editor shows no type errors but another's shows "Cannot find module" (inconsistent `moduleResolution`)
 
-**Phase to address:** Scaffold phase (all developers, Day 1). The `packages/shared/package.json` exports map and root tsconfig `moduleResolution` settings must be defined before any cross-package imports are written. Fixing this retroactively requires touching every import statement.
-
----
-
-### Pitfall 8: NextAuth.js v5 — Environment Variables, Cookie Names, and Edge Runtime Break Existing v4 Patterns
-
-**What goes wrong:**
-Developers migrating v4 knowledge to v5 encounter three silent failures:
-
-1. **NEXTAUTH_SECRET still set, AUTH_SECRET not set**: v5 only reads `AUTH_SECRET`. Sessions are created but cannot be decrypted, causing immediate signed-out state on every request with no error message.
-2. **Session cookie name changed**: v4 used `next-auth.session-token`; v5 uses `authjs.session-token`. Any middleware or custom cookie logic reading the old name silently gets no session.
-3. **Prisma adapter in middleware**: The `@auth/prisma-adapter` cannot run in Next.js Edge Runtime (middleware.ts). Importing it directly in middleware causes `TypeError: Cannot read properties of undefined` or "PrismaClient is unable to run in Edge Runtime" — because Prisma generates Node.js-specific bindings.
-
-**Why it happens:**
-v5 (Auth.js) is a ground-up rewrite with different env var names, a new unified `auth()` API, and strict edge/node runtime separation. Developers copy-paste v4 patterns from Stack Overflow or old tutorials without checking the v5 migration guide.
-
-**How to avoid:**
-- Set `AUTH_SECRET` (not `NEXTAUTH_SECRET`) in `.env.example` from day one. Add a startup check that throws if `AUTH_SECRET` is absent.
-- Use the split-configuration pattern for edge compatibility:
-  - `apps/web/auth.config.ts`: exports plain config object (no adapter, no database access)
-  - `apps/web/auth.ts`: imports config + Prisma adapter, calls `NextAuth()`, exports `{ handlers, auth, signIn, signOut }`
-  - `apps/web/middleware.ts`: imports from `auth.config.ts` only, creates its own `NextAuth(config)` for edge use
-- Replace all v4 session access patterns:
-  - `getServerSession()` → `auth()` in Server Components
-  - `getSession()` → `auth()` in Route Handlers
-  - `useSession()` can remain in Client Components (unchanged)
-- Use `@auth/prisma-adapter` (not `@next-auth/prisma-adapter` — different package scope).
-- Set `AUTH_URL` explicitly in production even though it is optional in dev.
-
-**Warning signs:**
-- `useSession()` returns `status: "unauthenticated"` immediately after sign-in
-- GitHub OAuth callback redirects correctly but session is null on the next request
-- `[auth][error] JWTDecryptionFailed` in server logs (wrong or missing `AUTH_SECRET`)
-- Middleware.ts build fails with "PrismaClient is not a constructor" in edge runtime
-
-**Phase to address:** Scaffold phase (Dev 1). Auth must be wired before any protected route is created — fixing the split configuration pattern after routes exist requires touching every server component and route handler.
-
----
-
-### Pitfall 9: Socket.io and Hocuspocus — Two Ports, Double CORS, Token Not Shared
-
-**What goes wrong:**
-The iTECify architecture correctly splits Hocuspocus (port 3001) and Socket.io (port 3002). However, the frontend must authenticate against both servers using the same NextAuth session. If CORS is not explicitly configured on port 3002 to accept `http://localhost:3000`, the initial Socket.io HTTP polling handshake (which precedes the WebSocket upgrade) is blocked by the browser — WebSocket connections themselves are not subject to CORS, but Socket.io's long-polling fallback and the initial handshake ARE.
-
-Additionally, Hocuspocus requires the auth token passed as the `token` parameter in `HocuspocusProvider`, while Socket.io uses the `auth` option in the client constructor. If the token retrieval is async and the component mounts before the session loads, both connections will initialize with `undefined` tokens, triggering authentication failures that may not retry properly.
-
-**Why it happens:**
-Socket.io requires explicit CORS configuration from v3 onwards. The browser treats `localhost:3000` and `localhost:3002` as different origins. Many tutorials use the same-origin setup and omit CORS configuration entirely.
-
-**How to avoid:**
-- On the Express + Socket.io server (port 3002), configure CORS explicitly:
-  ```typescript
-  const io = new Server(httpServer, {
-    cors: {
-      origin: process.env.FRONTEND_URL ?? 'http://localhost:3000',
-      credentials: true,
-    },
-  });
-  ```
-- On the client, use the Socket.io `auth` option for token passing:
-  ```typescript
-  const socket = io('http://localhost:3002', {
-    auth: { token: session.accessToken },
-  });
-  ```
-- Do NOT initialize either `HocuspocusProvider` or `io()` until the NextAuth session is confirmed loaded. Use a `useEffect` with `session` as a dependency, and guard with `if (!session) return`.
-- Implement a `verifyToken` middleware on the Socket.io server that calls NextAuth's `decode()` to validate the JWT before allowing connection.
-- For Hocuspocus, pass `token` as a function (see Pitfall 3) so reconnects always get a fresh token from the session.
-
-**Warning signs:**
-- Browser console: "Cross-Origin Request Blocked" when app loads on port 3000
-- Socket.io connection attempts fail with HTTP 400/403 before WebSocket upgrade
-- Hocuspocus connects but collaboration edits are silently discarded (indicates auth hook threw but was swallowed)
-- Both connections drop simultaneously when the NextAuth token expires
-
-**Phase to address:** Integration phase. Each server must have CORS configured before the frontend connects. Verify with a standalone test client before wiring up the full React app.
-
----
-
-### Pitfall 10: Anthropic Claude API Streaming Hangs Indefinitely — No Idle Timeout
-
-**What goes wrong:**
-The Anthropic TypeScript SDK's streaming API has no built-in idle timeout. If the API connection stalls mid-stream (network hiccup, server-side issue), the SDK will wait indefinitely with no error and no timeout. The Socket.io socket connected to the user's terminal hangs, the event loop in the ai-peer worker is occupied, and the user sees a loading spinner forever. This is tracked in anthropic-sdk-typescript issue #867 (open as of research date).
-
-**Why it happens:**
-The Anthropic SDK's streaming response object does not monitor for the absence of SSE ping events. The `for await...of stream` loop blocks indefinitely when no new events arrive.
-
-**How to avoid:**
-- Wrap every Claude API streaming call with a watchdog using `AbortController`:
-  ```typescript
-  const controller = new AbortController();
-  let lastEventAt = Date.now();
-  const watchdog = setInterval(() => {
-    if (Date.now() - lastEventAt > 90_000) { // 90 second idle threshold
-      controller.abort();
-    }
-  }, 10_000);
-
-  const stream = await anthropic.messages.stream({ ... }, { signal: controller.signal });
-  for await (const chunk of stream) {
-    lastEventAt = Date.now();
-    // emit chunk via Socket.io
-  }
-  clearInterval(watchdog);
-  ```
-- When the Socket.io connection for a user disconnects, immediately call `controller.abort()` on any in-flight Claude stream associated with that user.
-- Add a maximum response timeout (e.g., 120 seconds total) as a hard upper bound, independent of idle detection.
-- Emit a `ai:error` Socket.io event (matching the socket-events.ts contract) so the frontend can show an error state rather than spinning indefinitely.
-
-**Warning signs:**
-- ai-peer process CPU at 0% but `for await` loop never exits
-- Node.js event loop shows blocked promise in `--inspect` profiler
-- Users report "AI stopped responding" with no error in the UI
-- Memory of ai-peer process grows slowly (accumulating unresolved promises)
-
-**Phase to address:** AI phase (Dev 3). Timeout and abort handling must be in the initial Claude integration PR — it is invisible during happy-path testing but guaranteed to appear in production.
+**Phase to address:** Scaffold validation (Day 1). The `exports` map and `moduleResolution` settings must be established before any cross-package imports are written — retroactively fixing requires touching every import in the monorepo.
 
 ---
 
@@ -325,13 +324,13 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 
 | Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
 |----------|-------------------|----------------|-----------------|
-| SQLite `:memory:` for Hocuspocus in dev | No file path configuration | All Y.Doc state lost on server restart; can't reproduce persistence bugs | Never — always use a file path, even in dev |
-| Skip `ydoc.transact()` for AI writes | Simpler streaming code | Per-token observer events flood all clients; visible editor lag at 50+ tokens | Never for production AI writes |
-| Hardcode `NEXTAUTH_SECRET` (v4 name) | Copy from old tutorials | AUTH_SECRET is silently ignored; all sessions fail to decrypt | Never |
-| `docker run` without `--rm` or `autoRemove` | Simpler invocation | Stopped containers accumulate on disk; disk exhaustion after days of use | Never |
-| `'use client'` on every component to avoid SSR errors | Eliminates SSR errors fast | Defeats App Router performance; defeats streaming RSC | Only as a temporary debugging step, not in final code |
-| Single `tsconfig.json` at root without project references | Faster initial setup | `tsc --build` doesn't enforce build order; cross-package type errors are deferred | Acceptable in scaffold phase only; add project references before Phase 2 |
-| Polling `dockerode.listContainers()` every second | Easy to implement | N×API calls grow linearly with active sessions; can overwhelm Docker daemon socket | Never — use event streams or a longer interval (60s) |
+| SQLite `:memory:` for Hocuspocus in dev | No file path configuration needed | All Y.Doc state lost on server restart; impossible to reproduce persistence bugs | Never — always use a file path, even in dev |
+| Static string for Hocuspocus `token` param | Simpler provider constructor | Token not refreshed on reconnect; silent auth failures after idle timeout | Never in production; acceptable only for unit testing with a fixed test token |
+| Calling `setFileTree(fileTree.toArray())` directly in Y.js observer | Simple React state pattern | Sync loop with every remote edit; selection state resets; 60fps re-renders | Never — always use the ref + forceUpdate pattern |
+| `NEXTAUTH_SECRET` env var (v4 name) | Copy from old tutorials | Silent session decryption failure; no error message to debug | Never |
+| `next/dynamic` without `{ ssr: false }` for Monaco | Slightly faster initial load metric | `window is not defined` crash in server rendering | Never |
+| Skip provider.destroy() in useEffect cleanup | Simpler code | Orphaned WebSocket connections in Strict Mode dev; memory accumulation | Never |
+| Returning reconstructed Y.Doc from Hocuspocus fetch() | Feels like "validation" | Content duplication on every server restart | Never |
 
 ---
 
@@ -339,13 +338,13 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 
 | Integration | Common Mistake | Correct Approach |
 |-------------|----------------|------------------|
-| NextAuth v5 + Hocuspocus | Pass `session.user.id` as token | Pass a signed/encrypted JWT; Hocuspocus `onAuthenticate` must call NextAuth `decode()` to verify it |
-| Monaco + y-monaco | Call `new MonacoBinding(yText, model)` before model is ready | Wait for `editor.onDidCreateModel` or pass the model directly from `editor.getModel()` after editor mounts |
-| Dockerode + Express | Call `container.start()` and immediately pipe exec output | Wait for `container.wait()` on start or use `container.inspect()` to confirm `Status === "running"` before exec |
-| Socket.io + Next.js | Import `socket.io-client` in a Server Component | Only import in `'use client'` components; initialize inside `useEffect`, never at module level |
-| Anthropic SDK + Socket.io | Emit every SSE token as a separate socket event | Buffer tokens and emit in batches (every 100ms) to avoid saturating the socket event queue |
-| npm workspaces + TypeScript | Set `"paths"` in root tsconfig to resolve packages | Use proper `exports` in each package's package.json and set correct `moduleResolution` — paths are compile-time only |
-| y-websocket awareness + React | Update React state on every awareness change | Use a ref or external store (Zustand); React state updates on every cursor move cause excessive re-renders |
+| NextAuth v5 + Hocuspocus `onAuthenticate` | `jwt.verify(token, secret)` — expects JWS signature | `decode({ token, secret: process.env.AUTH_SECRET })` from `next-auth/jwt` — decrypts JWE |
+| Monaco + y-monaco + awareness | Skip per-clientId CSS injection | Listen to `awareness.on("update")` and inject `.yRemoteSelection-${clientId}` styles dynamically |
+| Monaco + Next.js 15 | Import `@monaco-editor/react` in a Server Component | `next/dynamic(() => import(...), { ssr: false })` in a dedicated `'use client'` file |
+| HocuspocusProvider + useSession() | Initialize provider before session is authenticated | Guard with `if (status !== 'authenticated') return` inside `useEffect` |
+| YArray file tree + React | `useState` + observe callback | `useRef` + `forceUpdate` reducer; never put Y.js types in React state |
+| Auth.js v5 + Next.js middleware | Import Prisma adapter in middleware.ts | Split config: middleware imports from `auth.config.ts` only (no adapter, no DB) |
+| Hocuspocus SQLite + concurrent clients | Write new Y.Doc in fetch() callback | Return raw stored `Uint8Array` as-is, no transformation |
 
 ---
 
@@ -353,12 +352,11 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 
 | Trap | Symptoms | Prevention | When It Breaks |
 |------|----------|------------|----------------|
-| Y.js observer called for every AI token insert | Editor lag spikes to 100ms+ during AI generation | Wrap AI writes in `ydoc.transact()` | At ~20 tokens/second (typical Claude streaming rate) |
-| Awareness getStates() in React render | Entire editor subtree re-renders on any cursor move | Subscribe outside React render; use selector or memo | With 3+ concurrent users |
-| Docker `exec` without stream cleanup | Memory leak in Node.js HTTP server; zombie streams | Always call `exec.inspect()` and destroy the stream on timeout | After ~10 exec calls per hour per session |
-| Socket.io `io.emit()` for targeted events | All connected clients receive AI/sandbox output meant for one user | Use `socket.emit()` (targeted) or rooms keyed by project ID | Day one with two users in different projects |
-| Hocuspocus broadcasting to all connections on a document | Large documents slow document sync for late-joiner clients | This is default Hocuspocus behavior; mitigate by not storing large binary data in Y.Doc | When Y.Doc binary size exceeds ~1MB |
-| `docker stats` stream never closed | Slow memory accumulation in Node.js process | Call `stream.destroy()` after reading stats | After ~50 stat calls |
+| awareness.getStates() in React render path | Full editor re-render on every remote cursor move | Subscribe via ref + forceUpdate; derive display data at render time from the ref | With 2+ concurrent users |
+| Y.js observer calling setState on every event | 60fps re-renders of file tree sidebar during active remote editing | Use ref + forceUpdate, not useState, for Y.js-driven UI | Immediately with 2+ users |
+| Monaco language workers loading synchronously | First autocomplete/syntax highlight request blocks main thread 200ms | Use `@monaco-editor/react`'s `loader.config()` to defer worker load until editor is interactive | First user interaction with editor |
+| Multiple HocuspocusProvider instances (Strict Mode leak) | Two simultaneous WebSocket connections; double cursor renders | Always return `provider.destroy()` from useEffect cleanup | In development every render |
+| doc.transact() not used for file tree batch operations | Multiple observer events per compound CRUD (e.g., rename = delete + insert) | Wrap all multi-step file tree mutations in a single `doc.transact()` call | During any file rename or move operation |
 
 ---
 
@@ -366,12 +364,11 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 
 | Mistake | Risk | Prevention |
 |---------|------|------------|
-| Docker container run without `--no-new-privileges` and non-root user | Container breakout via SUID binaries (CVE-2024-21626 class) | Add `SecurityOpt: ["no-new-privileges"]` and `User: "1000:1000"` to dockerode `createContainer` options |
-| Trusting user-supplied `documentName` in Hocuspocus `onAuthenticate` without validating against the database | User accesses another user's project document | In `onAuthenticate`, query Postgres to verify the requesting user has read access to the document name (projectId) |
-| Passing the full NextAuth session token (with refresh token) as the Hocuspocus auth token | Refresh token leaks to frontend JavaScript | Extract only `userId` and `exp` into a short-lived JWT signed with `AUTH_SECRET` for Hocuspocus auth |
-| No rate limiting on AI peer Socket.io events | A malicious user sends 1000s of `ai:request` events per second, triggering 1000s of Claude API calls | Add per-socket rate limiting middleware on the `ai:request` event |
-| Docker sandbox with `--network=host` or no network isolation | Sandbox code can reach internal services (Postgres, Hocuspocus) | Always create a dedicated Docker network for sandboxes with `--network=none` or a isolated bridge network |
-| Executing user code without syscall filtering | Container escape via kernel exploits | Apply seccomp profile; use `SecurityOpt: ["seccomp=profile.json"]` or `--security-opt seccomp=default` |
+| Trusting user-supplied `documentName` in Hocuspocus `onAuthenticate` without database validation | User accesses another user's project document by guessing the name | In `onAuthenticate`, query Postgres to verify the requesting user has read access to the projectId encoded in the document name |
+| Passing the full NextAuth session object as Hocuspocus auth token | Session cookie with refresh token exposed to frontend JavaScript | Extract only `userId` and `exp` into a short-lived JWT signed with `AUTH_SECRET` for Hocuspocus auth |
+| Using `AUTH_SECRET` in client-side code | Secret exposed in browser bundle | `AUTH_SECRET` must only be used server-side in `onAuthenticate` and the NextAuth route handler |
+| No rate limiting on Hocuspocus connections per user | Single user opens 100 tabs, spawning 100 Y.Doc in-memory instances | In `onConnect`, track active connections per userId and reject beyond a threshold |
+| Allowing arbitrary `documentName` values | Path traversal or namespace collision between projects | Enforce `projectId:fileId` format and validate both segments exist and the user owns `projectId` |
 
 ---
 
@@ -379,25 +376,26 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 
 | Pitfall | User Impact | Better Approach |
 |---------|-------------|-----------------|
-| Not signaling AI is writing to the document | Users type over AI output, causing jarring CRDT merges | Publish an `ai:writing` awareness state when AI begins writing; use it to show a visual indicator and optionally lock the affected file |
-| Showing raw Docker exec stdout without ansi-to-html conversion | Terminal output is unreadable with escape sequences | Use `ansi_up` or `xterm.js` (already in stack) which handles ANSI natively |
-| Reconnecting Hocuspocus silently | User types for 2 minutes offline thinking collaboration is live | Show a prominent "Reconnecting…" banner when `provider.status !== 'connected'` |
-| Editor appears ready but Monaco workers not loaded | First syntax highlight / autocomplete request fails silently | Show a loading state until `editor.onDidChangeModelLanguage` fires and the language worker responds |
-| Socket.io reconnect floods terminal with buffered output | User sees burst of hundreds of lines on reconnect | Buffer terminal output server-side per session; send only last N lines on reconnect |
+| No visual indicator when Hocuspocus reconnecting | User types for minutes offline thinking collaboration is live | Show a prominent "Reconnecting…" banner when `provider.status !== 'connected'`; disable editor write on disconnect |
+| Editor appears ready but Monaco language workers not loaded | First autocomplete/syntax highlight request fails silently | Show a loading state until `editor.onDidChangeModelLanguage` fires and the language worker has responded |
+| All remote cursors same color with no name tooltip | Presence bar is confusing; impossible to tell who is who | Inject per-clientId CSS dynamically from awareness `user.color` field; show name tooltip on cursor head hover |
+| File tree selection resets on every remote collaborator edit | Constant jarring jumps to top of file list | Use the ref-based observer pattern instead of direct useState; track selected file in a separate local ref |
+| No feedback when opening a file that doesn't exist in Y.Map | Editor shows empty content with no error | Validate that `doc.getMap('files').get(fileId)` exists before calling `MonacoBinding`; show "File not found" state |
 
 ---
 
 ## "Looks Done But Isn't" Checklist
 
-- [ ] **Y.js Awareness Cleanup:** Confirm `provider.awareness.setLocalState(null)` is called on `beforeunload` and on React component unmount — verify by opening DevTools → Network, closing tab, and checking other clients see the cursor disappear within 1 second (not 30).
-- [ ] **Monaco SSR:** Run `next build` and confirm zero "window is not defined" errors. Check that the editor chunk is absent from server-rendered HTML (`curl localhost:3000 | grep monaco` should return nothing).
-- [ ] **Docker Container Cleanup:** Open a sandbox, close the browser tab, wait 5 seconds, run `docker ps` — no `sandbox-*` containers should be running.
-- [ ] **SQLite Persistence:** Restart the Hocuspocus server, reconnect — document state must be identical to pre-restart. Verify `collab.db` file exists in the server directory (not `:memory:`).
-- [ ] **NextAuth v5 Secret:** Remove `AUTH_SECRET` from `.env`, restart, attempt to sign in — must get an explicit error, not a silent failure. Restore the secret and confirm sign-in works.
-- [ ] **Auth on Reconnect:** Sign in, leave the tab idle for 20 minutes, make an edit — collaboration must still work (tests the Hocuspocus token-as-function pattern).
-- [ ] **Socket.io CORS:** Open `http://localhost:3000` in a different browser profile with no pre-existing session — Socket.io connection to port 3002 must succeed without CORS errors in the console.
-- [ ] **Claude Stream Abort:** Trigger a Claude API call and immediately disconnect the Socket.io client — verify the ai-peer process does not keep the stream open (check with `--inspect` or a log statement in the abort handler).
-- [ ] **npm Workspaces Cross-Package:** Import a type from `@itecify/shared/ai-types` in both the Next.js app and the Express server — `npm run build` (not just `tsc --noEmit`) must succeed without `ERR_PACKAGE_PATH_NOT_EXPORTED`.
+- [ ] **Y.js Awareness Cleanup:** Call `provider.awareness.setLocalState(null)` on `beforeunload` AND on React component unmount — verify by closing the tab and confirming other users' cursors disappear in under 2 seconds (not 30).
+- [ ] **Monaco SSR Guard:** Run `next build` and confirm zero `window is not defined` errors. Run `curl localhost:3000 | grep -i monaco` — output should be empty (no Monaco in server-rendered HTML).
+- [ ] **Hocuspocus Auth on Reconnect:** Sign in, leave the tab idle for 20 minutes, make an edit — collaboration must still work without a page reload.
+- [ ] **SQLite Persistence:** Restart the Hocuspocus server, reconnect — document state must be identical to pre-restart. Confirm `collab.db` exists as a file (not `:memory:`).
+- [ ] **NextAuth v5 Secret:** Remove `AUTH_SECRET` from `.env`, restart — must get an explicit error (not silent failure). Restore the secret and confirm sign-in works.
+- [ ] **Session Guard Before WebSocket:** Open the editor while logged out — must redirect to sign-in page before any WebSocket connection is attempted (check Network tab: no WS connection to port 3001 for unauthenticated users).
+- [ ] **Strict Mode Double Mount:** In dev mode, confirm only ONE WebSocket connection appears in the Network tab per editor mount (validates provider.destroy() cleanup).
+- [ ] **Multi-Cursor Colors:** Connect two browsers as two different users — cursors must appear with distinct colors and name tooltips.
+- [ ] **File Tree CRUD:** In two browser tabs, rename a file — both tabs must reflect the new name without either tab's selection resetting or the file tree flickering.
+- [ ] **Cross-Package Runtime Imports:** Run the full `npm run build` (not just `tsc --noEmit`) and confirm zero `ERR_PACKAGE_PATH_NOT_EXPORTED` errors.
 
 ---
 
@@ -405,14 +403,14 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 
 | Pitfall | Recovery Cost | Recovery Steps |
 |---------|---------------|----------------|
-| Awareness ghost cursors already in production | LOW | Deploy fix (awareness.setLocalState(null) on unload); existing ghosts clear within 30 seconds automatically |
-| Monaco SSR crash in production build | MEDIUM | Add `dynamic(() => import(...), { ssr: false })` wrapper; redeploy — no data loss |
-| Hocuspocus memory leak (doc not unloaded) | LOW | Restart Hocuspocus server; SQLite WAL mode preserves all document state; root fix requires upgrading to v3+ |
-| Zombie Docker containers | LOW | Run `docker rm -f $(docker ps -q --filter name=sandbox-)` to clean up; implement registry and sweeper going forward |
-| Y.Doc CRDT corruption from shared clientID | HIGH | Cannot repair corrupted Y.Doc — must delete from SQLite and start fresh for affected documents; prevention is the only remedy |
-| Broken npm workspace TypeScript paths | MEDIUM | Update `exports` in shared package.json and rebuild — will surface type errors across all consumers that must be fixed individually |
-| NextAuth v4 → v5 secret rotation | LOW | Set `AUTH_SECRET` alongside old `NEXTAUTH_SECRET` during transition; all existing sessions invalidated (users re-login once) |
-| Claude stream hang in production | LOW | Restart ai-peer service; implement AbortController watchdog in same deploy |
+| Hocuspocus auth reconnect failure (v2 bug) | LOW | Upgrade to v3+; no data loss — SQLite state is preserved |
+| Ghost cursors in production | LOW | Deploy awareness cleanup fix; existing ghosts clear within 30 seconds automatically |
+| Monaco SSR crash blocking build | MEDIUM | Add `dynamic(() => import(...), { ssr: false })` wrapper; redeploy — no data loss |
+| Y.js sync loop causing 60fps re-renders | MEDIUM | Refactor observer to ref + forceUpdate pattern; no data migration needed |
+| SQLite content duplication after server restart | HIGH | Drop and recreate the affected document rows in `collab.db`; prevention is the only clean remedy |
+| NextAuth v5 wrong secret (all sessions broken) | LOW | Set `AUTH_SECRET`; all existing sessions invalidated (users re-login once) |
+| npm workspace `ERR_PACKAGE_PATH_NOT_EXPORTED` | MEDIUM | Add `exports` entries in `packages/shared/package.json`; rebuild all consumers |
+| Orphaned HocuspocusProvider from missing cleanup | LOW | Add `provider.destroy()` to useEffect return; resolves on next page load |
 
 ---
 
@@ -420,43 +418,41 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 
 | Pitfall | Prevention Phase | Verification |
 |---------|------------------|--------------|
-| Y.js awareness memory leak | Phase: Editor/Collab (Dev 1) | Confirm cursor disappears in <2s after tab close |
-| Monaco SSR crash | Phase: Scaffold (Day 1, Dev 1) | `next build` produces zero SSR errors |
-| Hocuspocus auth reconnect failure | Phase: Editor/Collab (Dev 1) | 20-minute idle test: edits still sync after reconnect |
-| Hocuspocus SQLite doc not unloaded | Phase: Editor/Collab (Dev 1) | Load test: RSS memory stable after 10 clients disconnect |
-| Docker zombie containers | Phase: Sandbox (Dev 2) | Close browser mid-session: `docker ps` shows zero sandbox containers |
-| Y.Doc CRDT corruption from AI clientID | Phase: AI Integration (Dev 3) | Two AI responses in quick succession: no cursor jumps, no diverged state |
-| npm workspaces TypeScript resolution | Phase: Scaffold (Day 1, all devs) | `npm run build` in CI without `tsc --noEmit` shortcut |
-| NextAuth v5 breaking changes | Phase: Scaffold (Day 1, Dev 1) | Remove AUTH_SECRET: explicit error. 20-min idle: session still valid |
-| Socket.io / Hocuspocus CORS + auth | Phase: Integration (all devs) | Connect from fresh browser profile: zero CORS errors in console |
-| Claude stream hang | Phase: AI Integration (Dev 3) | Disconnect Socket.io mid-stream: stream aborts within 10 seconds |
+| Hocuspocus auth reconnect failure | Hocuspocus server (Dev 1, Day 1) | 20-minute idle test: edits still sync after reconnect |
+| NextAuth v5 env var / cookie / Edge Runtime | Auth setup (Dev 1, early) | Remove AUTH_SECRET: explicit error in logs |
+| Monaco SSR crash | Editor component (Dev 1, first commit) | `next build` zero SSR errors |
+| React + Y.js sync loop | File tree implementation (Dev 1) | 2-user session: no 60fps re-renders in React DevTools |
+| Awareness ghost cursors + styling | Presence implementation (Dev 1) | Cursor disappears <2s after tab close; distinct colors per user |
+| SQLite doc not unloaded + fetch() duplication | Hocuspocus persistence (Dev 1) | RSS stable after clients disconnect; no content duplication on restart |
+| Session-before-WebSocket race condition | Editor integration (Dev 1) | No WS connection to port 3001 before session authenticated |
+| npm workspaces TypeScript resolution | Scaffold validation (Day 1) | Full `npm run build` succeeds in CI |
 
 ---
 
 ## Sources
 
-- [y-websocket issue #47 — WSSharedDoc memory leak (Awareness not destroyed)](https://github.com/yjs/y-websocket/issues/47)
-- [y-websocket issue #24 — Disconnects and reconnects every 30 seconds](https://discuss.yjs.dev/t/problem-with-y-websocket-disconnecting-and-connecting-every-30-seconds/2261)
-- [Yjs Awareness Documentation — 30-second offline timeout](https://docs.yjs.dev/api/about-awareness)
-- [Hocuspocus issue #846 — Memory leak in direct connection (doc not unloaded)](https://github.com/ueberdosis/hocuspocus/issues/846)
 - [Hocuspocus issue #566 — v2 will not reauthenticate upon reconnect](https://github.com/ueberdosis/hocuspocus/issues/566)
-- [Hocuspocus issue #813 — "authentication token required" false positive](https://github.com/ueberdosis/hocuspocus/issues/813)
-- [Hocuspocus SQLite extension documentation](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite)
-- [vercel/next.js issue #72613 — Monaco Editor + Turbopack dynamic imports (resolved)](https://github.com/vercel/next.js/issues/72613)
-- [react-monaco-editor issue #271 — Not working with Next.js](https://github.com/react-monaco-editor/react-monaco-editor/issues/271)
-- [dockerode issue #166 — Memory leak and thousands of processes spawned](https://github.com/apocas/dockerode/issues/166)
+- [Hocuspocus issue #813 — "authentication token required" false positive error](https://github.com/ueberdosis/hocuspocus/issues/813)
+- [Hocuspocus issue #846 — Memory leak in direct connection (doc not unloaded)](https://github.com/ueberdosis/hocuspocus/issues/846)
+- [Hocuspocus issue #752 — Periodic reauthentication request](https://github.com/ueberdosis/hocuspocus/issues/752)
+- [Hocuspocus issue #755 — Unable to find documentation on refreshing/replacing auth token](https://github.com/ueberdosis/hocuspocus/issues/755)
+- [Hocuspocus Authentication Guide](https://tiptap.dev/docs/hocuspocus/guides/authentication)
+- [Hocuspocus SQLite Extension Documentation](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite)
+- [y-websocket issue #47 — WSSharedDoc memory leak (Awareness not destroyed)](https://github.com/yjs/y-websocket/issues/47)
+- [Yjs Awareness Documentation — 30-second offline timeout](https://docs.yjs.dev/api/about-awareness)
+- [y-monaco — Unable to get live cursors with specified colors](https://discuss.yjs.dev/t/unable-to-get-live-cursors-with-specified-colors-and-username-using-y-monaco/2485)
+- [y-monaco GitHub — README and awareness setup](https://github.com/yjs/y-monaco)
+- [Yjs — React state management and Y.js discussion](https://discuss.yjs.dev/t/react-state-management-and-yjs/351)
+- [Yjs Transactions Documentation](https://beta.yjs.dev/docs/api/transactions/)
 - [Auth.js v5 Migration Guide](https://authjs.dev/getting-started/migrating-to-v5)
 - [Auth.js Edge Compatibility Guide](https://authjs.dev/guides/edge-compatibility)
-- [NextAuth.js cookie name change — session-token prefix change](https://medium.com/@sajvanleeuwen/migrating-from-nextauth-v4-to-auth-js-v5-without-logging-out-users-c7ac6bbb0e51)
-- [Socket.io CORS documentation](https://socket.io/docs/v4/handling-cors/)
-- [anthropic-sdk-typescript issue #867 — Streaming idle timeout (open)](https://github.com/anthropics/anthropic-sdk-typescript/issues/867)
-- [anthropic-sdk-typescript issue #842 — Streaming interrupted mid-transmission](https://github.com/anthropics/anthropic-sdk-typescript/issues/842)
-- [Yjs FAQ — clientID collision warning](https://docs.yjs.dev/api/faq)
-- [microsoft/TypeScript issue #54359 — exports field not resolved with workspaces/symlinks](https://github.com/microsoft/TypeScript/issues/54359)
-- [npm workspaces + TypeScript project references guide](https://medium.com/@cecylia.borek/setting-up-a-monorepo-using-npm-workspaces-and-typescript-project-references-307841e0ba4a)
-- [Docker security — no-new-privileges and seccomp](https://github.com/OWASP/CheatSheetSeries/blob/master/cheatsheets/Docker_Security_Cheat_Sheet.md)
-- [CVE-2024-21626 — runC container escape via PR_SET_NO_NEW_PRIVS](https://www.aikido.dev/blog/container-privilege-escalation)
+- [Auth.js JWT Reference](https://authjs.dev/reference/nextjs/jwt)
+- [vercel/next.js issue #72613 — Monaco Editor + Turbopack dynamic imports](https://github.com/vercel/next.js/issues/72613)
+- [react-monaco-editor issue #271 — Not working with Next.js](https://github.com/react-monaco-editor/react-monaco-editor/issues/271)
+- [microsoft/TypeScript issue #54359 — exports field not resolved with workspace symlinks](https://github.com/microsoft/TypeScript/issues/54359)
+- [React Strict Mode — double mount effects](https://react.dev/reference/react/StrictMode)
+- [NextAuth.js — session cookie name change (v4 → v5)](https://authjs.dev/getting-started/migrating-to-v5)
 
 ---
-*Pitfalls research for: iTECify — real-time collaborative AI-powered coding sandbox*
+*Pitfalls research for: iTECify v1.1 — Collaborative Editor Core (Hocuspocus + Monaco + Y.js + NextAuth v5)*
 *Researched: 2026-03-28*
