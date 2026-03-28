@@ -40,8 +40,8 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 - [ ] Presence bar showing connected user avatars
 - [ ] File tree sidebar reading/writing Y.Array("fileTree") with full CRUD
 - [ ] File tabs with multi-file open/switch/close
-- [ ] NextAuth.js v5 authentication with GitHub OAuth (JWT strategy)
-- [ ] Protected editor routes with middleware redirect
+- [x] NextAuth.js v5 authentication with GitHub OAuth (JWT strategy) — *Validated in Phase 05: auth-foundation-and-ws-token-bridge*
+- [x] Protected editor routes with middleware redirect — *Validated in Phase 05: auth-foundation-and-ws-token-bridge*
 - [ ] Dashboard page with project listing and creation
 - [ ] Editor layout with placeholder panels for terminal (Dev 2) and AI (Dev 3)
 
@@ -115,4 +115,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-28 — Milestone v1.1 started*
+*Last updated: 2026-03-28 — Phase 05 complete: Auth.js v5 + WS token bridge*
