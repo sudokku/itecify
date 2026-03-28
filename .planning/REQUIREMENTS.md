@@ -34,7 +34,7 @@
 
 ### WS Token Bridge
 
-- [ ] **WSTK-01**: `/api/auth/ws-token` route mints short-lived HS256 JWT from verified Auth.js session for Hocuspocus consumption
+- [x] **WSTK-01**: `/api/auth/ws-token` route mints short-lived HS256 JWT from verified Auth.js session for Hocuspocus consumption
 
 ### Project Management
 
@@ -198,7 +198,7 @@
 | AUTH-04 | Phase 5 | Pending |
 | AUTH-05 | Phase 5 | Complete |
 | AUTH-06 | Phase 5 | Complete |
-| WSTK-01 | Phase 5 | Pending |
+| WSTK-01 | Phase 5 | Complete |
 | PROJ-01 | Phase 8 | Pending |
 | PROJ-02 | Phase 8 | Pending |
 | PROJ-03 | Phase 8 | Pending |
