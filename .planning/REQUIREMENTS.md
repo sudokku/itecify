@@ -29,6 +29,12 @@
 - [ ] **AUTH-02**: User session persists across browser refresh
 - [ ] **AUTH-03**: Unauthenticated users are redirected to login page
 - [ ] **AUTH-04**: Auth session token is available server-side (RSC) and client-side without duplication
+- [ ] **AUTH-05**: Auth.js split-config (auth.config.ts + auth.ts) supports Edge Runtime middleware without Prisma import
+- [ ] **AUTH-06**: Account + VerificationToken Prisma models exist for OAuth flow
+
+### WS Token Bridge
+
+- [ ] **WSTK-01**: `/api/auth/ws-token` route mints short-lived HS256 JWT from verified Auth.js session for Hocuspocus consumption
 
 ### Project Management
 
@@ -46,13 +52,13 @@
 - [ ] **COLLAB-04**: Each file in the project maps to a `Y.Text` entry in `Y.Map("files")` keyed by filename
 - [ ] **COLLAB-05**: File tree structure is stored in `Y.Array("fileTree")` and reflects the current project file structure
 - [ ] **COLLAB-06**: User can create, rename, and delete files within the editor; changes propagate to all peers via Y.Doc
+- [ ] **COLLAB-07**: Y.Doc initialized with default structure (files, fileTree, ai-suggestions, metadata) on first room load
 
 ### Presence
 
 - [ ] **PRES-01**: Each connected user's cursor position and selection is visible to all other users in the editor
 - [ ] **PRES-02**: Each user's presence is displayed with a name label and distinct color
 - [ ] **PRES-03**: User presence is cleaned up (awareness state set to null) on tab close or disconnect
-- [ ] **PRES-04**: AI peer appears in the presence list with name "iTECify AI" and color `#8b5cf6`
 
 ### Sandbox Execution
 
@@ -92,6 +98,12 @@
 - [ ] **UI-02**: Monaco Editor is loaded via `dynamic(..., { ssr: false })` inside a `'use client'` component
 - [x] **UI-03**: shadcn/ui is initialized with at least Button and Card components
 - [ ] **UI-04**: Editor layout renders three panels: file tree (left), Monaco editor (center), AI panel + terminal (right/bottom)
+- [ ] **UI-05**: File tabs across editor top — open multiple files, active tab highlighted, close per tab
+- [ ] **UI-06**: File tree context menu with rename, delete, duplicate
+
+### Integration
+
+- [ ] **INTG-01**: `getCurrentFileContent(ydoc, filePath)` utility exported for Dev 2 sandbox integration
 
 ### Server Shell
 
@@ -108,6 +120,10 @@
 ---
 
 ## v2 Requirements
+
+### AI Presence (Dev 3 Scope)
+
+- **PRES-04**: AI peer appears in the presence list with name "iTECify AI" and color `#8b5cf6`
 
 ### Multi-Language Execution
 
