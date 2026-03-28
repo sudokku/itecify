@@ -170,7 +170,7 @@
 
 ## Traceability
 
-*Finalized during roadmap creation — 2026-03-28*
+*Updated 2026-03-28 — v1.1 roadmap created (Phases 5-8 supersede original Phases 2-4 for Dev 1 scope)*
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
@@ -192,55 +192,65 @@
 | IMG-02 | Phase 1 | Complete |
 | UI-01 | Phase 1 | Complete |
 | UI-03 | Phase 1 | Complete |
-| AUTH-01 | Phase 2 | Pending |
-| AUTH-02 | Phase 2 | Pending |
-| AUTH-03 | Phase 2 | Pending |
-| AUTH-04 | Phase 2 | Pending |
-| PROJ-01 | Phase 2 | Pending |
-| PROJ-02 | Phase 2 | Pending |
-| PROJ-03 | Phase 2 | Pending |
-| PROJ-04 | Phase 2 | Pending |
-| PROJ-05 | Phase 2 | Pending |
-| COLLAB-01 | Phase 2 | Pending |
-| COLLAB-02 | Phase 2 | Pending |
-| COLLAB-03 | Phase 2 | Pending |
-| COLLAB-04 | Phase 2 | Pending |
-| COLLAB-05 | Phase 2 | Pending |
-| COLLAB-06 | Phase 2 | Pending |
-| PRES-01 | Phase 2 | Pending |
-| PRES-02 | Phase 2 | Pending |
-| PRES-03 | Phase 2 | Pending |
-| PRES-04 | Phase 2 | Pending |
-| SRV-01 | Phase 2 | Pending |
-| SRV-02 | Phase 2 | Pending |
-| UI-02 | Phase 2 | Pending |
-| UI-04 | Phase 2 | Pending |
-| SBOX-01 | Phase 3 | Pending |
-| SBOX-02 | Phase 3 | Pending |
-| SBOX-03 | Phase 3 | Pending |
-| SBOX-04 | Phase 3 | Pending |
-| SBOX-05 | Phase 3 | Pending |
-| SBOX-06 | Phase 3 | Pending |
-| TERM-01 | Phase 3 | Pending |
-| TERM-02 | Phase 3 | Pending |
-| TERM-03 | Phase 3 | Pending |
-| TERM-04 | Phase 3 | Pending |
-| AI-01 | Phase 4 | Pending |
-| AI-02 | Phase 4 | Pending |
-| AI-03 | Phase 4 | Pending |
-| AI-04 | Phase 4 | Pending |
-| AI-05 | Phase 4 | Pending |
-| AI-06 | Phase 4 | Pending |
-| AIUI-01 | Phase 4 | Pending |
-| AIUI-02 | Phase 4 | Pending |
-| AIUI-03 | Phase 4 | Pending |
-| AIUI-04 | Phase 4 | Pending |
+| AUTH-01 | Phase 5 | Pending |
+| AUTH-02 | Phase 5 | Pending |
+| AUTH-03 | Phase 5 | Pending |
+| AUTH-04 | Phase 5 | Pending |
+| AUTH-05 | Phase 5 | Pending |
+| AUTH-06 | Phase 5 | Pending |
+| WSTK-01 | Phase 5 | Pending |
+| PROJ-01 | Phase 8 | Pending |
+| PROJ-02 | Phase 8 | Pending |
+| PROJ-03 | Phase 8 | Pending |
+| PROJ-04 | Phase 8 | Pending |
+| PROJ-05 | Phase 8 | Pending |
+| COLLAB-01 | Phase 7 | Pending |
+| COLLAB-02 | Phase 6 | Pending |
+| COLLAB-03 | Phase 6 | Pending |
+| COLLAB-04 | Phase 6 | Pending |
+| COLLAB-05 | Phase 6 | Pending |
+| COLLAB-06 | Phase 7 | Pending |
+| COLLAB-07 | Phase 6 | Pending |
+| PRES-01 | Phase 7 | Pending |
+| PRES-02 | Phase 7 | Pending |
+| PRES-03 | Phase 7 | Pending |
+| SRV-01 | Phase 6 | Pending |
+| SRV-02 | Phase TBD (Dev 2 milestone) | Pending |
+| UI-02 | Phase 7 | Pending |
+| UI-04 | Phase 7 | Pending |
+| UI-05 | Phase 7 | Pending |
+| UI-06 | Phase 7 | Pending |
+| INTG-01 | Phase 7 | Pending |
+| SBOX-01 | Phase TBD (Dev 2 milestone) | Pending |
+| SBOX-02 | Phase TBD (Dev 2 milestone) | Pending |
+| SBOX-03 | Phase TBD (Dev 2 milestone) | Pending |
+| SBOX-04 | Phase TBD (Dev 2 milestone) | Pending |
+| SBOX-05 | Phase TBD (Dev 2 milestone) | Pending |
+| SBOX-06 | Phase TBD (Dev 2 milestone) | Pending |
+| TERM-01 | Phase TBD (Dev 2 milestone) | Pending |
+| TERM-02 | Phase TBD (Dev 2 milestone) | Pending |
+| TERM-03 | Phase TBD (Dev 2 milestone) | Pending |
+| TERM-04 | Phase TBD (Dev 2 milestone) | Pending |
+| AI-01 | Phase TBD (Dev 3 milestone) | Pending |
+| AI-02 | Phase TBD (Dev 3 milestone) | Pending |
+| AI-03 | Phase TBD (Dev 3 milestone) | Pending |
+| AI-04 | Phase TBD (Dev 3 milestone) | Pending |
+| AI-05 | Phase TBD (Dev 3 milestone) | Pending |
+| AI-06 | Phase TBD (Dev 3 milestone) | Pending |
+| AIUI-01 | Phase TBD (Dev 3 milestone) | Pending |
+| AIUI-02 | Phase TBD (Dev 3 milestone) | Pending |
+| AIUI-03 | Phase TBD (Dev 3 milestone) | Pending |
+| AIUI-04 | Phase TBD (Dev 3 milestone) | Pending |
 
-**Coverage:**
-- v1 requirements: 54 total
-- Mapped to phases: 54
-- Unmapped: 0 ✓
+**Coverage (v1.1 Dev 1 scope):**
+- v1.1 requirements assigned: 28/28
+- Phase 5 (Auth + WS Token): AUTH-01, AUTH-02, AUTH-03, AUTH-04, AUTH-05, AUTH-06, WSTK-01 (7)
+- Phase 6 (Hocuspocus Server): SRV-01, COLLAB-02, COLLAB-03, COLLAB-04, COLLAB-05, COLLAB-07 (6)
+- Phase 7 (Editor + File System + Presence): COLLAB-01, COLLAB-06, PRES-01, PRES-02, PRES-03, UI-02, UI-04, UI-05, UI-06, INTG-01 (10)
+- Phase 8 (Dashboard + Projects): PROJ-01, PROJ-02, PROJ-03, PROJ-04, PROJ-05 (5)
+- Dev 2/3 scope: Mapped to future milestones (SRV-02, SBOX-*, TERM-*, AI-*, AIUI-*)
+- Total v1 mapped: 54/54 (all phases including v1.0) ✓
 
 ---
 *Requirements defined: 2026-03-28*
-*Last updated: 2026-03-28 — traceability finalized after roadmap creation*
+*Last updated: 2026-03-28 — traceability updated for v1.1 roadmap (Phases 5-8)*

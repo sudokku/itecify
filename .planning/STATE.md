@@ -3,11 +3,11 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Collaborative Editor Core
 status: planning
-stopped_at: Milestone v1.1 started — defining requirements
-last_updated: "2026-03-28T17:00:00.000Z"
+stopped_at: Roadmap created for v1.1 — 4 phases (5-8) defined, ready to plan Phase 5
+last_updated: "2026-03-28T17:30:00.000Z"
 last_activity: 2026-03-28
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-28)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Milestone v1.1 — Collaborative Editor Core (Dev 1 scope)
+**Current focus:** Milestone v1.1 — Phase 5: Auth Foundation and WS Token Bridge
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 5 of 8 (Auth Foundation and WS Token Bridge)
 Plan: —
-Status: Defining requirements
-Last activity: 2026-03-28 — Milestone v1.1 started
+Status: Ready to plan
+Last activity: 2026-03-28 — v1.1 roadmap created (Phases 5-8)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -36,47 +36,29 @@ Progress: [░░░░░░░░░░] 0%
 
 **Velocity:**
 
-- Total plans completed: 0
-- Average duration: -
-- Total execution time: 0 hours
+- Total plans completed: 5 (Phase 1)
+- Average duration: ~3 min/plan
+- Total execution time: ~15 min (Phase 1)
 
 **By Phase:**
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
-
-**Recent Trend:**
-
-- Last 5 plans: -
-- Trend: -
+| Phase 1 (v1.0) | 5 | ~15 min | ~3 min |
 
 *Updated after each plan completion*
-| Phase 01-monorepo-scaffold-and-integration-contracts P01 | 2 | 2 tasks | 7 files |
-| Phase 01-monorepo-scaffold-and-integration-contracts P02 | 2 | 2 tasks | 10 files |
-| Phase 01-monorepo-scaffold-and-integration-contracts P03 | 3 | 2 tasks | 9 files |
-| Phase 01-monorepo-scaffold-and-integration-contracts P04 | 6m 26s | 2 tasks | 13 files |
-| Phase 01 P05 | 5m | 1 tasks | 1 files |
 
 ## Accumulated Context
 
 ### Decisions
 
-Decisions are logged in PROJECT.md Key Decisions table.
-Recent decisions affecting current work:
-
-- Phase 1: npm workspaces only (no Turborepo) — reduces onboarding friction
-- Phase 1: Two-port server split (3001 Hocuspocus / 3002 Socket.io) — protocols are binary-incompatible
-- Phase 4: AI writes to Y.Doc via openDirectConnection(), not REST — enables real-time AI-as-peer pattern
-- [Phase 01-monorepo-scaffold-and-integration-contracts]: npm workspaces over Turborepo — reduces onboarding friction for three parallel dev teams
-- [Phase 01-monorepo-scaffold-and-integration-contracts]: tsconfig strict: true only (no extra flags) — reduces friction while maintaining type safety (D-01)
-- [Phase 01-monorepo-scaffold-and-integration-contracts]: Parallel fire dev startup (docker-compose up -d + concurrently, no wait-on) — Prisma/pg clients handle connection retries natively (D-06)
-- [Phase 01-monorepo-scaffold-and-integration-contracts]: Live-types pattern for @itecify/shared: exports field points to ./src/index.ts, no build step needed in scaffold phase
-- [Phase 01-monorepo-scaffold-and-integration-contracts]: moduleResolution: node for server tsconfig — CommonJS Node.js runtime requires node resolution, not bundler
-- [Phase 01-monorepo-scaffold-and-integration-contracts]: @db.Text on OAuth token fields (refresh_token, access_token, id_token) — prevents PostgreSQL VARCHAR(255) truncation
-- [Phase 01-monorepo-scaffold-and-integration-contracts]: shadcn/ui v4 uses base-nova internally; components.json retains new-york+zinc strings for design traceability per D-02/D-03
-- [Phase 01-monorepo-scaffold-and-integration-contracts]: editor/[id]/page.tsx uses async params type (Promise<{id: string}>) per Next.js 15+ convention
-- [Phase 01]: Live-types pattern retained: @itecify/shared exports ./src/index.ts directly — no compile step needed in scaffold phase
+- [Phase 1]: npm workspaces only — no Turborepo; reduces onboarding friction
+- [Phase 1]: Two-port split (3001 Hocuspocus / 3002 Socket.io) — binary-incompatible protocols
+- [Phase 1]: Live-types pattern for @itecify/shared — no build step in scaffold phase
+- [Phase 1]: moduleResolution: node for server tsconfig — CommonJS Node.js runtime requirement
+- [Phase 1]: @db.Text on OAuth token fields — prevents PostgreSQL VARCHAR(255) truncation
+- [v1.1 roadmap]: Auth.js split config mandatory from Phase 5 day one — retrofitting after RSC/middleware exists requires touching every file calling auth()
+- [v1.1 roadmap]: WS token bridge (/api/auth/ws-token) is the sole coupling point between Next.js and Hocuspocus — both share only AUTH_SECRET
 
 ### Pending Todos
 
@@ -84,11 +66,11 @@ None yet.
 
 ### Blockers/Concerns
 
-- Phase 4: openDirectConnection() behavior under concurrent AI + human writes is undocumented; a focused research spike is recommended before Phase 4 planning begins.
-- Phase 2: SQLite WAL mode enablement via Hocuspocus onListen hook is not officially documented — validate during Phase 2 implementation.
+- Phase 6: SQLite WAL mode enablement via Hocuspocus onListen hook is not officially documented — validate correct hook against Hocuspocus v3 source before implementation.
+- Phase 7: MonacoBinding destroy + model.dispose() on rapid tab switching has documented edge cases — add two-user rapid tab-switch stress test as Phase 7 acceptance criterion.
 
 ## Session Continuity
 
-Last session: 2026-03-28T16:26:05.145Z
-Stopped at: Completed 01-05-PLAN.md — monorepo integration wiring complete (all Phase 01 plans done)
+Last session: 2026-03-28T17:30:00.000Z
+Stopped at: v1.1 roadmap created — Phases 5-8 defined with requirements and success criteria
 Resume file: None
