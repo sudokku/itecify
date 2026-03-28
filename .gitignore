@@ -1,41 +1,32 @@
 # Dependencies
 node_modules/
-.pnp
-.pnp.*
 
 # Build outputs
 dist/
-build/
-out/
 .next/
+out/
 
-# Environment files
+# Environment
 .env
 .env.local
 .env.*.local
 
-# Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# TypeScript
-*.tsbuildinfo
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
 
 # OS
 .DS_Store
-*.pem
-
-# Coverage
-coverage/
+Thumbs.db
 
 # Prisma
 apps/server/prisma/migrations/
 
 # Docker
-.docker-volumes/
+postgres_data/
 
-# IDE
-.vscode/
-.idea/
+# Debug
+npm-debug.log*
+*.tsbuildinfo
