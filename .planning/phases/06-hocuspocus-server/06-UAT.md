@@ -1,5 +1,5 @@
 ---
-status: complete
+status: diagnosed
 phase: 06-hocuspocus-server
 source: [06-01-SUMMARY.md]
 started: 2026-03-29T07:30:00Z
@@ -55,5 +55,11 @@ skipped: 2
   reason: "User reported: Raw WebSocket connection stays open (readyState: 1 OPEN). Hocuspocus onAuthenticate only fires on protocol-level handshake, not transport-level. Unauthenticated bare WS connections are accepted and remain open."
   severity: major
   test: 2
-  artifacts: []
-  missing: []
+  root_cause: "onAuthenticate is a Y.js protocol-layer hook, not transport-layer. It only fires when a client sends MessageType.Auth. Bare WS connections never trigger it. Hocuspocus has an onUpgrade hook that intercepts HTTP upgrade before WS handshake completes — this is the correct place for transport-level auth."
+  artifacts:
+    - path: "apps/server/src/hocuspocus.ts"
+      issue: "Missing onUpgrade hook for transport-level JWT validation"
+  missing:
+    - "Add onUpgrade hook that extracts JWT from Authorization header or ?token= query param, validates with jwtVerify, and destroys socket with HTTP 401 on failure"
+    - "Keep existing onAuthenticate for defense-in-depth at Y.js protocol layer"
+  debug_session: ".planning/debug/hocuspocus-bare-ws-auth.md"
