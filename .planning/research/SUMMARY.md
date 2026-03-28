@@ -1,17 +1,21 @@
 # Project Research Summary
 
-**Project:** iTECify
-**Domain:** Real-time collaborative AI-powered coding sandbox
+**Project:** iTECify — Sandbox Execution Engine (Milestone v1.1)
+**Domain:** Docker container lifecycle + real-time terminal streaming + collaborative code execution
 **Researched:** 2026-03-28
 **Confidence:** HIGH
 
+> This document supersedes the v1.0 platform-wide summary and focuses on Milestone v1.1: the sandbox execution engine. Platform-level findings (Y.js, Monaco, auth) are summarised briefly in "Prior Milestone Context" and are not repeated in full.
+
+---
+
 ## Executive Summary
 
-iTECify is a novel product category: a browser-based collaborative coding sandbox where an AI agent participates as a first-class Y.js peer — not a sidebar or an async assistant, but a named collaborator whose cursor is visible, whose writes are subject to CRDT conflict resolution alongside human edits, and whose suggestions appear in a shared document map that every connected client observes in real time. No direct competitor (CodeSandbox, Replit, StackBlitz) offers this pattern. The closest analogues run AI asynchronously or via REST, which places them outside the real-time collaboration graph. The core thesis is that putting AI inside the CRDT removes the latency mismatch between human and AI edits, and makes the AI's intent visible to all collaborators simultaneously.
+The iTECify sandbox execution engine is a server-side Docker pipeline that takes code from a Y.js collaborative document and runs it in an isolated container, streaming output back to a browser terminal in real time. Experts building this class of system (Replit, CodeSandbox) all converge on the same architecture: a pre-warmed container pool per language, one persistent bash session per project for the interactive terminal, and a separate one-shot exec per "Run" button click. The recommended approach is to build these as strictly layered components — `SandboxManager` → `ContainerPool` → `CodeExecutor` → `socket/server.ts` — in dependency order, with Docker images and shared socket contracts updated first to unblock all downstream work.
 
-The recommended architecture is a monorepo with two server processes: Hocuspocus on port 3001 handles all Y.js CRDT synchronization and document awareness; Express + Socket.io on port 3002 handles terminal I/O, Docker container orchestration, and AI event routing. These two protocols — raw binary Y.js WebSocket frames and Socket.io's Engine.IO framing — are binary-incompatible and cannot share a port. The AI peer (`packages/ai-peer`) connects to Hocuspocus via `openDirectConnection()` and writes to a dedicated `ai-suggestions` Y.Map, which is broadcast to all connected clients without any additional event infrastructure. Docker sandboxes are ephemeral per session with hard resource limits (256MB / 0.5 CPU / 100 PIDs / 30s exec). The stack is well-researched and version-pinned; the main complexity is not in any individual technology but in the integration surface between five concurrent systems.
+The key technical risks are deterministic and preventable: (1) `tar-stream@^3` uses the `streamx` library which is binary-incompatible with dockerode's `putArchive` — use `tar-stream@^2.2.0` only; (2) the TTY/non-TTY exec mode split must be chosen correctly at creation time — wrong choice produces garbled or hanging output with no obvious error; (3) container lifecycle leaks exhaust Docker resources when browser tabs close without clean teardown. All three are documented in the issue tracker with known fixes and must be handled in the initial implementation, not retrofitted.
 
-The highest-risk area is the Y.js ecosystem, which is in active version flux. Several packages have release candidates that require `@y/y` (the unreleased rebranded yjs), which is incompatible with all current stable tooling. The safe path is to pin `yjs@^13.6.15` across the entire monorepo via an npm `overrides` field and use only the stable (non-RC) releases of every Y.js-adjacent package. The second-highest risk is the integration phase: three developers work in parallel across collaboration, sandbox, and AI branches, and the `packages/shared` contracts (Y.Doc key names, Socket.io event names, type shapes) are the single coordination mechanism. Shared contracts must be locked before any cross-package code is written, or merge conflicts on type definitions will block the integration milestone.
+The milestone is well-scoped. The existing monorepo already provides all shared contracts (`socket-events.ts`, `constants.ts`, `SANDBOX` limits) that this work must honour. The only prerequisites are: add 4 missing socket event types to `packages/shared`, update both sandbox Dockerfiles with dev tooling, and replace the bare `express.ts` stub with the full Socket.io server. Everything else is additive to port 3002.
 
 ---
 
@@ -19,190 +23,219 @@ The highest-risk area is the Y.js ecosystem, which is in active version flux. Se
 
 ### Recommended Stack
 
-The stack is a TypeScript-first monorepo with npm workspaces (no Turborepo). Next.js 15 with App Router and React 18 serves the frontend; Monaco Editor with the y-monaco binding provides real-time collaborative editing; Hocuspocus 3.x provides the Y.js collaboration server with SQLite persistence; Express 4.x + Socket.io 4.8 provide the event bus and Docker orchestration layer; Prisma 6 + PostgreSQL 16 handle relational data. The `@anthropic-ai/sdk@^0.80` and `ollama@^0.6` packages implement the AI peer with local fallback.
+Five runtime packages are added to `apps/server` and four to `apps/web`. No changes to `packages/shared` npm dependencies are required — only TypeScript type additions to existing files. The most critical version constraint is `tar-stream@^2.2.0`: v3 switched to the `streamx` library, which is binary-incompatible with dockerode's `putArchive` and produces unexpected EOF errors. All other packages are at current stable.
 
-**Core technologies:**
+**Core technologies (new for v1.1):**
 
-- **Next.js 15 + React 18**: Frontend framework — React 19 is excluded due to peer dep conflicts with `@monaco-editor/react@4.6.0`
-- **yjs@^13.6.15** (pinned via npm overrides): CRDT engine — must be a single instance across all workspaces; version flux in ecosystem makes pinning critical
-- **@hocuspocus/server@^3** (stable, not 4.0.0-rc.0): Y.js WebSocket server — v3 contains fixes for silent auth failure on reconnect and memory leak on document unload
-- **y-monaco@^0.1.6**: Monaco↔Y.Text binding — handles undo/redo and cursor awareness correctly; manual binding is error-prone
-- **@hocuspocus/extension-sqlite**: Y.Doc persistence — zero-config; must use a file path (never `:memory:`), with WAL mode enabled
-- **Express 4.x + socket.io@^4.8.3**: Event bus for terminal I/O, sandbox orchestration, and AI notifications — Socket.io ships its own types; no `@types/socket.io` needed
-- **dockerode@^4**: Docker container lifecycle — PTY-attach pattern for terminal streaming; must implement container registry + sweeper for cleanup
-- **Prisma@^6 + PostgreSQL 16**: Relational persistence for users, projects, sessions — Y.Doc binary state goes to SQLite only
-- **next-auth@beta (v5)**: App Router authentication — v4 is incompatible with App Router; v5 requires `AUTH_SECRET` env var (not `NEXTAUTH_SECRET`) and `@auth/prisma-adapter` (not `@next-auth/prisma-adapter`)
-- **@anthropic-ai/sdk@^0.80 + ollama@^0.6**: AI inference — Ollama is the local/offline fallback; streaming must use AbortController watchdog
-- **tailwindcss@3.4 + shadcn/ui**: Styling — Tailwind v4 is incompatible with current stable shadcn/ui components
-- **@xterm/xterm@^5.5**: Terminal emulator — scoped package; the unscoped `xterm` is deprecated
+- `dockerode@^4.0.10`: Docker API client via Unix socket; manages full container lifecycle; v4 required for `NanoCpus` in `HostConfig`
+- `tar-stream@^2.2.0`: builds in-memory tar archives from Y.Doc file content for `container.putArchive()` — **must be v2, not v3**
+- `@xterm/xterm@^6.0.0` + `@xterm/addon-fit@^0.11.0` + `@xterm/addon-web-links@^0.12.0`: browser terminal emulator; replaces deprecated unscoped `xterm`; must load client-only via `next/dynamic({ ssr: false })`
+- `socket.io@^4.8.3` (server) + `socket.io-client@^4.8.3` (web): real-time event bus on port 3002; ships its own TypeScript types — do not install `@types/socket.io`
+- `express@^5.2.1`: HTTP layer replacing the bare `http.createServer()` stub; Express 5 is stable as of Dec 2024
 
-**Critical version constraints:** Do not use `@hocuspocus/server@4.0.0-rc.0`, `y-websocket@4.0.0-rc.1`, `react@19`, `tailwindcss@4`, or `@next-auth/prisma-adapter`. Do not use Turbopack (`next dev --turbopack`); Monaco Editor is broken with it.
-
----
+**Critical constraints to enforce:**
+- Pin `tar-stream@^2.2.0` via `overrides` in root `package.json` to block transitive upgrade to v3
+- xterm major versions must match across `@xterm/xterm` and both addons
+- All Y.js packages remain at v1.0 phase-01 validated pins (yjs@^13.6.15, hocuspocus@^3.4.4); do not upgrade during this milestone
 
 ### Expected Features
 
-The MVP delivers the AI-as-peer differentiator alongside all table-stakes features users expect from a collaborative coding sandbox. The feature dependency graph is clear: authentication and project persistence underpin everything; real-time co-editing requires auth and Hocuspocus; AI-as-peer requires co-editing; terminal requires both Docker and Socket.io.
+**Must have (table stakes) — users assume the product is broken without these:**
 
-**Must have (table stakes):**
-- Multi-file Monaco editor with Y.js co-editing — the core product promise
-- User presence: visible cursors and avatar labels for all peers (including AI actor)
-- File tree navigation (create, rename, delete)
-- Integrated terminal with Docker execution — without it the "sandbox" claim is false
-- Authentication (GitHub OAuth) + project persistence across sessions
-- Shareable session link with owner/editor/viewer permissions
-- TypeScript/JavaScript syntax highlighting and basic autocomplete via Monaco built-in workers
+- Visible loading state when sandbox allocates (`sandbox:status` transitions: `creating` → `running`; terminal shows `Allocating sandbox...`)
+- Streaming stdout/stderr to terminal as chunks arrive, not buffered to end
+- Stderr visually distinct from stdout (ANSI red prefix: `\x1b[31m` on stderr chunks)
+- Exit code signal on completion (`Process exited with code N`)
+- 30-second execution timeout with user-visible message, not a silent hang
+- Bidirectional stdin: user can type into the persistent bash session; Ctrl+C works
+- Terminal resize: `exec.resize({ h, w })` called when fit addon fires
+- Error state shown in terminal panel on container failure, never a blank box
 
-**Should have (differentiators):**
-- AI as Y.js peer — writes directly to shared Y.Doc, visible to all collaborators in real time — this is iTECify's core differentiation; no competitor offers this
-- AI suggestions panel showing `ai-suggestions` Y.Map content with accept/dismiss UI
-- Local AI fallback via Ollama — enables development without API keys; unique among competitors
-- Hard-coded sandbox resource limits (256MB / 0.5 CPU / 100 PIDs / 30s) — more transparent than Replit/CodeSandbox
-- Structured AI chat stored in shared Y.Map — suggestions are collaborative state, not plain text blobs
+**Should have (differentiators for v1.1):**
 
-**Defer (v2+):**
-- Git integration (commit/branch/PR) — complex VCS surface; CodeSandbox is deprecating its own repo-based workflow
-- Language Server Protocol / full IntelliSense for non-TS/JS — high cost, niche benefit until v1 is validated
-- One-click deployment — requires hosting infrastructure unrelated to core value
-- Plugin/extension API — premature without a stable core API
-- Mobile/tablet view — Monaco is not designed for touch input
+- Container pool with pre-warming (2 per language on startup) — reduces cold start from 1–3s to sub-500ms
+- Persistent bash session per container (not fresh exec per command) — preserves working directory and shell state
+- Language detection on Run button (`.ts`/`.js`/`.mjs` → `tsx`/`node`, `.py` → `python3`) — zero user configuration
+- File sync via `putArchive` from Y.Doc content (not bind mount) — only project files reach container; clean isolation
+- Idle timeout (15 min) with pool return and workspace cleanup — prevents resource leak; amortises startup cost
+- Hard resource limits visible to users (256MB / 0.5 CPU / 100 PIDs / 30s exec) — more transparent than competitors
+- Standalone `/sandbox-test` page — full pipeline test without Monaco/Auth coupling
 
----
+**Defer to v2+:**
+
+- Per-project `npm install` on demand (requires writable package cache layer per container)
+- Network access / port forwarding inside sandbox (SSRF risk, security review required)
+- Multiple simultaneous executions per session (output interleave complexity)
+- Container state snapshots / restore (disk management not in scope)
+
+**Missing socket events — must add to `packages/shared/src/socket-events.ts` before any code is written:**
+
+| Event | Direction | Add to |
+|-------|-----------|--------|
+| `sandbox:run(projectId, files, entrypoint, language)` | Client → Server | `ClientToServerEvents` |
+| `sandbox:stop(projectId)` | Client → Server | `ClientToServerEvents` |
+| `terminal:resize(cols, rows)` | Client → Server | `ClientToServerEvents` |
+| `sandbox:error(projectId, message)` | Server → Client | `ServerToClientEvents` |
 
 ### Architecture Approach
 
-The system is structured as a three-process architecture: Next.js frontend (port 3000), Hocuspocus collaboration server (port 3001), and Express + Socket.io event server (port 3002). The two server ports are non-negotiable — the protocols are binary-incompatible and sharing a port requires a custom HTTP upgrade router that is fragile and untested. The AI peer (`packages/ai-peer`) is a long-running process that connects to Hocuspocus via `openDirectConnection()`, reads the live Y.Doc, and writes to `Y.Map("ai-suggestions")`. All integration contracts (Y.Doc key names, Socket.io event names, type shapes, timeout constants) live in `packages/shared`, which is the coordination mechanism for three parallel developers.
+The sandbox pipeline maps to a strict 6-level dependency graph (from ARCHITECTURE.md). Docker images must exist before pool initialization can succeed. Shared contracts must be updated before either server or frontend TypeScript compiles. Server components are built inside-out: `manager.ts` (container lifecycle) → `executor.ts` (file sync + exec) → `pool.ts` (pre-warm + idle) → `socket/server.ts` (event bridge). Frontend components are last and depend on a running socket server.
+
+The central architectural invariant: **one container lease per `projectId`**. A Socket.io room (`project:${projectId}`) maps to exactly one leased container. Multiple collaborating users share one terminal output stream via `io.to(room).emit()`. This prevents redundant allocation and ensures collaborative pairs see the same execution output.
 
 **Major components:**
-1. **apps/web** (Next.js 15) — UI shell: Monaco editor, xterm.js terminal, AI panel, auth session
-2. **apps/server / collab-server** (Hocuspocus, port 3001) — Y.js CRDT WebSocket server; SQLite persistence; awareness broadcast; auth token validation
-3. **apps/server / event-server** (Express + Socket.io, port 3002) — Terminal I/O relay, Docker container orchestration via dockerode, AI event bus, REST API for project/user data
-4. **packages/ai-peer** — AI-as-Y.js-peer process; connects to Hocuspocus via `openDirectConnection()`; calls Anthropic Claude API or Ollama fallback; writes to `Y.Map("ai-suggestions")`
-5. **packages/shared** — TypeScript integration contracts only (no runtime code); compiled before all other packages; single source of truth for cross-package types and constants
-6. **packages/sandbox-images** — Dockerfiles for execution environments (Node, Python, Go); built independently
-7. **PostgreSQL + Prisma** — Users, projects, sessions; never stores Y.Doc binary blobs
-8. **SQLite (Hocuspocus extension)** — Y.Doc binary state only; WAL mode required; file path always required
 
-**Key patterns:**
-- Two-port WebSocket separation (ports 3001/3002) — hard constraint
-- AI as Y.js peer via `openDirectConnection()` — not REST PATCH
-- Shared TypeScript contracts as coordination mechanism — `packages/shared` is locked before other packages are scaffolded
-- PTY-attached Docker container per session with container registry + sweeper for lifecycle management
+1. `sandbox/manager.ts` — dockerode create/start/stop/destroy; enforces `HostConfig` resource limits; `NetworkMode: 'none'` and `CapDrop: ['ALL']` on every container
+2. `sandbox/executor.ts` — `writeFiles()` via `tar-stream@^2.2.0` + `putArchive`; `executeWithTimeout()` via non-TTY exec + `modem.demuxStream()`; uses Linux `timeout 30s` prefix inside container for process kill that does not destroy the container
+3. `sandbox/pool.ts` — synchronous `acquire()` (no `await` between check and shift); acquisition waiter queue; 15-min idle timer started on release; `drain()` for graceful shutdown
+4. `socket/server.ts` — replaces `express.ts` stub entirely; wires Socket.io events to pool + executor; owns room → container lease mapping; cleanup registry keyed by `socket.id`
+5. `terminal/Terminal.tsx` — `dynamic(() => import(...), { ssr: false })`; xterm.js instantiated inside `useEffect`; `ResizeObserver` → `fitAddon.fit()` → `socket.emit('terminal:resize')`; container `div` requires explicit CSS height
+6. `terminal/RunButton.tsx` — language detection from active file extension; triggers `sandbox:run`; disabled while execution is in progress
 
----
+**Build order (non-negotiable):**
+
+```
+Level 0: sandbox images (node + python Dockerfiles)
+    ↓
+Level 1: shared socket-events.ts additions
+    ↓
+Level 2: sandbox/manager.ts  +  sandbox/executor.ts  (parallel)
+    ↓
+Level 3: sandbox/pool.ts
+    ↓
+Level 4: socket/server.ts
+    ↓
+Level 5: terminal/Terminal.tsx  +  terminal/RunButton.tsx  (parallel)
+    ↓
+Level 6: /sandbox-test page (end-to-end validation)
+```
 
 ### Critical Pitfalls
 
-1. **Y.js awareness ghost cursors + memory leak** — Call `provider.awareness.setLocalState(null)` on `beforeunload` and on React component unmount. Use Hocuspocus v3+ and y-protocols >= 1.0.2 where the Awareness destroy-on-disconnect fix is in place. Never store `awareness.getStates()` in React state. Address in: Collab/Editor phase.
+**Sandbox-specific (address in this milestone):**
 
-2. **Monaco Editor breaks Next.js SSR build** — Wrap all Monaco components with `dynamic(() => import(...), { ssr: false })` inside a `'use client'` component. Do not use Turbopack. This must be the very first pattern established when the editor component is introduced. Address in: Scaffold phase.
+1. **TTY/non-TTY stream mismatch** — one-shot code execution uses `Tty: false` + `modem.demuxStream()`; interactive bash uses `Tty: true` without demux. Mixing them produces garbled binary frame headers in output or output that never ends. The `end` event on demuxed streams never fires — listen for `end` on the original muxed `execStream`.
 
-3. **Hocuspocus auth fails silently on reconnect** — Pin `@hocuspocus/server@^3` (fixed in v3). Pass `token` as an async function (re-evaluated on each reconnect) in `HocuspocusProvider`. Use NextAuth `decode()` in the `onAuthenticate` hook, not `jwt.verify()`. Address in: Collab/Editor phase.
+2. **`putArchive` tar rejection** — always set `size: buffer.length` in the tar entry header; omitting it causes unexpected EOF. Set `uid: 1000, gid: 1000` — Docker's Go tar parser rejects `gid: 0`. Use synchronous `pack.entry(header, buffer)` form, not the streaming form.
 
-4. **Docker zombie containers and resource exhaustion** — Implement a container registry on first container create; call `container.stop()` + `container.remove({ force: true })` on Socket.io `disconnect`. Add a background sweeper at 60-second intervals. Use `autoRemove: true` in `createContainer` options. Address in: Sandbox phase.
+3. **Container lifecycle leaks (zombie containers)** — when a Socket.io connection drops, stop and release the container. Implement a cleanup registry (`socket.id` → cleanup fns) in the connection handler. Add a 60-second background sweeper via `docker.listContainers()`. Use `autoRemove: true` in `createContainer` to prevent stopped-container disk accumulation.
 
-5. **AI Y.Doc CRDT corruption from clientID reuse** — AI peer must use `HocuspocusProvider` (or `openDirectConnection`) as a named peer, never a local `Y.Doc` with manual sync. Wrap all AI writes in `ydoc.transact()` — never insert token-by-token in a loop. Write partial AI output only to `ai-suggestions` Y.Map, never directly to the `files` Y.Map. Recovery from corrupted Y.Doc is impossible without deleting the document from SQLite. Address in: AI phase.
+4. **Pool race condition on concurrent acquire** — `acquire()` must use synchronous `Array.shift()` with no `await` between availability check and removal. Add a `Promise`-based waiter queue for pool exhaustion; timeout waiters at 10 seconds and emit `sandbox:status → 'error'` on expiry.
 
-6. **npm workspaces TypeScript resolution breaks at runtime** — Set `"moduleResolution": "node16"` (not `"node"`) in server packages. Declare explicit `exports` maps in `packages/shared/package.json` for every entry point. Enable TypeScript project references (`composite: true`). Address in: Scaffold phase — must be correct before any cross-package imports are written.
+5. **xterm.js breaks Next.js SSR** — `'use client'` is not sufficient; Next.js still executes module-level code server-side during prerendering. Wrap Terminal with `next/dynamic({ ssr: false })`. Import xterm and all addons inside `useEffect` only, never at module scope. Container `div` must have explicit CSS `height` or `fitAddon.fit()` returns `0x0`.
 
-7. **NextAuth v5 breaking changes** — Use `AUTH_SECRET` (not `NEXTAUTH_SECRET`). Use `@auth/prisma-adapter` (not `@next-auth/prisma-adapter`). Use split-config pattern: `auth.config.ts` (no Prisma, edge-safe) imported by middleware; `auth.ts` (with Prisma adapter) imported by route handlers. Address in: Scaffold phase.
+6. **Exec timeout does not kill the container process** — `AbortController` cancels the dockerode HTTP stream but the container process continues running. Use `['timeout', '30s', 'node', 'main.js']` in the exec `Cmd` array — the Linux `timeout` binary sends `SIGTERM` + `SIGKILL` inside the container without killing the container itself.
 
-8. **Anthropic Claude streaming hangs indefinitely** — Wrap every streaming call with an `AbortController` watchdog (90-second idle threshold). Abort the stream immediately when the Socket.io client disconnects. Address in: AI phase.
+7. **PTY resize not propagated** — on every `fitAddon.fit()` event, emit `terminal:resize` via Socket.io and call `container.resize({ h: rows, w: cols })` server-side. Call `resize()` once immediately on terminal open (default Docker PTY is 80x24). Only applicable to `Tty: true` execs.
+
+8. **Ghost Socket.io connections + EPIPE on attach stream** — when a socket disconnects, destroy the container attach stream before releasing back to pool. Catch `EPIPE` on container streams. Map `socket.id` → `container.id` so reconnects can optionally resume the same container.
+
+**Carry-forward from v1.0 (still active):**
+
+9. **Socket.io CORS on port 3002** — the `Server` constructor must include `cors: { origin: 'http://localhost:3000', credentials: true }`. Without it, the initial polling handshake is blocked by the browser.
+
+10. **npm workspaces TypeScript resolution** — `packages/shared/package.json` `exports` map must declare every subpath. `"moduleResolution": "node"` silently ignores the `exports` field; use `"bundler"` for Next.js and `"node16"` for the server.
 
 ---
 
 ## Implications for Roadmap
 
-Based on the component dependency graph from ARCHITECTURE.md and the feature dependency tree from FEATURES.md, a natural 5-phase structure emerges. The first two phases are serial and must be complete before parallel work can begin; phases 3 and 4 can be developed in parallel across developer branches.
+The 6-level dependency graph mandates strict bottom-up ordering. The suggested phase structure below maps each level to a deliverable, identifies parallelism opportunities, and flags which phases are safe to skip phase-research on.
 
-### Phase 1: Monorepo Scaffold and Integration Contracts
+### Phase 1: Sandbox Images + Shared Contracts
 
-**Rationale:** `packages/shared` is a Level-0 dependency — every other package imports from it. The TypeScript resolution configuration (exports maps, moduleResolution, project references) must be correct before any cross-package imports are written. Fixing it retroactively requires touching every import statement across all packages. NextAuth v5 and Monaco SSR patterns must also be established here to prevent cascading build failures in later phases.
+**Rationale:** Unblocks all downstream work. Docker images are a hard prerequisite for pool initialization. The 4 missing socket event type additions are a hard prerequisite for TypeScript compilation on both server and frontend. Both can be done in parallel by two developers.
 
-**Delivers:** A working monorepo skeleton with all workspaces, TypeScript project references, shared contracts (YDOC_KEYS, SOCKET_EVENTS, AISuggestion type, sandbox constants), Next.js 15 app shell, Hocuspocus server stub, Express + Socket.io server stub, PostgreSQL schema + Prisma migrations, NextAuth v5 wired with GitHub OAuth, and docker-compose.yml for dev.
+**Delivers:** Buildable `itecify/node-sandbox` and `itecify/python-sandbox` images with dev tooling (tsx, typescript, nodemon, ipython, black, ruff, numpy, requests); updated `socket-events.ts` with `sandbox:run`, `sandbox:stop`, `sandbox:error`, `terminal:resize`; CMD changed from file-run to `bash` in both Dockerfiles.
 
-**Addresses (features):** Authentication/user accounts, project persistence foundation.
+**Avoids:** Pool startup failure from missing images (Sandbox Pitfall 3); TypeScript compile errors from missing event types in both server and frontend.
 
-**Avoids (pitfalls):** npm workspaces TypeScript resolution break (Pitfall 7), NextAuth v5 breaking changes (Pitfall 8), Monaco SSR crash (Pitfall 2 — establish the `dynamic()` pattern at scaffold time).
+**Research flag:** Standard patterns. No additional research needed — Dockerfile patterns and socket type additions are mechanical.
 
-**Research flag:** Standard patterns. No deeper research needed — all patterns are well-documented in STACK.md and PITFALLS.md.
+### Phase 2: SandboxManager + CodeExecutor (can be developed in parallel)
 
----
+**Rationale:** Both are independently testable against a live Docker daemon with no Socket.io dependency. Building these as isolated modules before the pool enables unit-level verification of the most complex logic: resource limits, tar archive construction, exec streaming, timeout handling.
 
-### Phase 2: Real-Time Collaboration Core (Dev 1)
+**Delivers:** `sandbox/manager.ts` with full `HostConfig` isolation flags (`NetworkMode: 'none'`, `CapDrop: ['ALL']`, `PidsLimit: 100`, `Memory: 256MB`, `NanoCpus: 0.5e9`); `sandbox/executor.ts` with `writeFiles()` (tar-stream@2 + correct uid/gid/size headers) and `executeWithTimeout()` (non-TTY exec + `modem.demuxStream` + `timeout 30s` prefix in Cmd).
 
-**Rationale:** Real-time co-editing is the product's primary value proposition and the dependency for both the AI peer and user presence. It must be proven working before adding terminal or AI complexity. The Y.js awareness + cursor rendering and Hocuspocus auth-on-reconnect fix must land in this phase before the codebase grows.
+**Avoids:** TTY/non-TTY mismatch (Sandbox Pitfall 1); putArchive tar rejection (Sandbox Pitfall 2); exec timeout process leak (Sandbox Pitfall 6).
 
-**Delivers:** Monaco Editor with y-monaco binding connected to Hocuspocus on port 3001; Y.js awareness with visible cursors and avatar labels for all connected peers; Hocuspocus SQLite persistence with WAL mode and file path; Hocuspocus auth via dynamic NextAuth JWT token function; file tree management (create/rename/delete files mapped to Y.Array); shareable session link with owner/editor/viewer permissions.
+**Research flag:** Standard patterns. STACK.md and ARCHITECTURE.md provide working code patterns for all of this. No research phase needed.
 
-**Addresses (features):** Real-time co-editing, user presence, file tree navigation, shareable session link, permission model.
+### Phase 3: ContainerPool
 
-**Avoids (pitfalls):** Y.js awareness ghost cursors (Pitfall 1), Hocuspocus auth reconnect failure (Pitfall 3), Hocuspocus SQLite memory leak (Pitfall 4).
+**Rationale:** Wraps SandboxManager; depends on Phase 2 API being stable. Pool is the most failure-prone component under concurrent load and requires stress testing before being wired into the socket server.
 
-**Research flag:** Complex integration. This phase involves the Y.js + Hocuspocus + Monaco binding which has known subtle bugs. PITFALLS.md covers the known failure modes. No additional research needed beyond what is documented; careful implementation against the "Looks Done But Isn't" checklist is required.
+**Delivers:** `sandbox/pool.ts` with synchronous `acquire()`, waiter queue with 10-second timeout, per-container idle timer (15 min), graceful `drain()` for server shutdown, `SANDBOX_POOL_SIZE` env var.
 
----
+**Avoids:** Pool race condition on concurrent acquire (Sandbox Pitfall 3 — synchronous `shift()`, no await between check and take); pool exhaustion deadlock (waiter queue with timeout and `sandbox:status → 'error'`).
 
-### Phase 3: Docker Sandbox and Terminal (Dev 2)
+**Research flag:** The waiter queue pattern is described but not prescribed in detail. If a hand-rolled 20-line queue proves fragile during stress testing, evaluate `generic-pool` as a library alternative during implementation.
 
-**Rationale:** Code execution is table stakes for a "sandbox" product — without it the platform is just a collaborative editor. This phase can be developed in parallel with Phase 2 because the integration contract (Socket.io events in `packages/shared`) is locked in Phase 1. Dev 2 owns the sandbox-images Dockerfiles and the dockerode container lifecycle.
+### Phase 4: Socket.io Server (replaces express.ts stub)
 
-**Delivers:** Docker container per session via dockerode with hard resource limits (256MB / 0.5 CPU / 100 PIDs / 30s exec / 15min idle); PTY attach for terminal I/O; xterm.js terminal in the frontend connected via Socket.io; container registry + background sweeper for zombie container prevention; Node.js and Python sandbox images; run button wired to Docker exec.
+**Rationale:** Integration point. Depends on Phase 1 (shared contracts), Phase 3 (ContainerPool). This is where all cleanup registry, CORS, and room→container mapping are wired. Replaces the bare stub entirely.
 
-**Addresses (features):** Integrated terminal, live code execution, output/console panel, sandboxed execution with hard resource limits, multiple language support (Node + Python at minimum).
+**Delivers:** `socket/server.ts` with full Express + Socket.io server; cleanup registry keyed by `socket.id`; project room → container lease mapping; all event handlers (`sandbox:run`, `sandbox:stop`, `terminal:input`, `terminal:resize`, `disconnect`); CORS configured for port 3000.
 
-**Avoids (pitfalls):** Docker zombie containers and resource exhaustion (Pitfall 5), Socket.io + CORS misconfiguration (Pitfall 9).
+**Avoids:** Container lifecycle leaks (Sandbox Pitfall 5 — cleanup registry + EPIPE handling); Socket.io CORS (Pitfall 9); zombie containers (Critical Pitfall 5 from platform research).
 
-**Research flag:** Standard patterns. The dockerode + xterm.js + Socket.io PTY attach pattern is well-documented. The container lifecycle management (registry + sweeper) is straightforward to implement against the spec in PITFALLS.md.
+**Research flag:** Standard patterns. No additional research needed.
 
----
+### Phase 5: Frontend Terminal Components (can be developed in parallel)
 
-### Phase 4: AI Peer Integration (Dev 3)
+**Rationale:** Depends on Phase 1 (shared event types) and a running Phase 4 server. `Terminal.tsx` and `RunButton.tsx` are independent of each other.
 
-**Rationale:** The AI peer is iTECify's core differentiator and the highest-complexity integration. It requires both Phase 2 (Y.Doc must exist and be stable) and the `ai-types.ts` contract from Phase 1. Dev 3 can work on the `packages/ai-peer` internals during Phase 2/3 but cannot wire to a live Y.Doc until Phase 2 is complete.
+**Delivers:** `Terminal.tsx` with `next/dynamic({ ssr: false })`, xterm.js VS Dark theme, fit addon, web-links addon, `ResizeObserver` → `fitAddon.fit()` → `socket.emit('terminal:resize')`; `RunButton.tsx` with language detection and execution state management; `lib/socket-client.ts` singleton; status bar with sandbox state dot.
 
-**Delivers:** AI peer process connecting to Hocuspocus via `openDirectConnection()`; reads live Y.Doc `files` Y.Map; debounce (500ms) on Y.Text changes; Anthropic Claude API call with full file context; Ollama local fallback when `ANTHROPIC_API_KEY` is unset; writes AISuggestion objects to `Y.Map("ai-suggestions")` in a single `ydoc.transact()` per suggestion; AbortController watchdog on streaming calls; AI panel in frontend consuming `ai-suggestions` Y.Map with accept/dismiss UI; AI actor's cursor visible via Y.js awareness (`isAI: true` in awareness state).
+**Avoids:** xterm.js SSR crash (Sandbox Pitfall 4 — `dynamic` wrapper first line); resize not propagated to PTY (Sandbox Pitfall 7 — `ResizeObserver` + `container.resize()` in same PR).
 
-**Addresses (features):** AI as Y.js peer, AI suggestions panel, local AI fallback (Ollama), structured AI chat integrated into shared Y.Doc.
+**Research flag:** Standard patterns. xterm.js Next.js integration is fully documented with verified code in STACK.md.
 
-**Avoids (pitfalls):** Y.Doc CRDT corruption from AI clientID reuse (Pitfall 6), Anthropic streaming hang (Pitfall 10), `io.emit()` targeted event mistake (performance traps table).
+### Phase 6: Standalone Test Page + End-to-End Validation
 
-**Research flag:** Needs phase research. The `openDirectConnection()` pattern for the AI peer is novel and sparsely documented. The interaction between AI writes (via direct connection) and human edits (via WebSocket) under concurrent load has no established reference implementation. Recommend a focused research spike on the `openDirectConnection` API surface and its behavior under concurrent document access before starting this phase.
+**Rationale:** End-to-end smoke test that validates the full pipeline without auth, Monaco, or Hocuspocus coupling. Required for isolated iteration without depending on Dev 1's editor work.
 
----
+**Delivers:** `/sandbox-test` route with minimal xterm.js instance, file input textarea, Run button, status indicator. No auth gate. Exercises the full path: pool acquire → putArchive → exec → streaming output → idle timeout → pool return.
 
-### Phase 5: Integration, Polish, and Launch Readiness
-
-**Rationale:** After all three feature branches are independently working, a dedicated integration phase is needed to verify the five-component system works correctly end-to-end, address the cross-cutting concerns (CORS between all three ports, token sharing between Hocuspocus and Socket.io, reconnect handling), and deliver production-readiness.
-
-**Delivers:** Cross-service CORS and auth verified (Socket.io port 3002 CORS, Hocuspocus port 3001 token auth, shared NextAuth session); Socket.io targeted `socket.emit()` (not `io.emit()`) for all user-scoped events; AI `ai:writing` awareness state for UX signaling; Hocuspocus reconnect banner ("Reconnecting…"); Socket.io terminal output buffering on reconnect; security hardening (Docker `no-new-privileges`, non-root user, network isolation); CLAUDE.md, CONTRIBUTING.md, .env.example; end-to-end smoke test covering the "Looks Done But Isn't" checklist from PITFALLS.md.
-
-**Addresses (features):** All table-stakes features now integrated and verified; UX completeness.
-
-**Avoids (pitfalls):** Socket.io / Hocuspocus CORS + auth (Pitfall 9), security mistakes (security mistakes table), UX pitfalls (UX pitfalls table).
-
-**Research flag:** Standard patterns. Integration and polish work is straightforward given the detailed "Looks Done But Isn't" checklist in PITFALLS.md. No additional research needed.
-
----
+**Research flag:** Standard patterns. No research needed.
 
 ### Phase Ordering Rationale
 
-- **Phase 1 must be serial:** All other phases import from `packages/shared`. The TypeScript resolution configuration must be correct from day one; every subsequent package build depends on it.
-- **Phase 2 before Phase 4:** The AI peer writes to a live Y.Doc — it cannot be meaningfully developed without a working Hocuspocus instance and a stable Y.Doc schema.
-- **Phases 2 and 3 can overlap:** They share no runtime dependency on each other; they only share the Phase 1 contracts. Dev 1 and Dev 2 can work in parallel after Phase 1.
-- **Phase 4 after Phase 2:** The `openDirectConnection()` API requires a running Hocuspocus instance with a stable document. Dev 3 can scaffold `packages/ai-peer` internals during Phases 2 and 3 but cannot complete integration until Phase 2 delivers a working Y.Doc.
-- **Phase 5 is always last:** Cross-cutting integration, CORS, and reconnect hardening require all services to be independently working before they can be tested together.
+- Phase 1 and the two parts of Phase 2 contain no intra-phase dependencies — image build and socket type additions can happen in parallel; `manager.ts` and `executor.ts` can be written in parallel.
+- Phase 3 (pool) must follow Phase 2 (manager) because the pool wraps the manager.
+- Phase 4 (socket server) must follow both Phase 1 and Phase 3.
+- Phases 5 and 6 require a running Phase 4 server; no frontend can be meaningfully tested against the bare stub.
+- This ordering is the 6-level graph from ARCHITECTURE.md expressed as development phases.
 
 ### Research Flags
 
-Phases likely needing deeper research during planning:
-- **Phase 4 (AI Peer):** The `openDirectConnection()` pattern for server-side AI writes to a live Y.Doc is documented in the Hocuspocus source but has no established reference implementation for the AI-as-peer use case. Recommend a targeted research spike on concurrent direct-connection writes under human edit load before writing production code.
+**Needs research or spike during planning:**
+- **Phase 3 (ContainerPool):** Waiter queue implementation for pool exhaustion is described but not prescribed. Evaluate `generic-pool` vs hand-rolled queue during Phase 3 kickoff.
 
-Phases with standard patterns (skip research-phase):
-- **Phase 1 (Scaffold):** All patterns are explicitly documented in STACK.md with version-pinned commands and config examples. PITFALLS.md covers the common mistakes. No new research needed.
-- **Phase 2 (Collaboration):** Y.js + Hocuspocus + Monaco is a known integration path. The pitfalls are documented. Implement carefully against the checklist.
-- **Phase 3 (Sandbox):** dockerode + PTY + xterm.js + Socket.io is a documented pattern with reference implementations cited in ARCHITECTURE.md sources.
-- **Phase 5 (Integration):** Cross-cutting concerns are all enumerated in PITFALLS.md with specific code patterns.
+**Standard patterns — skip research-phase:**
+- **Phase 1:** Mechanical changes. Dockerfile dev-tooling additions and socket type stubs need no research.
+- **Phase 2:** `manager.ts` and `executor.ts` patterns are fully prescribed in STACK.md and ARCHITECTURE.md with working code.
+- **Phase 4:** CORS and cleanup registry patterns are fully documented in PITFALLS.md.
+- **Phase 5:** xterm.js Next.js patterns are verified with code in STACK.md.
+- **Phase 6:** Smoke test page is trivial once Phases 1–5 are stable.
+
+---
+
+## Prior Milestone Context (v1.0 — Preserved)
+
+The following platform-wide decisions were validated in Milestone v1.0 and remain unchanged:
+
+| Area | Decision | Status |
+|------|----------|--------|
+| Y.js version | `yjs@^13.6.15` pinned via npm overrides | Validated — do not upgrade |
+| Hocuspocus | `@hocuspocus/server@^3.4.4` (stable, not 4.0.0-rc.0) | Validated |
+| Two-port split | Port 3001 = Hocuspocus only; Port 3002 = Express + Socket.io only | Hard constraint — protocols are binary-incompatible |
+| Monaco SSR | All Monaco components use `dynamic(() => import(...), { ssr: false })` | Validated in Phase 01 |
+| NextAuth v5 | `AUTH_SECRET` env var; `@auth/prisma-adapter`; split-config pattern for edge | Validated in Phase 01 |
+| TypeScript resolution | `"moduleResolution": "bundler"` (Next.js), `"node16"` (server); explicit `exports` map in `packages/shared` | Validated in Phase 01 |
+
+Sandbox work lives entirely on port 3002 and is additive. `hocuspocus.ts` (port 3001) is untouched. `packages/ai-peer` connects to port 3001, not 3002, and is unaffected.
 
 ---
 
@@ -210,19 +243,19 @@ Phases with standard patterns (skip research-phase):
 
 | Area | Confidence | Notes |
 |------|------------|-------|
-| Stack | HIGH | All versions verified against npm and GitHub repos. Version compatibility matrix explicitly tested. RC packages identified and excluded. |
-| Features | MEDIUM-HIGH | Competitor features verified against official docs (March 2026). AI-as-peer pattern has no direct competitor analogue — differentiation claim is based on architectural analysis, not market validation. |
-| Architecture | HIGH | Two-port split is verified against Socket.io protocol specs and Hocuspocus source. `openDirectConnection()` API is documented in Hocuspocus source. Data flow diagrams are derived from official package documentation. |
-| Pitfalls | HIGH | All 10 critical pitfalls verified against GitHub issue trackers with issue numbers. Recovery strategies and warning signs are confirmed from official sources. |
+| Stack | HIGH | All versions verified via `npm view` on 2026-03-28; tar-stream v2/v3 incompatibility confirmed via GitHub issue tracker and npm dep tree inspection |
+| Features | HIGH | Table stakes verified across Replit, CodeSandbox, Gitpod (March 2026); pool sub-500ms latency claim from Dec 2025 pre-warm blog (MEDIUM for exact ms numbers) |
+| Architecture | HIGH | Dependency graph and component boundaries derived from existing codebase contracts; build order is deterministic from dependency analysis |
+| Pitfalls | HIGH | All sandbox pitfalls verified against official dockerode issue tracker (#240, #422, #534, #535); TTY/non-TTY behavior verified against Docker Remote API docs |
 
 **Overall confidence:** HIGH
 
 ### Gaps to Address
 
-- **AI peer `openDirectConnection()` under concurrent load:** The behavior of multiple simultaneous direct connections (one AI peer + 3 human WebSocket clients) to the same Hocuspocus document under concurrent writes is not documented in official sources. This is the single area where production behavior cannot be predicted from documentation alone. Address during Phase 4 planning with a focused spike.
-- **SQLite WAL mode + Hocuspocus extension API:** Enabling WAL mode requires a raw SQL pragma call after the SQLite extension initializes. The mechanism for running this via Hocuspocus hooks is not directly documented; it requires implementation against the `onListen` hook. Validate during Phase 2.
-- **Ollama local fallback switching logic:** The FEATURES.md specifies Ollama as a fallback when `ANTHROPIC_API_KEY` is unset, but the integration contract for switching between providers at runtime (e.g., mid-session if API fails) is not defined. Define this in `packages/ai-peer` internals during Phase 4 planning.
-- **Container pre-warming at scale:** ARCHITECTURE.md notes that at ~10 concurrent sessions, Docker cold-start latency (~300-500ms) becomes noticeable. Pre-warming is not in scope for v1 but should be flagged as a Phase 5 / v1.x item if testing reveals this is user-perceptible.
+- **Pool waiter queue implementation:** The research describes the pattern but leaves implementation detail open. Decide during Phase 3 planning whether to use `generic-pool` or a hand-rolled 20-line queue. Document the decision before writing code.
+- **`tar-stream` version enforcement:** Root `package.json` should add an `overrides` entry (`"tar-stream": "^2.2.0"`) before Phase 2 to prevent transitive upgrade. Verify this works correctly with npm workspaces v10.
+- **Multi-user stdin ownership:** The architecture establishes that multiple collaborators share one container's terminal output, but the UX for "who can write to stdin" is unspecified. Determine before Phase 4 whether all room members can emit `terminal:input` or only the session initiator.
+- **Socket.io client singleton and hot reload:** `lib/socket-client.ts` singleton must handle Next.js App Router hot reload in dev without accumulating connections. Verify the `global.__socket` pattern against Next.js 16 fast refresh before Phase 5.
 
 ---
 
@@ -230,34 +263,25 @@ Phases with standard patterns (skip research-phase):
 
 ### Primary (HIGH confidence)
 
-- [y-websocket issue #47 — WSSharedDoc memory leak](https://github.com/yjs/y-websocket/issues/47) — awareness cleanup
-- [y-websocket GitHub releases](https://github.com/yjs/y-websocket/releases) — version compatibility
-- [Hocuspocus server package.json](https://github.com/ueberdosis/hocuspocus/blob/main/packages/server/src/Hocuspocus.ts) — `openDirectConnection()` API
-- [Hocuspocus issue #566](https://github.com/ueberdosis/hocuspocus/issues/566) + [#813](https://github.com/ueberdosis/hocuspocus/issues/813) — auth reconnect failure
-- [Hocuspocus issue #846 — Memory leak / doc not unloaded](https://github.com/ueberdosis/hocuspocus/issues/846)
-- [Auth.js v5 Migration Guide](https://authjs.dev/getting-started/migrating-to-v5) — v4→v5 breaking changes
-- [Auth.js Edge Compatibility Guide](https://authjs.dev/guides/edge-compatibility) — split config pattern
-- [vercel/next.js issue #72613 — Monaco + Turbopack](https://github.com/vercel/next.js/issues/72613) — SSR/Turbopack incompatibility
-- [Socket.IO protocol specification](https://github.com/socketio/socket.io-protocol) — two-port rationale
-- [y-protocols PROTOCOL.md](https://github.com/yjs/y-protocols/blob/master/PROTOCOL.md) — binary framing details
-- [@anthropic-ai/sdk npm](https://www.npmjs.com/package/@anthropic-ai/sdk) — v0.80.0 latest
-- [socket.io npm](https://www.npmjs.com/package/socket.io) — v4.8.3 latest
-- [Docker Docs — Resource Constraints](https://docs.docker.com/engine/containers/resource_constraints/) — sandbox limits
+- dockerode npm/GitHub — `putArchive`, exec demuxStream, NanoCpus HostConfig (issues #240, #422, #534, #535)
+- tar-stream npm registry — v2 vs v3 dep diff (readable-stream vs streamx); verified via `npm view tar-stream@3.1.8 dependencies`
+- @xterm/xterm npm — v6 package scope change; addon version requirements
+- socket.io TypeScript docs — typed event generics for `ServerToClientEvents`/`ClientToServerEvents`
+- Docker Remote API docs — TTY/non-TTY stream format, NanoCpus formula, `container.resize()`, `timeout` binary in containers
+- Docker resource constraints docs — NanoCpus = cpu_float × 1e9
+- OWASP Docker Security Cheat Sheet — docker.sock risk model and socket proxy mitigation
+- xterm.js + Next.js App Router dynamic import — vercel/next.js discussions #56241
 
 ### Secondary (MEDIUM confidence)
 
-- [Hocuspocus SQLite docs](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite) — WAL mode configuration approach
-- [@monaco-editor/react compatibility](https://www.npmpeer.dev/packages/@monaco-editor/react/compatibility) — React 18 vs 19 peer deps
-- [shadcn/ui Next.js install](https://ui.shadcn.com/docs/installation/next) — Tailwind v3 requirement
-- [CodeSandbox collaboration docs](https://codesandbox.io/docs/learn/repositories/collaborate-share) — competitor feature baseline
-- [Replit collaboration page](https://replit.com/collaboration) — competitor feature baseline
-- [StackBlitz WebContainers](https://blog.stackblitz.com/posts/introducing-webcontainers/) — competitor feature baseline
-- [HackerNoon — CRDTs vs OT](https://hackernoon.com/crdts-vs-operational-transformation-a-practical-guide-to-real-time-collaboration) — CRDT choice validation
+- Agent Sandbox Pre-Warming Pool blog (Dec 2025) — pool achieves sub-500ms latency claim
+- xterm.js + dockerode + Socket.io reference implementation (mkjiau/xtermjs-dockerode-expressjs-socket)
+- node-docker-pool — idle timer pattern reference
+- Noxterm (Medium, 2025) — production terminal architecture patterns
 
-### Tertiary (LOW confidence)
+### Tertiary
 
-- [anthropic-sdk-typescript issue #867](https://github.com/anthropic/anthropic-sdk-typescript/issues/867) — streaming idle timeout (open issue as of research date; workaround is implemented regardless)
-- [microsoft/TypeScript #54359](https://github.com/microsoft/TypeScript/issues/54359) — exports field resolution gap (documents the risk; fix is in configuration)
+- WebContainers tutorial — bidirectional terminal UX reference only (WebContainers are out of scope for this project)
 
 ---
 *Research completed: 2026-03-28*

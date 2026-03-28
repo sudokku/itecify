@@ -1,4 +1,4 @@
-# Pitfalls Research
+# Domain Pitfalls
 
 **Domain:** Real-time collaborative AI-powered coding sandbox (Y.js + Hocuspocus + Monaco + Docker + Anthropic Claude)
 **Researched:** 2026-03-28
@@ -321,6 +321,417 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 
 ---
 
+## Sandbox Execution Pitfalls (Milestone v1.1 — Docker + Dockerode + xterm.js + Socket.io)
+
+The following pitfalls are specific to adding Docker sandbox execution to the existing Express server. They are documented at the level of detail required for Dev 2 to implement the sandbox pipeline without hitting them.
+
+---
+
+### Sandbox Pitfall 1: dockerode TTY/Non-TTY Stream Mismatch — Output Is Garbage or Never Ends
+
+**What goes wrong:**
+When creating a Docker exec (`container.exec()`) without a TTY (`Tty: false`), Docker wraps the output in a multiplexed frame protocol: each chunk has an 8-byte header — byte 0 is the stream type (1=stdout, 2=stderr), bytes 4–7 are the payload length as a big-endian uint32. If the code reads the raw stream without demultiplexing, the output contains binary frame headers interleaved with text, producing garbage in the terminal.
+
+Conversely, when `Tty: true`, Docker does NOT multiplex — stdout and stderr are merged into a single raw byte stream with no headers. If `modem.demuxStream()` is called on a TTY stream, it misreads the framing, often producing no output or hanging.
+
+The third failure mode: `demuxStream()` does not forward the `end` event to the piped output streams. Attaching a listener to `demuxedStdout.on('end', ...)` never fires. The `end` event must be listened on the original muxed stream, before demuxing.
+
+**Why it happens:**
+The Docker Remote API has two distinct stream formats based on the TTY flag, and the choice is made at exec-create time, not at read time. Developers expect a single unified interface but must handle two fundamentally different wire formats. Confirmed in dockerode issues #422, #534, #466.
+
+**How to avoid:**
+- For the interactive bash terminal (persistent session, bidirectional stdin): use `Tty: true` with `container.attach({ stream: true, stdin: true, stdout: true, stderr: true, hijack: true })`. Pipe `socket data` → `stream` (stdin) and `stream` → `socket.emit('terminal:output')` (stdout/stderr merged).
+- For one-shot code execution (run button): use `Tty: false` with `container.exec()`. Call `modem.demuxStream(execStream, stdoutPassThrough, stderrPassThrough)` to separate streams. Listen for `end` on the `execStream` itself, not on `stdoutPassThrough`:
+  ```typescript
+  exec.start({ hijack: true, stdin: false }, (err, execStream) => {
+    container.modem.demuxStream(execStream, stdoutStream, stderrStream);
+    execStream.on('end', () => { /* execution complete */ });
+    execStream.resume(); // critical — must consume the stream or it stalls
+  });
+  ```
+- Never mix TTY modes: terminal sessions use `Tty: true` (attach); code execution uses `Tty: false` (exec + demux).
+- For the interactive terminal specifically: after writing to the attach stream, call `stream.write(data)` — do NOT call `stream.end()` between commands or the container's bash process terminates.
+
+**Warning signs:**
+- Terminal output contains sequences like `\x01\x00\x00\x00\x00\x00\x00\x0d` at the start of every line (raw multiplex frame headers)
+- `on('end')` callback on a demuxed stream never fires even after the command completes
+- Terminal appears to hang after one command (stream stalled because `execStream.resume()` was not called)
+- stderr output appears interleaved with garbled binary data in stdout
+
+**Phase to address:** Sandbox/Terminal (Dev 2) — wire TTY mode correctly in the initial exec implementation. The two modes (terminal attach vs. one-shot exec) should be separate code paths.
+
+---
+
+### Sandbox Pitfall 2: dockerode putArchive — Tar Format Rejected by Docker Daemon
+
+**What goes wrong:**
+`container.putArchive(tarStream, { path: '/workspace' })` rejects with "Error processing tar file(exit status 1): unexpected EOF" or "archive/tar: invalid tar header" in two documented scenarios:
+
+1. **Passing raw file content instead of a tar stream**: the most common mistake. You must wrap file content in a proper tar archive using `tar-stream` before passing to `putArchive`. Docker's daemon parses the USTAR tar format strictly — raw bytes are not accepted.
+2. **Incorrect tar entry header attributes**: tar-stream encodes file metadata (particularly GID = 0) in a way that Docker's Go `archive/tar` parser rejects as malformed. This is reproducible by chgrp'ing files to group 0 before archiving with tar-fs (which uses tar-stream internally). The `tar` CLI and `fstream` succeed where tar-stream fails.
+
+The size field in the tar header is critical: it must be set to the exact byte length of the file content before calling `pack.entry()`. If omitted or wrong, Docker receives a truncated or oversized payload and returns unexpected EOF.
+
+**Why it happens:**
+The Docker daemon's tar parser (Go `archive/tar`) is stricter than most client-side tar implementations about header field values. The `tar-stream` library implements USTAR with pax extended headers but serializes some edge-case metadata values in a format the Go parser rejects. Confirmed in dockerode issues #240 and #535, and the cgmartin/node-tar-dockerode-repro repository.
+
+**How to avoid:**
+Use `tar-stream` directly with explicit, minimal headers. Do not rely on auto-detection of file attributes from the filesystem:
+```typescript
+import tar from 'tar-stream';
+
+function createTarStream(files: { name: string; content: string }[]): NodeJS.ReadableStream {
+  const pack = tar.pack();
+  for (const file of files) {
+    const buffer = Buffer.from(file.content, 'utf8');
+    pack.entry(
+      {
+        name: file.name,
+        size: buffer.length,   // REQUIRED — must match buffer.length exactly
+        mode: 0o644,
+        uid: 1000,
+        gid: 1000,
+        type: 'file',
+      },
+      buffer
+    );
+  }
+  pack.finalize();
+  return pack;
+}
+```
+
+Key rules:
+- Always set `size` explicitly to `buffer.length`. Never omit it.
+- Set `uid` and `gid` to the non-root user inside the sandbox image (1000:1000). Do NOT use 0 as GID.
+- Use `pack.entry(header, buffer, callback)` form (synchronous buffer) rather than the streaming entry form for small files — eliminates size calculation bugs.
+- The `path` option in `putArchive` is the destination directory inside the container, not a file path.
+
+**Warning signs:**
+- `putArchive` callback returns `StatusCode: 400` or `StatusCode: 500`
+- Server logs contain: "Error processing tar file (exit status 1): unexpected EOF"
+- Server logs contain: "archive/tar: invalid tar header"
+- Files appear to copy successfully (no error) but are absent or truncated inside the container
+
+**Phase to address:** Sandbox/Terminal (Dev 2) — the `writeFiles` step of the code executor. Write a unit test that calls `putArchive` and then `exec ls /workspace` to verify files landed correctly.
+
+---
+
+### Sandbox Pitfall 3: Container Pool Race Condition — Double-Acquire and Exhaustion Under Concurrent Requests
+
+**What goes wrong:**
+The container pool pre-warms N containers per language. When multiple simultaneous requests arrive (e.g., three users all click "Run" within 100ms of each other), a naive pool implementation acquires the same container for multiple requests — because Node.js's event loop is single-threaded but multiple `async` calls may interleave between the `check if available` and `mark as acquired` operations.
+
+A secondary failure: when the pool is exhausted (all containers busy), subsequent requests either block forever or throw. If there is no timeout on pool acquisition, a stalled container (code in an infinite loop) prevents all new executions for that language until the 30-second exec timeout fires.
+
+A third failure: if container start fails during pre-warm (e.g., Docker daemon not yet ready at server startup), the pool entry is left in an inconsistent state — neither in the available set nor removed from the pool size count. Subsequent acquire calls see a full pool with no available containers and deadlock.
+
+**Why it happens:**
+JavaScript's event loop is single-threaded, but `async/await` creates interleave points at every `await`. A check-then-act pattern (`if (pool.available.length > 0) { const c = pool.available.shift() }`) is NOT atomic across two async calls that both pass the check before either shifts.
+
+**How to avoid:**
+- Protect pool acquire with a synchronous guard. Since Node.js is single-threaded, a synchronous `shift()` is atomic:
+  ```typescript
+  class ContainerPool {
+    private available: Container[] = [];
+    private inUse: Set<string> = new Set();
+
+    acquire(): Container | null {
+      // synchronous — safe in single-threaded Node.js
+      const container = this.available.shift() ?? null;
+      if (container) this.inUse.add(container.id);
+      return container;
+    }
+  }
+  ```
+- Never `await` between checking availability and taking from the pool — any `await` is an interleave point.
+- Add an acquisition queue: if no container is available, add the request to a `Promise`-based queue. When a container is released, dequeue the next waiter:
+  ```typescript
+  private waiters: Array<(c: Container) => void> = [];
+  ```
+- Set a max wait timeout (e.g., 10 seconds) on the acquisition queue. If no container is available within the timeout, reject with a `SandboxBusy` error and emit `sandbox:status` event to the client.
+- On server startup, catch container start failures during pre-warm individually. A failed container must not count toward pool capacity — retry with exponential backoff or skip and log.
+
+**Warning signs:**
+- Two concurrent run requests produce output that appears mixed or belongs to the wrong session (double-acquire)
+- `docker ps` shows more containers `inUse` than the pool size allows
+- All subsequent executions hang after one execution triggers an infinite loop (pool exhausted by unreleased container)
+- Server startup log shows pre-warm errors but pool reports full capacity
+
+**Phase to address:** Sandbox/Terminal (Dev 2) — the `SandboxPool` class. Write a stress test that fires 10 concurrent acquire calls and verifies each receives a unique container.
+
+---
+
+### Sandbox Pitfall 4: xterm.js Breaks Next.js SSR — "window is not defined" Even With "use client"
+
+**What goes wrong:**
+xterm.js accesses `document`, `window`, and `HTMLElement` at module import time, not just at instantiation. In Next.js App Router, marking a component `'use client'` is not sufficient — Next.js still runs the module on the server during prerendering. Adding `'use client'` stops React from treating the component as a Server Component, but the module-level code still executes on the server, causing `ReferenceError: window is not defined`.
+
+The same failure applies to xterm addons (`xterm-addon-fit`, `xterm-addon-web-links`): they must also be dynamically imported, not statically at the top of the file. A static import of any xterm module in a `'use client'` file will crash.
+
+The `xterm-addon-fit` addon calls `element.getBoundingClientRect()` synchronously in `fit()`. Calling `fitAddon.fit()` before the terminal's DOM container has been painted (e.g., inside a `useEffect` without waiting for the ref to have dimensions) returns `cols: 0, rows: 0` and the terminal renders as invisible.
+
+**Why it happens:**
+Next.js App Router executes `'use client'` modules on the server for the initial HTML generation (for hydration purposes). xterm.js has browser API dependencies that cannot be polyfilled or conditionally executed. The only escape is `next/dynamic` with `ssr: false`, which completely excludes the module from the server bundle.
+
+**How to avoid:**
+- Use `next/dynamic` with `{ ssr: false }` for the entire Terminal component. Do not use a static import of xterm anywhere in the component tree:
+  ```typescript
+  // In the page or parent component:
+  const Terminal = dynamic(() => import('@/components/Terminal'), { ssr: false });
+  ```
+- Inside the dynamically-loaded Terminal component, use `useEffect` to instantiate xterm and addons — never at component scope or module scope:
+  ```typescript
+  useEffect(() => {
+    const { Terminal } = await import('xterm');
+    const { FitAddon } = await import('xterm-addon-fit');
+    const term = new Terminal({ ... });
+    const fitAddon = new FitAddon();
+    term.loadAddon(fitAddon);
+    term.open(containerRef.current!);
+    fitAddon.fit(); // safe here — DOM is painted
+  }, []);
+  ```
+- For `fit()` to produce correct dimensions, the container `div` must have explicit CSS height. A container with `height: auto` or `height: 0` returns zero from `getBoundingClientRect()`. Use `height: 100%` with a parent that has a fixed or flexbox-computed height.
+- Call `fitAddon.fit()` in a `ResizeObserver` callback (not `window.resize`) to handle container resizes that do not change window dimensions.
+
+**Warning signs:**
+- `ReferenceError: window is not defined` in Next.js server startup logs despite `'use client'` directive
+- Terminal container renders but shows no cursor and accepts no input (`fit()` returned 0x0)
+- `next build` succeeds but the page crashes on first render in production
+- xterm addon import throws "Cannot read properties of undefined (reading 'style')"
+
+**Phase to address:** Sandbox/Terminal (Dev 2) — the Terminal React component. The `dynamic()` wrapper must be the first line written, before any terminal logic is added.
+
+---
+
+### Sandbox Pitfall 5: Socket.io Terminal Session — Ghost Connections and Memory Leaks on Disconnect
+
+**What goes wrong:**
+In the iTECify architecture, `terminal:input` events carry stdin data from the browser to the container's bash process. If the Socket.io `disconnect` event handler does not clean up the associated container attach stream, the stream remains open and accumulates in memory. With the Node.js HTTP server's underlying TCP connection closed, writing to the stream produces unhandled `EPIPE` errors that can crash the process if not caught.
+
+A secondary failure: if a user reconnects (e.g., browser reload), a new Socket.io connection creates a new container or acquires a new pool container — but the old container from the previous connection is never released back to the pool. Over a 30-minute dev session with several page reloads, the pool is exhausted by containers that are technically running but have no associated client.
+
+Socket.io's room system also accumulates empty rooms. If the terminal handler joins the socket to a room (`socket.join(projectId)`) but does not leave on disconnect, Socket.io retains the room in its adapter map indefinitely. This is a confirmed bug in Socket.io v4 where `socket.join()` called after disconnection causes the room to never be removed.
+
+**Why it happens:**
+Socket.io fires `disconnect` but does not automatically clean up application-level state. Container attach streams, pool leases, and room memberships are all application responsibility. The event-driven architecture makes it easy to add resources in `connect` handlers without a corresponding `disconnect` cleanup.
+
+**How to avoid:**
+- In every Socket.io connection handler, maintain a cleanup registry keyed by `socket.id`. On `disconnect`, run all registered cleaners:
+  ```typescript
+  const cleanupRegistry = new Map<string, (() => void)[]>();
+
+  io.on('connection', (socket) => {
+    const cleanup: (() => void)[] = [];
+    cleanupRegistry.set(socket.id, cleanup);
+
+    // ... register resources:
+    cleanup.push(() => attachStream.destroy());
+    cleanup.push(() => pool.release(container));
+
+    socket.on('disconnect', () => {
+      cleanupRegistry.get(socket.id)?.forEach(fn => fn());
+      cleanupRegistry.delete(socket.id);
+    });
+  });
+  ```
+- Always destroy attach streams before releasing a container back to the pool. A stream with active listeners keeps the container marked as busy in Node.js's internal state even after the socket disconnects.
+- Catch `EPIPE` errors on container streams: `attachStream.on('error', (err) => { if (err.code !== 'EPIPE') throw err; })`.
+- Use `io.engine.on('connection', (rawSocket) => { rawSocket.request = null; })` per the Socket.io memory usage docs to discard the HTTP request reference that Socket.io holds by default.
+- Map `socket.id` → `container.id` so that on reconnect, the server can detect the same user arriving and optionally resume the same container rather than creating a new one.
+
+**Warning signs:**
+- `docker ps` shows more running containers than active browser sessions
+- Node.js process heap grows by ~2MB per page reload during a dev session
+- Unhandled `EPIPE` errors in server logs after browser tab refresh
+- `io.sockets.adapter.rooms` Map grows unboundedly over a dev session (visible via `io.sockets.adapter.rooms.size`)
+
+**Phase to address:** Sandbox/Terminal (Dev 2) — the Socket.io connection handler in `apps/server/src/express.ts`. The cleanup registry must be wired before the terminal feature is tested.
+
+---
+
+### Sandbox Pitfall 6: Exec Timeout — AbortController Does Not Kill the Docker Process
+
+**What goes wrong:**
+The project spec requires a 30-second exec timeout (`SANDBOX.EXEC_TIMEOUT_MS = 30_000`). A common implementation wraps the exec with `setTimeout` and calls `container.kill()` on expiry. This has two failure modes:
+
+1. **`container.kill()` kills the entire container**, ending the bash session for the interactive terminal. For one-shot execution this may be acceptable, but it means every timeout destroys the container and forces a new pool acquire — negating pre-warming.
+2. **`exec.inspect()` is required to get the PID** of the running exec to kill only the exec process without killing the container. But `exec.inspect()` is an async call, and by the time it resolves, the process may have already finished or the PID may be stale.
+
+Additionally, `AbortController` cannot directly cancel a dockerode exec stream — it cancels the underlying HTTP request (the dockerode API call), but the Docker daemon continues running the process inside the container. The container process must be killed via a separate `container.exec({ Cmd: ['kill', '-9', pid] })` call.
+
+**Why it happens:**
+Docker's exec API creates a process inside the container and streams its output to the API caller. Cancelling the HTTP stream via `AbortController` disconnects the output pipe but does not send a signal to the container process. The process runs to completion inside the container regardless.
+
+**How to avoid:**
+- For one-shot execution (run button): use a separate exec command to run the code with a `timeout` prefix inside the container:
+  ```typescript
+  Cmd: ['timeout', '30s', 'node', '/workspace/main.js']
+  ```
+  The `timeout` binary (standard in the sandbox image) sends `SIGTERM` then `SIGKILL` to the child process after the specified duration. This is more reliable than external timeouts and does not kill the container.
+- For the interactive terminal (persistent bash): do NOT use per-exec timeouts. The container-level idle timeout (15 minutes) handles abandoned sessions. The exec timeout only applies to programmatic one-shot executions.
+- On timeout, emit `sandbox:status` with `status: 'error'` and an error message to the client before attempting cleanup, so the UI updates immediately.
+- Do NOT use `container.kill()` (kills entire container) for exec timeout — use `timeout` inside the container or `exec` a `kill` signal to the specific process PID.
+
+**Warning signs:**
+- "Run" button timeout destroys the terminal session requiring a full page reload
+- Container processes survive beyond the timeout (visible in `docker exec container_id ps aux`)
+- Server logs show `container.kill()` being called but the container start times for the terminal session reset (container replaced)
+
+**Phase to address:** Sandbox/Terminal (Dev 2) — the `executeWithTimeout` function. Write a test case that runs `sleep 60` and verifies the exec terminates in ~30 seconds without killing the container.
+
+---
+
+### Sandbox Pitfall 7: xterm.js Resize Not Propagated to PTY — Garbled Output After Window Resize
+
+**What goes wrong:**
+When the browser window or terminal container is resized, `fitAddon.fit()` recalculates the terminal dimensions and emits a `resize` event with the new `cols` and `rows`. If this resize is not propagated to the Docker container's pseudo-terminal (PTY) via a resize exec, the PTY inside the container retains its original dimensions. Long lines wrap at the original column count, commands that detect terminal width (like `ls --color`, `python` REPL, editors like `nano`) produce garbled output, and readline-based programs render incorrectly.
+
+**Why it happens:**
+Docker's PTY is a kernel-level pseudo-terminal with a fixed size set at creation time. xterm.js only manages the browser-side rendering — it has no automatic connection to the container PTY. The developer must explicitly call `container.resize({ h: rows, w: cols })` whenever dimensions change, using the dockerode `container.resize()` API (which calls Docker's `POST /containers/{id}/resize` endpoint).
+
+**How to avoid:**
+- Subscribe to xterm's `resize` event and forward the new dimensions to the server via Socket.io:
+  ```typescript
+  term.onResize(({ cols, rows }) => {
+    socket.emit('terminal:resize', { cols, rows });
+  });
+  ```
+- On the server, handle `terminal:resize` by calling dockerode's resize API:
+  ```typescript
+  socket.on('terminal:resize', async ({ cols, rows }) => {
+    const container = registry.get(socket.id)?.container;
+    if (container) {
+      await container.resize({ h: rows, w: cols });
+    }
+  });
+  ```
+- Call `fitAddon.fit()` in a `ResizeObserver` on the terminal container element, not just on `window.resize` — the terminal panel may resize independently of the window.
+- On initial terminal open, call `container.resize()` once after `fitAddon.fit()` to synchronize the PTY to the initial rendered size. The default Docker PTY size is 80x24, which may not match the browser terminal size.
+- Note: `container.resize()` only works when the container was started with `Tty: true`. For non-TTY execs, resize is not applicable.
+
+**Warning signs:**
+- Long command output wraps at column 80 regardless of terminal panel width
+- Python REPL or node REPL renders with garbled line continuation
+- `stty size` inside the container returns `24 80` even after the browser terminal is resized
+
+**Phase to address:** Sandbox/Terminal (Dev 2) — wire resize handling in the same PR that implements the bidirectional terminal. It is invisible in the initial happy-path test (which uses a fixed-size window) but immediately visible in real use.
+
+---
+
+### Sandbox Pitfall 8: xterm.js Flow Control — WebSocket Buffer Overflow Discards Output
+
+**What goes wrong:**
+If the container produces output faster than the WebSocket can transmit (e.g., `cat` of a large file, a build command with verbose output, infinite loop printing to stdout), Socket.io's send buffer fills up. Socket.io drops messages when the buffer exceeds its limit. From the user's perspective, terminal output appears truncated or jumps over sections. The xterm.js internal buffer (50MB hardcoded limit) will discard any data beyond that limit silently.
+
+Additionally, the non-blocking nature of WebSocket means Socket.io's `socket.emit()` never blocks — it queues data into the send buffer and returns immediately. There is no backpressure mechanism. Fast container output can exhaust Node.js heap memory before any single emit fails.
+
+**Why it happens:**
+The Docker attach/exec stream is a Node.js `Readable` — it produces data as fast as the container process writes. Piping it directly to `socket.emit()` without throttling creates an unbounded producer-consumer mismatch. The xterm.js flow control documentation explicitly warns that WebSocket transport has no native backpressure mechanism.
+
+**How to avoid:**
+- Pause the Docker attach stream when `socket.bufferedAmount` exceeds a threshold, and resume when the Socket.io buffer drains:
+  ```typescript
+  dockerStream.on('data', (chunk: Buffer) => {
+    socket.emit('terminal:output', chunk.toString('utf8'));
+    if (socket.conn.transport.writable === false) {
+      dockerStream.pause();
+      socket.conn.once('drain', () => dockerStream.resume());
+    }
+  });
+  ```
+- For one-shot execution (run button), accumulate output in a string buffer server-side and emit it in a single event on exec completion rather than streaming every chunk. This avoids flow control issues entirely for short-lived executions.
+- Set a maximum output size per execution (e.g., 1MB). If the container produces more output, kill the exec, truncate, and emit a `[Output truncated]` message.
+- In the Terminal React component, use xterm's `write` callback to detect when the terminal's write buffer is full and pause further input.
+
+**Warning signs:**
+- Terminal output appears to skip lines or jump to later output (dropped Socket.io messages)
+- Executing `dd if=/dev/zero bs=1M count=100 | cat` causes the browser tab to become unresponsive
+- Node.js server heap usage spikes during a verbose build command
+- xterm.js console warning: "Write data discarded, use callbacks to enforce flow control"
+
+**Phase to address:** Sandbox/Terminal (Dev 2). Flow control is a secondary concern after the terminal works, but should be addressed before the feature is declared production-ready.
+
+---
+
+### Sandbox Pitfall 9: Docker Socket Exposure and Container Escape
+
+**What goes wrong:**
+The Express server accesses the Docker daemon via the Unix socket `/var/run/docker.sock` (dockerode default). If the Express server runs as root, or if the server process is compromised, an attacker can use the Docker socket to:
+
+1. Start a privileged container mounting the host filesystem (`docker run -v /:/host --privileged ubuntu chroot /host`)
+2. Read environment variables from other containers (`docker inspect`)
+3. Escape the sandbox by exploiting container weaknesses (runc CVE-2019-5736 class, CVE-2024-21626)
+
+The sandbox images run user code. If the images are not hardened, malicious code can exploit kernel vulnerabilities to escape the container and reach the host.
+
+**Why it happens:**
+The Docker socket grants root-equivalent host access to any process that can connect to it. The Express server needs Docker access for the SandboxManager, but nothing prevents it from being abused if the server is compromised or if user input reaches Docker API calls unsanitized.
+
+**How to avoid:**
+- Run the Express server as a non-root user. The server user needs access to the Docker socket but not root. Add the user to the `docker` group: `usermod -aG docker expressuser`. In Docker Compose: `user: "1001:docker-gid"`.
+- In dockerode `createContainer`, apply ALL of these security options:
+  ```typescript
+  {
+    HostConfig: {
+      Memory: 256 * 1024 * 1024,       // 256MB
+      NanoCpus: 500_000_000,            // 0.5 CPU
+      PidsLimit: 100,
+      NetworkMode: 'none',              // no network access
+      ReadonlyRootfs: true,             // immutable filesystem
+      Tmpfs: { '/tmp': 'rw,noexec,nosuid,size=64m' }, // writable tmp
+      SecurityOpt: [
+        'no-new-privileges',            // prevent privilege escalation
+        'seccomp=unconfined',           // or a custom seccomp profile
+      ],
+      CapDrop: ['ALL'],                 // drop all Linux capabilities
+    },
+    User: '1000:1000',                  // non-root user from sandbox image
+  }
+  ```
+- Use `NetworkMode: 'none'` for all sandbox containers. User code must not be able to reach the host network, internal services (Postgres on 5432, Hocuspocus on 3001, Express on 3002), or the internet.
+- Never pass user-supplied strings directly to `container.exec({ Cmd: [...] })`. The `Cmd` array is a process argument list, not a shell command — shell injection is not possible via the array form. However, if you reconstruct a shell command string (`bash -c "user input"`), injection becomes trivial.
+- Use separate sandbox Docker images (`itecify/node-sandbox`, `itecify/python-sandbox`) that have non-root users pre-configured and no write access to the root filesystem.
+- Keep the Docker socket inside the server process only. Never expose it to the frontend or pass container IDs to the client that could be used to make Docker API calls.
+
+**Warning signs:**
+- Container runs as root (`docker exec container_id whoami` returns `root`)
+- Container has network access (`docker exec container_id curl example.com` succeeds)
+- Express server process runs as root (visible in `ps aux` output)
+- `SecurityOpt` is absent from `createContainer` calls in code review
+
+**Phase to address:** Sandbox/Terminal (Dev 2) — security options must be in the initial `createContainer` call. Security hardening is not a later addition — it requires the sandbox images to be built with non-root users from the start.
+
+---
+
+### Sandbox Pitfall 10: Container Pool Pre-Warm — Image Not Pulled, Cold Start Blocks Server Startup
+
+**What goes wrong:**
+On server startup, the pool pre-warms 2 containers per language. If `itecify/node-sandbox` or `itecify/python-sandbox` images have not been built (e.g., a fresh developer checkout), dockerode's `createContainer` throws `No such image` and the pre-warm crashes. If this error is not caught and isolated, it can prevent the Express server from starting entirely, blocking all other functionality (REST API, AI events) because one Docker image is missing.
+
+A second failure: if the sandbox images exist but are stale (e.g., the image was built 3 weeks ago and the Node.js version changed), the containers start successfully but execute with unexpected tool versions. There is no version check built into the pre-warm flow.
+
+**Why it happens:**
+Container image availability is a runtime precondition that is not enforced at install time. The monorepo's `npm install` does not build Docker images. A developer who forgets to run `npm run build:sandbox-images` has no failing import or TypeScript error — the failure happens at runtime on first `createContainer` call.
+
+**How to avoid:**
+- Wrap each pre-warm `createContainer` call in a try/catch. If the image is missing, log a clear error (`[SandboxPool] Image itecify/node-sandbox not found — run npm run build:sandbox-images`) and continue server startup with `pool.size = 0` for that language. The pool will attempt lazy creation on first request.
+- Add a startup health check that calls `dockerode.getImage('itecify/node-sandbox').inspect()` before attempting pre-warm. Emit a structured warning if the image is absent.
+- Add `npm run build:sandbox-images` as a step in `docker-compose.yml`'s `build` section so it runs automatically in the dev environment.
+- In the sandbox test page (`/sandbox-test`), display an explicit error if the sandbox images are missing rather than timing out silently.
+- Store pool pre-warm errors in the server state and expose them via a health endpoint (`GET /health`) so monitoring can detect misconfigured environments.
+
+**Warning signs:**
+- Server startup log contains "No such image" or "pull access denied"
+- `/sandbox-test` page shows infinite loading without error message
+- `docker images` on the dev machine shows no `itecify/*` images
+- Pre-warm completes with 0 containers but no error is logged (silent failure)
+
+**Phase to address:** Sandbox/Terminal (Dev 2) — the pre-warm implementation in `SandboxPool`. The missing-image path must be tested on a clean checkout before the feature is merged.
+
+---
+
 ## Technical Debt Patterns
 
 | Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
@@ -332,6 +743,10 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 | `'use client'` on every component to avoid SSR errors | Eliminates SSR errors fast | Defeats App Router performance; defeats streaming RSC | Only as a temporary debugging step, not in final code |
 | Single `tsconfig.json` at root without project references | Faster initial setup | `tsc --build` doesn't enforce build order; cross-package type errors are deferred | Acceptable in scaffold phase only; add project references before Phase 2 |
 | Polling `dockerode.listContainers()` every second | Easy to implement | N×API calls grow linearly with active sessions; can overwhelm Docker daemon socket | Never — use event streams or a longer interval (60s) |
+| `Tty: true` for all execs | Simpler code — no demux needed | Cannot separate stdout/stderr; stream end event unreliable; flow control broken | Only for interactive terminal attach, not for one-shot execution |
+| `container.kill()` on exec timeout | One API call | Destroys entire container including bash session; negates pool pre-warming | Never — use `timeout` binary inside container |
+| Static import of xterm at module level | Simpler code | Crashes Next.js server on startup with window undefined | Never — always dynamic import |
+| `NetworkMode: 'bridge'` (Docker default) for sandboxes | Works out of the box | Sandbox code can reach host network and internal services | Never for production; bridge only acceptable for debugging |
 
 ---
 
@@ -346,6 +761,11 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 | Anthropic SDK + Socket.io | Emit every SSE token as a separate socket event | Buffer tokens and emit in batches (every 100ms) to avoid saturating the socket event queue |
 | npm workspaces + TypeScript | Set `"paths"` in root tsconfig to resolve packages | Use proper `exports` in each package's package.json and set correct `moduleResolution` — paths are compile-time only |
 | y-websocket awareness + React | Update React state on every awareness change | Use a ref or external store (Zustand); React state updates on every cursor move cause excessive re-renders |
+| dockerode exec + TTY | Call `modem.demuxStream()` on a `Tty: true` exec stream | Only demux when `Tty: false`; with `Tty: true`, pipe the stream directly |
+| xterm.js + Socket.io | Static import xterm in a `'use client'` component | Dynamic import with `ssr: false` wrapping the entire Terminal component |
+| Container pool + async acquire | Check `pool.length > 0` then `await` before shift | Shift synchronously — any `await` between check and acquire is a race condition |
+| putArchive + tar-stream | Omit `size` from tar entry header | Always set `size: buffer.length` explicitly; Docker's tar parser rejects entries with wrong sizes |
+| xterm resize + Docker PTY | Resize xterm only in the browser | Also call `container.resize({ h, w })` on the server when terminal dimensions change |
 
 ---
 
@@ -359,6 +779,8 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 | Socket.io `io.emit()` for targeted events | All connected clients receive AI/sandbox output meant for one user | Use `socket.emit()` (targeted) or rooms keyed by project ID | Day one with two users in different projects |
 | Hocuspocus broadcasting to all connections on a document | Large documents slow document sync for late-joiner clients | This is default Hocuspocus behavior; mitigate by not storing large binary data in Y.Doc | When Y.Doc binary size exceeds ~1MB |
 | `docker stats` stream never closed | Slow memory accumulation in Node.js process | Call `stream.destroy()` after reading stats | After ~50 stat calls |
+| Piping Docker stdout directly to socket.emit without throttle | Node.js heap spikes on verbose output; Socket.io drops messages | Add flow control — pause Docker stream when socket buffer is full | When container produces >1MB/s output |
+| Creating new container per execution instead of pool reuse | 2–5 second cold start on every "Run" click | Pre-warm pool; return containers to pool after exec completes | Immediately visible to users |
 
 ---
 
@@ -370,8 +792,10 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 | Trusting user-supplied `documentName` in Hocuspocus `onAuthenticate` without validating against the database | User accesses another user's project document | In `onAuthenticate`, query Postgres to verify the requesting user has read access to the document name (projectId) |
 | Passing the full NextAuth session token (with refresh token) as the Hocuspocus auth token | Refresh token leaks to frontend JavaScript | Extract only `userId` and `exp` into a short-lived JWT signed with `AUTH_SECRET` for Hocuspocus auth |
 | No rate limiting on AI peer Socket.io events | A malicious user sends 1000s of `ai:request` events per second, triggering 1000s of Claude API calls | Add per-socket rate limiting middleware on the `ai:request` event |
-| Docker sandbox with `--network=host` or no network isolation | Sandbox code can reach internal services (Postgres, Hocuspocus) | Always create a dedicated Docker network for sandboxes with `--network=none` or a isolated bridge network |
-| Executing user code without syscall filtering | Container escape via kernel exploits | Apply seccomp profile; use `SecurityOpt: ["seccomp=profile.json"]` or `--security-opt seccomp=default` |
+| Docker sandbox with `--network=host` or no network isolation | Sandbox code can reach internal services (Postgres, Hocuspocus) | Always create sandbox containers with `NetworkMode: 'none'` |
+| Executing user code without syscall filtering | Container escape via kernel exploits | Apply `SecurityOpt: ['no-new-privileges']` and `CapDrop: ['ALL']`; consider a custom seccomp profile |
+| Using shell form `bash -c "user input"` in container.exec Cmd array | Shell injection — user code can escape the command and run arbitrary host commands | Use array form `Cmd: ['node', '/workspace/main.js']` — never concatenate user input into a shell string |
+| /var/run/docker.sock accessible to sandbox containers | Sandbox code escapes by calling the Docker API directly | Never mount the Docker socket into sandbox containers; only the Express server process needs socket access |
 
 ---
 
@@ -380,10 +804,12 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 | Pitfall | User Impact | Better Approach |
 |---------|-------------|-----------------|
 | Not signaling AI is writing to the document | Users type over AI output, causing jarring CRDT merges | Publish an `ai:writing` awareness state when AI begins writing; use it to show a visual indicator and optionally lock the affected file |
-| Showing raw Docker exec stdout without ansi-to-html conversion | Terminal output is unreadable with escape sequences | Use `ansi_up` or `xterm.js` (already in stack) which handles ANSI natively |
+| Showing raw Docker exec stdout without ansi-to-html conversion | Terminal output is unreadable with escape sequences | Use xterm.js which handles ANSI natively — never use raw text display for terminal output |
 | Reconnecting Hocuspocus silently | User types for 2 minutes offline thinking collaboration is live | Show a prominent "Reconnecting…" banner when `provider.status !== 'connected'` |
 | Editor appears ready but Monaco workers not loaded | First syntax highlight / autocomplete request fails silently | Show a loading state until `editor.onDidChangeModelLanguage` fires and the language worker responds |
 | Socket.io reconnect floods terminal with buffered output | User sees burst of hundreds of lines on reconnect | Buffer terminal output server-side per session; send only last N lines on reconnect |
+| Terminal component destroyed on hide (tab switch) | xterm.js must reinitialize, losing scroll history | Use CSS `display: none` to hide the terminal, not React conditional rendering — preserve the instance |
+| No sandbox:status feedback while container starts | User clicks "Run" and sees nothing for 2+ seconds | Emit `sandbox:status: 'creating'` immediately on Run click; update to `running` once exec begins |
 
 ---
 
@@ -398,6 +824,13 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 - [ ] **Socket.io CORS:** Open `http://localhost:3000` in a different browser profile with no pre-existing session — Socket.io connection to port 3002 must succeed without CORS errors in the console.
 - [ ] **Claude Stream Abort:** Trigger a Claude API call and immediately disconnect the Socket.io client — verify the ai-peer process does not keep the stream open (check with `--inspect` or a log statement in the abort handler).
 - [ ] **npm Workspaces Cross-Package:** Import a type from `@itecify/shared/ai-types` in both the Next.js app and the Express server — `npm run build` (not just `tsc --noEmit`) must succeed without `ERR_PACKAGE_PATH_NOT_EXPORTED`.
+- [ ] **xterm.js SSR:** Run `next build` — zero "window is not defined" errors. Confirm the terminal chunk is not in the SSR HTML.
+- [ ] **putArchive files landed:** After `writeFiles()`, exec `ls -la /workspace` in the container — all expected files must be present with correct permissions.
+- [ ] **TTY stream demux:** Run a command that produces stderr (e.g., `node -e "process.stderr.write('err')"`). Verify stderr appears in the terminal output — confirms demuxStream is working or TTY merging is correct.
+- [ ] **Pool race condition:** Fire 10 concurrent `/run` requests — verify 10 different container IDs are allocated (no duplicates in logs).
+- [ ] **Exec timeout:** Execute `node -e "while(true){}"` — verify the process is killed within 32 seconds (30s + 2s margin) and the terminal session survives.
+- [ ] **Container network isolation:** Exec `curl example.com` inside a running sandbox — must fail with "network unreachable" or connection refused.
+- [ ] **PTY resize:** Widen the terminal panel in the browser, then run `tput cols` inside the container — must match the new panel width, not 80.
 
 ---
 
@@ -413,6 +846,10 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 | Broken npm workspace TypeScript paths | MEDIUM | Update `exports` in shared package.json and rebuild — will surface type errors across all consumers that must be fixed individually |
 | NextAuth v4 → v5 secret rotation | LOW | Set `AUTH_SECRET` alongside old `NEXTAUTH_SECRET` during transition; all existing sessions invalidated (users re-login once) |
 | Claude stream hang in production | LOW | Restart ai-peer service; implement AbortController watchdog in same deploy |
+| xterm.js SSR crash | LOW | Wrap in `next/dynamic` with `ssr: false`; redeploy — no state loss |
+| putArchive tar rejection | LOW | Fix tar entry header (`size` field, `gid` value); redeploy — no state loss |
+| Pool race condition (double acquire) | MEDIUM | Remove `await` between pool availability check and shift; single-threaded Node.js makes synchronous shift atomic |
+| Container network not isolated | HIGH | Add `NetworkMode: 'none'` to `createContainer` calls; requires container recreation — any running containers must be stopped and replaced |
 
 ---
 
@@ -430,33 +867,45 @@ The Anthropic SDK's streaming response object does not monitor for the absence o
 | NextAuth v5 breaking changes | Phase: Scaffold (Day 1, Dev 1) | Remove AUTH_SECRET: explicit error. 20-min idle: session still valid |
 | Socket.io / Hocuspocus CORS + auth | Phase: Integration (all devs) | Connect from fresh browser profile: zero CORS errors in console |
 | Claude stream hang | Phase: AI Integration (Dev 3) | Disconnect Socket.io mid-stream: stream aborts within 10 seconds |
+| dockerode TTY/non-TTY stream mismatch | Phase: Sandbox (Dev 2, first exec PR) | stderr output in separate channel; stream end fires reliably |
+| putArchive tar rejection | Phase: Sandbox (Dev 2, writeFiles) | `ls /workspace` shows expected files after putArchive |
+| Container pool race condition | Phase: Sandbox (Dev 2, SandboxPool) | 10 concurrent requests → 10 unique container IDs |
+| xterm.js SSR crash | Phase: Sandbox (Dev 2, Terminal component) | `next build` zero SSR errors |
+| Socket.io ghost connections / memory leak | Phase: Sandbox (Dev 2, connection handler) | Page reload ×10: `docker ps` count stable |
+| Exec timeout not killing process | Phase: Sandbox (Dev 2, executeWithTimeout) | `sleep 60` terminates in 32s; terminal session survives |
+| PTY resize not propagated | Phase: Sandbox (Dev 2, terminal wiring) | `tput cols` matches browser terminal width |
+| WebSocket buffer overflow / flow control | Phase: Sandbox (Dev 2, polish) | `cat /dev/urandom` does not crash browser tab |
+| Docker socket exposure / container escape | Phase: Sandbox (Dev 2, createContainer) | `whoami` in container returns non-root; `curl example.com` fails |
+| Pool pre-warm image missing | Phase: Sandbox (Dev 2, SandboxPool init) | Server starts with clear error message when images absent |
 
 ---
 
 ## Sources
 
 - [y-websocket issue #47 — WSSharedDoc memory leak (Awareness not destroyed)](https://github.com/yjs/y-websocket/issues/47)
-- [y-websocket issue #24 — Disconnects and reconnects every 30 seconds](https://discuss.yjs.dev/t/problem-with-y-websocket-disconnecting-and-connecting-every-30-seconds/2261)
-- [Yjs Awareness Documentation — 30-second offline timeout](https://docs.yjs.dev/api/about-awareness)
 - [Hocuspocus issue #846 — Memory leak in direct connection (doc not unloaded)](https://github.com/ueberdosis/hocuspocus/issues/846)
 - [Hocuspocus issue #566 — v2 will not reauthenticate upon reconnect](https://github.com/ueberdosis/hocuspocus/issues/566)
-- [Hocuspocus issue #813 — "authentication token required" false positive](https://github.com/ueberdosis/hocuspocus/issues/813)
-- [Hocuspocus SQLite extension documentation](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite)
 - [vercel/next.js issue #72613 — Monaco Editor + Turbopack dynamic imports (resolved)](https://github.com/vercel/next.js/issues/72613)
-- [react-monaco-editor issue #271 — Not working with Next.js](https://github.com/react-monaco-editor/react-monaco-editor/issues/271)
-- [dockerode issue #166 — Memory leak and thousands of processes spawned](https://github.com/apocas/dockerode/issues/166)
+- [dockerode issue #422 — demuxStream end event not firing](https://github.com/apocas/dockerode/issues/422)
+- [dockerode issue #534 — exec stream end event not emitting](https://github.com/apocas/dockerode/issues/534)
+- [dockerode issue #466 — demuxStream with custom streams](https://github.com/apocas/dockerode/issues/466)
+- [dockerode issue #535 — putArchive unexpected EOF](https://github.com/apocas/dockerode/issues/535)
+- [dockerode issue #240 — putArchive doesn't work](https://github.com/apocas/dockerode/issues/240)
+- [cgmartin/node-tar-dockerode-repro — tar-stream GID=0 header issue](https://github.com/cgmartin/node-tar-dockerode-repro)
+- [dockerode issue #214 — Stop/remove container on node process exit](https://github.com/apocas/dockerode/issues/214)
+- [dockerode issue #322 — Kill exec](https://github.com/apocas/dockerode/issues/322)
+- [xterm.js Flow Control documentation](https://xtermjs.org/docs/guides/flowcontrol/)
+- [xterm.js issue #1914 — Terminal resize roundtrip race condition](https://github.com/xtermjs/xterm.js/issues/1914)
+- [xterm.js issue #4841 — FitAddon resizes incorrectly](https://github.com/xtermjs/xterm.js/issues/4841)
+- [vercel/next.js discussion #56241 — xterm.js not working with Next.js](https://github.com/vercel/next.js/discussions/56241)
+- [Socket.io issue #3477 — Memory leak](https://github.com/socketio/socket.io/issues/3477)
+- [Socket.io commit f223178 — Prevent socket from joining room after disconnection](https://github.com/socketio/socket.io/commit/f223178eb655a7713303b21a78f9ef9e161d6458)
+- [Socket.io Memory Usage documentation](https://socket.io/docs/v4/memory-usage/)
+- [Docker Resource Constraints documentation](https://docs.docker.com/engine/containers/resource_constraints/)
+- [Docker Seccomp security profiles documentation](https://docs.docker.com/engine/security/seccomp/)
+- [OWASP Docker Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html)
+- [Quarkslab — Why is exposing the Docker socket a bad idea?](https://blog.quarkslab.com/why-is-exposing-the-docker-socket-a-really-bad-idea.html)
+- [ThinhDA — Building Real-Time Developer Sandboxes with Docker and WebSockets](https://thinhdanggroup.github.io/realtime-developer-sandbox/)
+- [Dominik Köhler — Bulletproof Docker Sandbox for Untrusted Code](https://medium.com/@dkoehler-dev/my-bulletproof-docker-sandbox-for-running-untrusted-code-7b2180502d27)
 - [Auth.js v5 Migration Guide](https://authjs.dev/getting-started/migrating-to-v5)
 - [Auth.js Edge Compatibility Guide](https://authjs.dev/guides/edge-compatibility)
-- [NextAuth.js cookie name change — session-token prefix change](https://medium.com/@sajvanleeuwen/migrating-from-nextauth-v4-to-auth-js-v5-without-logging-out-users-c7ac6bbb0e51)
-- [Socket.io CORS documentation](https://socket.io/docs/v4/handling-cors/)
-- [anthropic-sdk-typescript issue #867 — Streaming idle timeout (open)](https://github.com/anthropics/anthropic-sdk-typescript/issues/867)
-- [anthropic-sdk-typescript issue #842 — Streaming interrupted mid-transmission](https://github.com/anthropics/anthropic-sdk-typescript/issues/842)
-- [Yjs FAQ — clientID collision warning](https://docs.yjs.dev/api/faq)
-- [microsoft/TypeScript issue #54359 — exports field not resolved with workspaces/symlinks](https://github.com/microsoft/TypeScript/issues/54359)
-- [npm workspaces + TypeScript project references guide](https://medium.com/@cecylia.borek/setting-up-a-monorepo-using-npm-workspaces-and-typescript-project-references-307841e0ba4a)
-- [Docker security — no-new-privileges and seccomp](https://github.com/OWASP/CheatSheetSeries/blob/master/cheatsheets/Docker_Security_Cheat_Sheet.md)
-- [CVE-2024-21626 — runC container escape via PR_SET_NO_NEW_PRIVS](https://www.aikido.dev/blog/container-privilege-escalation)
-
----
-*Pitfalls research for: iTECify — real-time collaborative AI-powered coding sandbox*
-*Researched: 2026-03-28*

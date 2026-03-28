@@ -1,129 +1,255 @@
-# Stack Research
+# Technology Stack
 
-**Domain:** Real-time collaborative AI-powered coding sandbox
+**Project:** iTECify — Docker Sandbox Execution Engine (Milestone v1.1)
 **Researched:** 2026-03-28
-**Confidence:** MEDIUM-HIGH (all versions verified against npm/GitHub; a few RC versions noted)
+**Confidence:** HIGH (all versions verified against npm registry; architecture cross-checked against existing socket-events.ts and constants.ts contracts)
 
 ---
 
 ## Critical Version Compatibility Warning
 
-The Y.js ecosystem is in active flux. Two packages (`y-websocket`, `@hocuspocus/server`) have release candidates
-that require `@y/y` (the future rebranded yjs package) rather than `yjs@13`. The stable production approach is
-to **pin yjs@13.6.x** and use only the stable (non-RC) releases of all Y.js adjacent packages.
+The Y.js ecosystem is in active flux. Two packages (`y-websocket`, `@hocuspocus/server`) have release candidates that require `@y/y` (the future rebranded yjs package) rather than `yjs@13`. The stable production approach is to **pin yjs@13.6.x** and use only the stable (non-RC) releases of all Y.js adjacent packages.
+
+**New for Milestone v1.1:** tar-stream v3 uses `streamx` instead of Node.js native `readable-stream`. This makes it **incompatible** with dockerode's `putArchive`, which expects a standard Node.js Readable stream. Use `tar-stream@^2.2.0` or use the `tar-fs` package that dockerode already bundles as a transitive dependency. See the tar section below.
 
 ---
 
 ## Recommended Stack
 
-### Core Technologies
+### Core Framework
 
 | Technology | Pinned Version | Purpose | Why |
 |------------|---------------|---------|-----|
-| Next.js | `^15.0.0` | Frontend framework | App Router, RSC, stable as of Oct 2024 |
-| TypeScript | `^5.5.0` | Type safety | Required by all packages in this stack |
-| React | `^18.3.0` | UI runtime | React 19 has peer-dep conflicts with `@monaco-editor/react` stable; stay on 18 |
-| Tailwind CSS | `^3.4.0` | Styling | Tailwind v4 is incompatible with shadcn/ui stable components; use v3 until shadcn ships v4-stable |
-| yjs | `^13.6.15` | CRDT shared data types | Required by y-monaco (`^13.3.1`), Hocuspocus (`^13.6.8`), y-websocket stable |
-| @hocuspocus/server | `^2.x` (stable) or `3.x` | Collaboration WebSocket backend | Use latest **stable** (not 4.0.0-rc.0); 3.x line is confirmed to work with yjs@13.6.x |
-| @hocuspocus/extension-sqlite | same major as server | SQLite Y.doc persistence | Simple file-based persistence; no extra infra |
-| y-websocket | `^1.5.x` (stable) | WebSocket client provider for Y.js | v3.0.0 stable removed server-side; v4.0.0-rc.1 requires `@y/y`; use stable 1.5.x on client |
-| y-monaco | `^0.1.6` | Monaco ↔ Y.Text binding | Latest stable; peer: `yjs ^13.3.1`, `monaco-editor >=0.20.0` |
-| @monaco-editor/react | `^4.6.0` | Monaco React wrapper | v4.7.0-rc.0 for React 19; v4.6.0 for React 18 (our target) |
-| monaco-editor | `^0.52.0` | Core editor engine | Peer dep of @monaco-editor/react; match the wrapper's required range |
-| next-auth | `beta` (`5.0.0-beta.25+`) | Authentication | v5 is still beta-tagged on npm but production-grade; required for Next.js 15 App Router |
-| @auth/prisma-adapter | `^1.x` | Prisma DB adapter for NextAuth | v5 changed adapter scope from `@next-auth/*` to `@auth/*` |
-| PostgreSQL | `^16.x` (server) | Relational database | Prisma supports pg 14-16; pg 16 is LTS |
-| Prisma | `^6.x` | ORM + migrations | Prisma 7 released Dec 2025 (Rust-free); evaluate 7 if starting fresh; 6.x is stable |
-| @prisma/client | same as `prisma` | Generated DB client | Must match prisma CLI version exactly |
-| Express | `^4.21.x` | Event server HTTP layer | v5 released but ecosystem tooling still targets v4; avoid v5 until Socket.io tests it |
-| socket.io | `^4.8.3` | Real-time event bus | Latest stable Dec 2025; first-class TypeScript, built-in types, no @types/socket.io needed |
-| dockerode | `^4.0.x` | Docker API client (Node.js) | Used on event server only; handles container lifecycle |
-| @types/dockerode | `^3.3.x` | TypeScript types for dockerode | Latest is 4.0.1; cross-check against dockerode version |
-| @anthropic-ai/sdk | `^0.80.0` | Anthropic Claude API client | Latest stable March 2026; streaming included |
-| ollama | `^0.6.3` | Ollama local LLM client | Official JS/TS library; mirrors Ollama REST API |
+| Next.js | `16.2.1` | Frontend framework | Already installed; App Router, RSC |
+| TypeScript | `^5.x` (web), `^6.0.2` (server) | Type safety | Server uses TS 6 (already installed) |
+| React | `19.2.4` | UI runtime | Already installed at this version |
+| Express | `^5.2.1` | HTTP layer for port 3002 | Express 5 is now stable (released Dec 2024); existing stub uses bare `http.createServer`, replace entirely |
+| socket.io | `^4.8.3` | Real-time event bus (port 3002) | Latest stable; ships own TS types; needed for terminal streaming and sandbox events |
 
-### Frontend Libraries
+### Sandbox Execution — Server (`apps/server`)
+
+| Library | Version | Purpose | Why |
+|---------|---------|---------|-----|
+| `dockerode` | `^4.0.10` | Docker API client | Manages container lifecycle (create/start/exec/destroy); wraps Docker Remote API; used exclusively on port 3002 server |
+| `@types/dockerode` | `^4.0.1` | TypeScript types for dockerode | Latest stable; must match major version with dockerode; 4.0.1 is current |
+| `tar-stream` | `^2.2.0` | Build tar archives in-memory | Used to call `container.putArchive()` — syncs editor files into running container; **must use v2, not v3** (v3 uses streamx, incompatible with dockerode's expected Node.js Readable) |
+| `@types/tar-stream` | `^2.x` | TypeScript types for tar-stream | Note: the npm `@types/tar-stream@3.1.4` is published but still covers the v2 API surface adequately; pin `2.x` for type alignment |
+| `cors` | `^2.8.5` | CORS middleware for Express | Allow web frontend (port 3000) to reach Express (port 3002) during dev |
+| `@types/cors` | `^2.8.19` | Types for cors | — |
+
+> **tar-stream v2 vs v3 rationale:** dockerode's `container.putArchive(stream, opts)` calls Node.js stream internals. tar-stream v3 switched to the `streamx` library (from `readable-stream`), which implements a compatible but distinct stream interface. Community issue trackers confirm unexpected EOF errors when piping streamx streams into dockerode. tar-stream v2.x uses `readable-stream@^3` which is Node.js Streams2 compatible and works reliably with `putArchive`. dockerode 4.x also bundles `tar-fs@^2.1.4` as a transitive dep — you can use that for directory-to-container sync if preferred (see pattern section).
+
+### Terminal UI — Frontend (`apps/web`)
+
+| Library | Version | Purpose | Why |
+|---------|---------|---------|-----|
+| `@xterm/xterm` | `^6.0.0` | Terminal emulator in browser | Official scoped package; v6 is current stable (v5 has beta tag `6.1.0-beta`); use `^6.0.0` for stable |
+| `@xterm/addon-fit` | `^0.11.0` | Resize terminal to container div | Required companion; must match xterm major; `^0.11.0` is latest stable |
+| `@xterm/addon-web-links` | `^0.12.0` | Clickable URLs in terminal output | `^0.12.0` is latest stable; expected in any coding tool terminal |
+
+> **xterm v6 breaking changes:** Canvas addon removed (use DOM renderer or WebGL). The viewport/scrollbar internals changed significantly. The old unscoped `xterm` npm package is deprecated — `@xterm/xterm` is the official successor. Import as `@xterm/xterm`, never `xterm`. The `Terminal` constructor API is unchanged so migration from v5 is low-friction.
+
+### Socket.io Server Integration
+
+| Library | Version | Purpose | Why |
+|---------|---------|---------|-----|
+| `socket.io` | `^4.8.3` | Server-side Socket.io | Ships built-in TypeScript event generics — use `ServerToClientEvents` / `ClientToServerEvents` from `packages/shared/src/socket-events.ts` directly |
+| `socket.io-client` | `^4.8.3` | Client-side Socket.io (in `apps/web`) | Must match server major version; use typed `io<ServerToClientEvents, ClientToServerEvents>()` constructor |
+
+> **No `@types/socket.io` needed.** Socket.io v3+ ships its own declarations. Installing the old `@types/socket.io` package will cause type conflicts.
+
+### Supporting Libraries
 
 | Library | Version | Purpose | When to Use |
 |---------|---------|---------|-------------|
-| shadcn/ui | `latest` CLI | Component library built on Radix | Always — init via `npx shadcn@latest init`; use Tailwind v3 config |
-| @xterm/xterm | `^5.5.0` | Terminal emulator in browser | xterm 5.x uses scoped `@xterm/*` packages; old `xterm` (unscoped) is deprecated |
-| @xterm/addon-fit | `^0.10.x` | Resize terminal to container | Companion addon, same major as @xterm/xterm |
-| @xterm/addon-web-links | `^0.11.x` | Clickable URLs in terminal | Optional but expected in coding tools |
-
-### Development Tools
-
-| Tool | Purpose | Notes |
-|------|---------|-------|
-| typescript | `^5.5.0` | Compiler | Set `strict: true`; use `composite: true` for project references |
-| ts-node | `^10.9.x` | Dev server transpilation | Or use `tsx` for faster iteration |
-| tsx | `^4.x` | ESM TypeScript runner | Faster than ts-node for scripts and dev |
-| eslint | `^9.x` | Lint | ESLint 9 uses flat config; update `.eslintrc` → `eslint.config.mjs` |
-| prettier | `^3.x` | Formatting | Use with `eslint-config-prettier` |
-| concurrently | `^9.x` | Run multiple dev servers | Root `dev` script fans out to all workspaces |
+| `tsx` | `^4.21.0` | ESM TypeScript runner for dev | Already in server dev workflow; used for `tsx watch src/express.ts` |
+| `@types/node` | `^25.5.0` | Node.js built-in types | Already installed; needed for `AbortController`, streams, `process` |
+| `concurrently` | `^9.x` | Run multiple dev processes | Root dev script to fan out hocuspocus + express simultaneously |
 
 ---
 
-## Installation Commands by Workspace
+## What NOT to Add
 
-### Root `package.json` (monorepo tooling only)
+| Avoid | Why | Use Instead |
+|-------|-----|-------------|
+| `tar-stream@^3.x` | Uses `streamx`, not Node.js native streams; dockerode `putArchive` will produce unexpected EOF errors | `tar-stream@^2.2.0` |
+| `archiver` | Overkill; adds compression complexity not needed for in-memory file sync | `tar-stream@^2.2.0` with `pack.entry()` |
+| `node-tar` | v1.0.0 is a stub package; the real one is `tar` but adds unnecessary filesystem coupling | `tar-stream@^2.2.0` (in-memory) or `tar-fs` (filesystem) |
+| `dockerode-socket-proxy` | Dev-only tool; introduces proxy complexity for no gain in dev sandbox context | Mount `/var/run/docker.sock` directly in dev; use TLS for prod |
+| `@types/socket.io` | Deprecated; socket.io v3+ ships own declarations; causes type conflicts | Remove if present |
+| `express@^4.x` (downgrade) | The existing stub has no dependencies on v4 behavior; Express 5.2.1 is stable — no reason to add technical debt | Keep or upgrade to `^5.2.1` |
+| `socket.io-redis` / `socket.io-adapter` | Single-process dev server; no clustering needed | Not needed until horizontal scaling |
+| `dockerode@^3.x` | v3 is unmaintained; v4 adds gRPC support and fixes critical stream issues | `dockerode@^4.0.10` |
+| `xterm` (unscoped) | Deprecated, no updates since 2023 | `@xterm/xterm@^6.0.0` |
+| `ws` directly | Socket.io already wraps ws; adding ws as a dep duplicates primitives | Socket.io handles WebSocket upgrade |
 
-```bash
-npm install -D typescript@^5.5 eslint@^9 prettier@^3 concurrently@^9 tsx@^4
-```
+---
 
-### `apps/web` (Next.js frontend)
+## Installation Commands
 
-```bash
-# Core framework
-npm install next@^15 react@^18.3 react-dom@^18.3
-
-# Auth
-npm install next-auth@beta @auth/prisma-adapter
-
-# Editor + collaboration
-npm install @monaco-editor/react@^4.6.0 monaco-editor@^0.52 y-monaco@^0.1.6 yjs@^13.6.15 y-websocket@^1.5
-
-# Terminal
-npm install @xterm/xterm@^5.5 @xterm/addon-fit @xterm/addon-web-links
-
-# UI
-npm install tailwindcss@^3.4 postcss autoprefixer @tailwindcss/typography
-npx shadcn@latest init
-
-# Types
-npm install -D @types/node @types/react @types/react-dom typescript
-```
-
-### `apps/collab-server` (Hocuspocus on port 3001)
+### `apps/server` — Add sandbox execution stack
 
 ```bash
-# Hocuspocus — pin stable, NOT 4.0.0-rc.0
-npm install @hocuspocus/server@^3 @hocuspocus/extension-sqlite@^3 yjs@^13.6.15
-npm install -D typescript tsx @types/node
+# Runtime deps
+npm install express@^5.2.1 socket.io@^4.8.3 dockerode@^4.0.10 tar-stream@^2.2.0 cors@^2.8.5
+
+# Types (devDeps)
+npm install -D @types/express@^5.0.6 @types/dockerode@^4.0.1 @types/tar-stream@^3.1.4 @types/cors@^2.8.19
 ```
 
-### `apps/event-server` (Express + Socket.io on port 3002)
+> Note: `@types/tar-stream@^3.1.4` is the latest published types package despite the version number suggesting v3 — it covers the tar-stream v2 pack/extract API and works with `tar-stream@^2.2.0`.
+
+### `apps/web` — Add terminal UI
 
 ```bash
-npm install express@^4.21 socket.io@^4.8 dockerode@^4 cors
-npm install -D typescript tsx @types/node @types/express @types/dockerode@^3.3 @types/cors
+npm install @xterm/xterm@^6.0.0 @xterm/addon-fit@^0.11.0 @xterm/addon-web-links@^0.12.0 socket.io-client@^4.8.3
 ```
 
-### `packages/ai-peer`
+### No changes needed
 
-```bash
-npm install @anthropic-ai/sdk@^0.80 ollama@^0.6 yjs@^13.6.15
-npm install -D typescript @types/node
+- `packages/shared` — `socket-events.ts` and `constants.ts` already define the full event surface; no new packages needed
+- `packages/sandbox-images` — Dockerfile changes only (no npm packages)
+- Root `package.json` — No changes (workspaces already configured)
+
+---
+
+## Integration Points with Existing Stub
+
+### Replacing the Express stub (`apps/server/src/express.ts`)
+
+The current stub is a bare `http.createServer()` with no middleware. Replace entirely with:
+
+```typescript
+import express from 'express'
+import { createServer } from 'http'
+import { Server } from 'socket.io'
+import cors from 'cors'
+import type { ServerToClientEvents, ClientToServerEvents } from '@itecify/shared'
+
+const app = express()
+const httpServer = createServer(app)
+const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
+  cors: { origin: `http://localhost:3000` }
+})
+
+app.use(cors({ origin: 'http://localhost:3000' }))
+app.use(express.json())
 ```
 
-### `packages/shared`
+The typed `Server<ClientToServerEvents, ServerToClientEvents>` generic wires directly to the existing `socket-events.ts` contracts — no new types needed.
 
-```bash
-npm install yjs@^13.6.15 zod@^3
-npm install -D typescript @types/node
+### Container resource constants from `constants.ts`
+
+The existing `SANDBOX` constants map directly to dockerode's `HostConfig`:
+
+```typescript
+import { SANDBOX } from '@itecify/shared'
+
+const hostConfig = {
+  Memory: 256 * 1024 * 1024,        // 256MB — matches SANDBOX.MEMORY_LIMIT
+  NanoCpus: 500_000_000,             // 0.5 CPU — matches SANDBOX.CPU_LIMIT (NanoCpus = cpus × 1e9)
+  PidsLimit: SANDBOX.PID_LIMIT,      // 100
+  NetworkMode: 'none',               // no outbound network in sandbox
+  AutoRemove: false,                  // pool manages lifecycle
+}
 ```
+
+`SANDBOX.MEMORY_LIMIT` is `'256m'` (string for Docker CLI). dockerode expects bytes as a number: `256 * 1024 * 1024`. Do not pass the string directly.
+
+### putArchive file sync pattern
+
+```typescript
+import tar from 'tar-stream'  // v2 API
+
+async function writeFiles(container: Docker.Container, files: Map<string, string>) {
+  const pack = tar.pack()
+  for (const [name, content] of files) {
+    const buf = Buffer.from(content, 'utf-8')
+    pack.entry({ name, size: buf.length }, buf)
+  }
+  pack.finalize()
+  await container.putArchive(pack, { path: '/app' })
+}
+```
+
+`pack.entry()` must receive `size` in the header when passing a Buffer — omitting it causes the unexpected EOF error seen in dockerode issue #535. Always compute `buf.length` before calling `entry()`.
+
+### AbortController exec timeout
+
+Node.js 22 has `AbortController` built-in (no polyfill). Use with `setTimeout`:
+
+```typescript
+const ac = new AbortController()
+const timer = setTimeout(() => ac.abort(), SANDBOX.EXEC_TIMEOUT_MS)  // 30_000ms
+
+try {
+  const exec = await container.exec({ ... })
+  const stream = await exec.start({ ... })
+  // pipe stream, await drain
+} finally {
+  clearTimeout(timer)
+}
+
+if (ac.signal.aborted) {
+  await container.kill()
+}
+```
+
+There is no native `AbortSignal`-to-dockerode-stream binding. The pattern is: abort signal → kill container → stream closes. This is intentional since dockerode streams do not accept AbortSignal directly.
+
+---
+
+## Docker Socket Security
+
+### Risk profile for this project
+
+dockerode connects to Docker via `/var/run/docker.sock` by default. The socket is owned by root and grants full Docker API access — equivalent to root on the host. This is the standard dev sandbox pattern and acceptable for dev/self-hosted environments. It is **not acceptable** for multi-tenant cloud deployments.
+
+### Mitigations for this milestone (dev/single-host)
+
+1. The Express server (port 3002) is the only process that touches dockerode. Never expose the Docker socket to the frontend or to sandbox containers themselves.
+2. Sandbox containers are created with `NetworkMode: 'none'` — no outbound network access from inside the sandbox.
+3. Non-root users inside containers (`USER node` / `USER appuser`) are already configured in both Dockerfiles.
+4. `PidsLimit: 100` prevents fork bombs.
+5. `Memory: 256MB` + `NanoCpus: 500_000_000` prevents resource exhaustion.
+
+### For future multi-tenant deployment
+
+Use [docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy) to restrict the API surface to only the endpoints the server needs (containers, exec — not images, networks, volumes). Do not expose the Docker socket to the internet under any circumstances.
+
+---
+
+## Sandbox Image Updates Required
+
+Both existing Dockerfiles are minimal. The milestone requires dev tools to be installed:
+
+### `packages/sandbox-images/node/Dockerfile`
+
+Add globally: `typescript`, `tsx`, `nodemon`
+
+```dockerfile
+FROM node:22-slim
+WORKDIR /app
+RUN npm install -g typescript tsx nodemon
+RUN chown -R node:node /app
+USER node
+CMD ["bash"]  # persistent bash for terminal session
+```
+
+### `packages/sandbox-images/python/Dockerfile`
+
+Add via pip: `ipython`, `black`, `ruff`, `numpy`, `requests`
+
+```dockerfile
+FROM python:3.12-slim
+WORKDIR /app
+RUN pip install --no-cache-dir ipython black ruff numpy requests
+RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
+USER appuser
+CMD ["bash"]  # persistent bash for terminal session
+```
+
+**CMD change rationale:** Both images currently CMD to run a specific file (`node index.js` / `python3 -u main.py`). For container pooling with a persistent terminal, the container must run `bash` and accept exec commands dynamically. The run-button execution model uses `container.exec()` to run code, not the container CMD.
 
 ---
 
@@ -131,298 +257,118 @@ npm install -D typescript @types/node
 
 | Package | Works With | Incompatible With | Notes |
 |---------|------------|-------------------|-------|
-| `yjs@^13.6.15` | `y-monaco@0.1.6`, `@hocuspocus/server@3.x`, `y-websocket@1.5.x` | `y-websocket@4.0.0-rc` (needs `@y/y`) | Pin at 13.6.x across ALL workspaces |
-| `@hocuspocus/server@3.x` | `yjs@^13.6.8` | `4.0.0-rc.0` (RC, untested) | 3.4.4 is the latest stable |
-| `@monaco-editor/react@4.6.0` | `react@^18.3`, `monaco-editor@^0.52` | `react@19` (peer dep unmet) | Use `4.7.0-rc.0` only if on React 19 |
-| `y-monaco@0.1.6` | `yjs@^13.3.1`, `monaco-editor@>=0.20.0` | No known incompatibilities | Last release July 2024; stable |
-| `next-auth@5.0.0-beta.25+` | `next@>=14.0`, `@auth/prisma-adapter@^1` | `next-auth@4.x` adapter packages | `@next-auth/prisma-adapter` is dead; use `@auth/prisma-adapter` |
-| `socket.io@4.8.3` | `express@^4.21` | `express@5` (untested) | Socket.io ships its own types; no `@types/socket.io` needed |
-| `@xterm/xterm@5.x` | React 18+, SSR-disabled | `xterm` (unscoped, deprecated) | Must import as `@xterm/xterm`, not `xterm` |
-| `tailwindcss@3.4` | `shadcn/ui` (stable), Next.js 15 | shadcn with `tailwindcss@4` (shadcn v4 not shipped) | shadcn stable depends on v3 config format |
-| `prisma@6.x` | PostgreSQL 14-16, Node.js 18+ | Prisma 5 peer deps | 7.x exists but is a major rewrite; 6.x is stable default |
+| `dockerode@4.0.10` | Docker Engine 20.10+, Node.js 18+ | dockerode v3.x (unmaintained) | v4 adds gRPC; required for NanoCpus in HostConfig |
+| `tar-stream@2.2.0` | `dockerode@4.x` putArchive | `tar-stream@3.x` (streamx) | v2 uses readable-stream, compatible with Node Streams2 |
+| `@xterm/xterm@6.0.0` | React 19, Next.js App Router with SSR disabled | `xterm` (unscoped, deprecated) | Must disable SSR; see pattern below |
+| `socket.io@4.8.3` | `express@5.2.1`, `socket.io-client@4.8.3` | `@types/socket.io` (conflict) | Ships own TS types via `socket.io` package |
+| `express@5.2.1` | `socket.io@4.8.3`, `cors@2.8.5` | express v4 patterns with `req.param()` (removed) | Express 5 removes `req.param()`, `res.send(status)` numeric-only |
 
 ---
 
 ## Configuration Details
 
-### 1. Y.js + Hocuspocus + y-monaco Compatibility
+### xterm.js in Next.js (SSR Disabled)
 
-The key constraint: **all packages in the Y.js ecosystem must share the same `yjs` instance**. In an npm monorepo, the risk is that different workspaces hoist different versions. Enforce a single version:
-
-```json
-// root package.json
-{
-  "overrides": {
-    "yjs": "^13.6.15"
-  }
-}
-```
-
-Hocuspocus `3.x` explicitly requires `yjs@^13.6.8` as a peer dependency. `y-monaco@0.1.6` requires `yjs@^13.3.1`. `y-websocket@1.5.x` (stable) ships yjs as a peer. All three ranges overlap at `13.6.15` — this is the safe pin.
-
-Do NOT use `@hocuspocus/server@4.0.0-rc.0`. It depends on `@y/y` (the unreleased rebranded yjs package), which is incompatible with the stable ecosystem.
-
-### 2. Next.js 15 + Monaco Editor (SSR Fix)
-
-Monaco Editor is Electron-native and cannot run server-side. In Next.js 15 App Router, `dynamic(..., { ssr: false })` must be called inside a `"use client"` component — it cannot be called in a Server Component. Failing to do this causes a build error.
-
-Pattern:
+xterm.js uses `document` and `window` directly. In Next.js App Router it must be loaded client-side only:
 
 ```tsx
-// components/editor-wrapper.tsx
-"use client";
-import dynamic from "next/dynamic";
+// app/components/terminal.tsx
+'use client'
+import dynamic from 'next/dynamic'
 
-const MonacoEditor = dynamic(
-  () => import("./monaco-editor-inner"),
-  { ssr: false, loading: () => <div>Loading editor...</div> }
-);
-
-export default MonacoEditor;
+const Terminal = dynamic(() => import('./terminal-inner'), { ssr: false })
+export default Terminal
 ```
 
 ```tsx
-// components/monaco-editor-inner.tsx
-"use client";
-import Editor from "@monaco-editor/react";
-// ... y-monaco setup here
+// app/components/terminal-inner.tsx
+'use client'
+import { Terminal as XTerm } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import { WebLinksAddon } from '@xterm/addon-web-links'
+import '@xterm/xterm/css/xterm.css'
 ```
 
-**Turbopack incompatibility**: Monaco Editor is confirmed broken with Turbopack (tracked issue in vercel/next.js#72613). Always use webpack dev server (`next dev` without `--turbopack`) for this project.
+The CSS import (`@xterm/xterm/css/xterm.css`) is required — without it the terminal renders as an unstyled block. In Next.js App Router this import works from a `'use client'` component.
 
-### 3. NextAuth.js v5 Setup vs v4
+### Socket.io typed client (web)
 
-Install with beta tag — v5 will not install otherwise:
+Match the shared contracts exactly:
 
-```bash
-npm install next-auth@beta @auth/prisma-adapter
+```typescript
+import { io } from 'socket.io-client'
+import type { ServerToClientEvents, ClientToServerEvents } from '@itecify/shared'
+import { PORTS } from '@itecify/shared'
+
+const socket = io<ServerToClientEvents, ClientToServerEvents>(
+  `http://localhost:${PORTS.EXPRESS}`
+)
 ```
 
-**File structure changes:**
+### Socket.io project rooms (server)
 
+The `sandbox:status` event in `socket-events.ts` takes `projectId` as a parameter. Broadcast to project rooms so only members of a project receive sandbox updates:
+
+```typescript
+socket.on('terminal:input', (data) => {
+  // write to container bash stdin
+})
+
+// broadcast sandbox status to all sockets in the project room
+io.to(`project:${projectId}`).emit('sandbox:status', projectId, 'running')
 ```
-# v4 style (do NOT use)
-pages/api/auth/[...nextauth].ts
-
-# v5 style (use this)
-auth.ts                          # root config, exports { auth, handlers, signIn, signOut }
-app/api/auth/[...nextauth]/route.ts  # thin: export { GET, POST } from "@/auth"
-middleware.ts                    # export { auth as middleware } from "@/auth"
-```
-
-**Environment variables:**
-
-```bash
-# v4 used NEXTAUTH_SECRET and NEXTAUTH_URL
-# v5 uses AUTH_SECRET (required) and AUTH_URL (often auto-detected)
-AUTH_SECRET="your-secret-here"           # required, replaces NEXTAUTH_SECRET
-AUTH_GITHUB_ID="..."                     # auto-detected by provider
-AUTH_GITHUB_SECRET="..."                 # auto-detected by provider
-# AUTH_URL not required in most deployments (auto-detected)
-```
-
-**API changes:**
-
-```ts
-// v4: getServerSession(authOptions)
-// v5: auth() — no args in Server Components
-import { auth } from "@/auth";
-const session = await auth();
-
-// v4: NextAuthOptions type
-// v5: NextAuthConfig type
-import type { NextAuthConfig } from "next-auth";
-```
-
-**Adapter scope change:**
-
-```bash
-# v4 (deprecated, do not use)
-npm install @next-auth/prisma-adapter
-
-# v5 (correct)
-npm install @auth/prisma-adapter
-```
-
-### 4. Hocuspocus + SQLite Persistence
-
-```ts
-// apps/collab-server/src/index.ts
-import { Server } from "@hocuspocus/server";
-import { SQLite } from "@hocuspocus/extension-sqlite";
-
-const server = Server.configure({
-  port: 3001,
-  extensions: [
-    new SQLite({
-      database: "collab.sqlite",  // file path, relative to CWD
-      // schema: custom SQL string (optional)
-      // fetch: async ({ documentName }) => { ... }  (optional override)
-      // store: async ({ documentName, state }) => { ... }  (optional override)
-    }),
-  ],
-  async onAuthenticate(data) {
-    // Validate connection token
-  },
-});
-
-server.listen();
-```
-
-Default schema creates `documents(name VARCHAR UNIQUE, data BLOB)`. The default is `:memory:` — you MUST pass a filename or data is lost on restart.
-
-**Persistence note:** SQLite stores raw Y.doc binary (Uint8Array). It does NOT store the decoded document content. This is intentional — Hocuspocus reconstructs document state from the binary on reconnect.
-
-### 5. npm Workspaces + TypeScript Path Aliases
-
-**Root `package.json`:**
-
-```json
-{
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
-  "overrides": {
-    "yjs": "^13.6.15"
-  }
-}
-```
-
-**Root `tsconfig.json` (base, referenced by all):**
-
-```json
-{
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "strict": true,
-    "declaration": true,
-    "composite": true,
-    "incremental": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true
-  }
-}
-```
-
-**`packages/shared/package.json`:**
-
-```json
-{
-  "name": "@itecify/shared",
-  "version": "0.0.1",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
-    }
-  }
-}
-```
-
-**How other workspaces consume shared:**
-
-```json
-// apps/web/package.json dependencies
-{
-  "dependencies": {
-    "@itecify/shared": "*"
-  }
-}
-```
-
-```json
-// apps/web/tsconfig.json
-{
-  "extends": "../../tsconfig.json",
-  "compilerOptions": {
-    "paths": {
-      "@itecify/shared": ["../../packages/shared/src/index.ts"]
-    }
-  },
-  "references": [{ "path": "../../packages/shared" }]
-}
-```
-
-**Critical:** The `paths` alias pointing to `src/` (not `dist/`) is only correct for the TypeScript compiler. At runtime (Next.js, ts-node), the workspace symlink resolves through `main`/`exports` in `package.json`, which must point to compiled `dist/`. Build `packages/shared` before running dependent apps, or use `tsx` with path aliases for dev.
 
 ---
 
 ## Alternatives Considered
 
-| Recommended | Alternative | Why Not |
-|-------------|-------------|---------|
-| `@hocuspocus/server` | `y-websocket-server` | Hocuspocus has auth hooks, extensions, persistence built in; y-websocket-server is bare-bones |
-| `@hocuspocus/extension-sqlite` | `@hocuspocus/extension-database` + pg | SQLite is zero-config for Y.doc state; Postgres already handles user/project data — no reason to double-up |
-| `y-monaco@0.1.6` | Custom Y.Text binding | y-monaco handles undo/redo management and selection awareness correctly; manual binding is error-prone |
-| `next-auth@beta` (v5) | `next-auth@4` | v4 does not have first-class App Router support; requires awkward `getServerSession(authOptions)` pattern everywhere |
-| `socket.io@4.8` | `ws` directly | Socket.io adds rooms, namespaces, reconnection logic, and TypeScript event types; ws is too low-level for this use case |
-| `@xterm/xterm@5` | `xterm@5` (unscoped) | Unscoped `xterm` package is deprecated and unmaintained; `@xterm/xterm` is the official successor |
-| `tailwindcss@3.4` | `tailwindcss@4` | shadcn/ui stable components are built on Tailwind v3 CSS variable system; v4 migration requires shadcn-level rewrite |
-| `prisma@6` | `prisma@7` | Prisma 7 (Dec 2025) is a major rewrite (Rust-free); 6.x is battle-tested; evaluate 7.x after initial scaffold |
-| `express@4` | `express@5` | Express 5 was released but Socket.io and most middleware have not been tested against it; stay on 4 |
-
----
-
-## What NOT to Use
-
-| Avoid | Why | Use Instead |
-|-------|-----|-------------|
-| `@hocuspocus/server@4.0.0-rc.0` | RC; requires `@y/y` not yet on stable npm | `@hocuspocus/server@^3.4.4` |
-| `y-websocket@3.0.0` (for server use) | v3 removed the server; server is now a separate `y-websocket-server` package | For this project the server is Hocuspocus, not y-websocket-server |
-| `y-websocket@4.0.0-rc.1` | RC; requires `@y/y` | `y-websocket@^1.5.x` (stable client) |
-| `react@19` | `@monaco-editor/react@4.6.0` peer dep does not include React 19; only RC 4.7.0-rc.0 supports it | `react@^18.3.0` until `@monaco-editor/react` ships stable React 19 support |
-| `tailwindcss@4` | shadcn/ui stable has not shipped Tailwind v4 support; component styles break | `tailwindcss@3.4` |
-| `@next-auth/prisma-adapter` | Deprecated v4 adapter; no longer maintained | `@auth/prisma-adapter` |
-| `xterm` (unscoped npm) | Deprecated, last update 2023 | `@xterm/xterm@^5.5` |
-| Turbopack (`next dev --turbopack`) | Monaco Editor is broken with Turbopack (confirmed open issue) | Standard webpack dev mode (`next dev`) |
-| `@types/socket.io` | Socket.io v3+ ships its own type declarations | Remove if present; conflicts with built-in types |
-| `next-auth@latest` (not beta) | Installing without `@beta` gets v4 which is App Router-incompatible | `next-auth@beta` |
-
----
-
-## Stack Patterns by Variant
-
-**If building the collab server as ESM:**
-- Set `"type": "module"` in `apps/collab-server/package.json`
-- Use `"module": "ESNext"` and `"moduleResolution": "Bundler"` in tsconfig
-- Hocuspocus 3.x ships dual CJS/ESM; no issues
-
-**If adding rate limiting to Hocuspocus connections:**
-- Use `onConnect` hook to reject connections, not Express middleware (Hocuspocus handles its own upgrade)
-- Hocuspocus does not use Express; it manages its own `http.Server`
-
-**If AI peer needs to write to a Y.Doc without a WebSocket connection:**
-- Use `Y.applyUpdate(doc, update)` with an in-process Y.Doc (no WebSocket needed)
-- Hocuspocus exposes a `getDocument(name)` hook for server-side direct manipulation
-
-**If deploying to a cloud environment (not dev):**
-- SQLite does not work on ephemeral filesystems (Fly.io, Railway without volume, Vercel)
-- Switch `@hocuspocus/extension-sqlite` to `@hocuspocus/extension-database` with a Postgres connection
-- All other stack choices remain the same
+| Category | Recommended | Alternative | Why Not |
+|----------|-------------|-------------|---------|
+| File sync | `tar-stream@^2.2.0` | `tar-stream@^3.x` | v3 uses streamx; breaks dockerode putArchive |
+| File sync | `tar-stream@^2.2.0` | `archiver` | archiver adds gzip/zip complexity not needed here |
+| File sync | `tar-stream@^2.2.0` | `tar-fs` (dockerode's bundled dep) | tar-fs works but is filesystem-first; in-memory strings from Y.js don't map naturally to filesystem paths; tar-stream pack API is cleaner |
+| Terminal | `@xterm/xterm@^6.0.0` | `@xterm/xterm@^5.5.0` | v5 is superseded; v6 is the current stable release |
+| HTTP server | `express@^5.2.1` | `express@^4.21.x` | Express 5 is now stable (not just RC); existing stub has zero Express-specific code; no migration cost |
+| Container streams | Native `AbortController` + `container.kill()` | Timeout via `setTimeout` + `exec.inspect()` polling | kill is immediate; polling adds round-trips with no benefit |
+| Docker access | `/var/run/docker.sock` (dev) | TCP socket with TLS | TLS required only for remote Docker daemon; local dev sock is standard and simpler |
 
 ---
 
 ## Sources
 
-- [y-monaco GitHub — package.json](https://github.com/yjs/y-monaco/blob/master/package.json) — peer deps: `yjs@^13.3.1`, `monaco-editor@>=0.20.0`, version 0.1.6 (HIGH confidence)
-- [y-websocket GitHub releases](https://github.com/yjs/y-websocket/releases) — v3.0.0 stable (server removed), v4.0.0-rc.1 requires `@y/y` (HIGH confidence)
-- [Hocuspocus server package.json](https://github.com/ueberdosis/hocuspocus/blob/main/packages/server/package.json) — `yjs@^13.6.8` peer dep, v4.0.0-rc.0 (HIGH confidence; RC noted)
-- [Hocuspocus SQLite docs](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite) — configuration options (HIGH confidence)
-- [authjs.dev — Migrating to v5](https://authjs.dev/getting-started/migrating-to-v5) — v4→v5 breaking changes (HIGH confidence)
-- [@monaco-editor/react compatibility](https://www.npmpeer.dev/packages/@monaco-editor/react/compatibility) — React 18 requires v4.6.0, React 19 requires v4.7.0-rc.0 (MEDIUM confidence)
-- [@anthropic-ai/sdk npm](https://www.npmjs.com/package/@anthropic-ai/sdk) — v0.80.0 latest (HIGH confidence)
-- [socket.io npm](https://www.npmjs.com/package/socket.io) — v4.8.3 latest (HIGH confidence)
-- [shadcn/ui Next.js install](https://ui.shadcn.com/docs/installation/next) — Tailwind v3 is current stable target (MEDIUM confidence)
-- [Monaco Editor + Turbopack issue](https://github.com/vercel/next.js/issues/72613) — confirmed broken (HIGH confidence)
-- [Next.js 15 ssr:false discussion](https://github.com/vercel/next.js/discussions/72236) — must wrap in `"use client"` (HIGH confidence)
-- [Prisma blog — Prisma 7](https://www.prisma.io/blog/announcing-prisma-orm-7-0-0) — v7 exists, v6 stable baseline (MEDIUM confidence)
-- [ollama npm](https://www.npmjs.com/package/ollama) — v0.6.3 (HIGH confidence)
+- [dockerode npm registry — v4.0.10 latest](https://www.npmjs.com/package/dockerode) (HIGH confidence — verified via `npm view`)
+- [dockerode GitHub — README and issues](https://github.com/apocas/dockerode) — putArchive API, exec demuxStream (HIGH confidence)
+- [dockerode issue #535 — putArchive unexpected EOF](https://github.com/apocas/dockerode/issues/535) — size header required in tar entry (HIGH confidence)
+- [@xterm/xterm npm — v6.0.0 latest](https://www.npmjs.com/package/@xterm/xterm) (HIGH confidence — verified via `npm view`)
+- [xterm.js v6 migration — xtermjs/xterm.js releases](https://github.com/xtermjs/xterm.js/releases) — canvas addon removed, viewport changes (MEDIUM confidence)
+- [tar-stream npm — v3.1.8 latest, v2.2.0 stable](https://www.npmjs.com/package/tar-stream) — v3 deps: streamx; v2 deps: readable-stream (HIGH confidence — verified via `npm view`)
+- [socket.io TypeScript docs](https://socket.io/docs/v4/typescript/) — typed generics for ServerToClientEvents/ClientToServerEvents (HIGH confidence)
+- [Socket.io rooms docs](https://socket.io/docs/v4/rooms/) — `io.to(room).emit()` pattern (HIGH confidence)
+- [Docker resource constraints docs](https://docs.docker.com/engine/containers/resource_constraints/) — NanoCpus = cpu_float × 1e9 (HIGH confidence)
+- [OWASP Docker Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html) — docker.sock risks and mitigations (HIGH confidence)
+- [npm view commands — all versions verified 2026-03-28]: dockerode 4.0.10, @types/dockerode 4.0.1, @xterm/xterm 6.0.0, @xterm/addon-fit 0.11.0, @xterm/addon-web-links 0.12.0, tar-stream 3.1.8 (v2 stable: 2.2.0), socket.io 4.8.3, express 5.2.1, cors 2.8.5 (HIGH confidence)
 
 ---
-*Stack research for: iTECify real-time collaborative coding sandbox*
+
+## Prior Milestone Stack (Preserved — v1.0 Scaffold)
+
+The following stack was validated in Phase 01 (monorepo scaffold) and is unchanged for this milestone:
+
+| Technology | Pinned Version | Status |
+|------------|---------------|--------|
+| yjs | `^13.6.15` | Validated — pin across all workspaces |
+| @hocuspocus/server | `^3.4.4` | Validated — do NOT use 4.0.0-rc.0 |
+| @hocuspocus/extension-sqlite | `^3.4.4` | Validated |
+| y-websocket | `^1.5.x` (client) | Validated — do NOT use 4.0.0-rc.1 |
+| y-monaco | `^0.1.6` | Validated |
+| @monaco-editor/react | `^4.6.0` | Validated — React 18 only |
+| next-auth | `beta` (v5) | Validated — AUTH_* env prefix |
+| @auth/prisma-adapter | `^1.x` | Validated — NOT @next-auth/prisma-adapter |
+| prisma | `^6.x` | Validated |
+| tailwindcss | `^3.4` | Validated — shadcn/ui requires v3 |
+
+See prior STACK.md research for full rationale on these decisions.
+
+---
+*Stack research for: iTECify Docker sandbox execution engine (Milestone v1.1)*
 *Researched: 2026-03-28*
