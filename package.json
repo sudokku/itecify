@@ -4,7 +4,11 @@
   "workspaces": ["apps/*", "packages/*"],
   "engines": { "node": ">=22.0.0" },
   "scripts": {
-    "dev": "docker-compose up -d && concurrently --kill-others-on-fail -n web,hocuspocus,express -c blue,green,yellow \"cd apps/web && npm run dev\" \"cd apps/server && npm run dev:hocuspocus\" \"cd apps/server && npm run dev:express\""
+    "dev": "docker-compose up -d && concurrently --kill-others-on-fail -n web,hocuspocus,express -c blue,green,yellow \"cd apps/web && npm run dev\" \"cd apps/server && npm run dev:hocuspocus\" \"cd apps/server && npm run dev:express\"",
+    "build:sandbox-images": "docker build -t itecify/node-sandbox packages/sandbox-images/node && docker build -t itecify/python-sandbox packages/sandbox-images/python"
+  },
+  "overrides": {
+    "tar-stream": "^2.2.0"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
