@@ -81,7 +81,11 @@ Plans:
   2. Both images start an interactive bash shell when run with `docker run -it itecify/node-sandbox` and `docker run -it itecify/python-sandbox` — no file-run CMD
   3. TypeScript compilation across server and web workspaces succeeds after the socket-events.ts additions — `sandbox:run`, `sandbox:stop`, `terminal:resize` (client→server) and `sandbox:error` (server→client) are type-checked with no `any` casts
   4. The `tar-stream@^2.2.0` override is present in root package.json and `npm ls tar-stream` confirms no v3 is resolved anywhere in the dependency tree
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 09-01-PLAN.md — Upgrade sandbox Docker images with dev tooling and add build script
+- [ ] 09-02-PLAN.md — Extend socket event contracts with sandbox execution events
 
 ### Phase 10: SandboxManager and CodeExecutor
 **Goal**: A project can acquire a Docker container with enforced resource limits, write files into it, execute code, and stream stdout/stderr back — all verifiable without a running pool or socket server
@@ -155,7 +159,7 @@ Phase 9 starts v1.1 (Dev 2 branch). Phases 10 and 11 build the server-side pipel
 | 2. Real-Time Collaboration Core | 0/? | Future milestone (Dev 1) | - |
 | 4. AI Peer Integration | 0/? | Future milestone | - |
 | 5–8. (Reserved — Dev 1 collaboration branch) | — | Parallel branch | - |
-| 9. Sandbox Images and Socket Contracts | 0/? | Not started | - |
+| 9. Sandbox Images and Socket Contracts | 0/2 | Planning complete | - |
 | 10. SandboxManager and CodeExecutor | 0/? | Not started | - |
 | 11. Container Pool | 0/? | Not started | - |
 | 12. Express and Socket.io Server | 0/? | Not started | - |
