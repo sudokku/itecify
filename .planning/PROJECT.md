@@ -12,13 +12,16 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 
 ### Validated
 
-(None yet — ship to validate)
+- [x] Monorepo scaffold with npm workspaces (web + server apps, shared + ai-peer + sandbox-images packages) — *Validated in Phase 01: monorepo-scaffold-and-integration-contracts*
+- [x] Integration contracts (packages/shared/src): yjs-schema.ts, socket-events.ts, ai-types.ts, constants.ts — *Validated in Phase 01*
+- [x] Next.js 15 (App Router) frontend with Tailwind CSS + shadcn/ui initialized (Button, Card) — *Validated in Phase 01*
+- [x] PostgreSQL + Prisma schema (User, Project, Session models) — *Validated in Phase 01*
+- [x] docker-compose.yml for dev environment (postgres + all services) — *Validated in Phase 01*
+- [x] CLAUDE.md, CONTRIBUTING.md, .env.example — *Validated in Phase 01*
 
 ### Active
 
-- [ ] Monorepo scaffold with npm workspaces (web + server apps, shared + ai-peer + sandbox-images packages)
-- [ ] Integration contracts (packages/shared/src): yjs-schema.ts, socket-events.ts, ai-types.ts, constants.ts
-- [ ] Next.js 15 (App Router) frontend with Tailwind CSS + shadcn/ui initialized (Button, Card)
+- [ ] Monaco Editor integration with Y.js CRDT collaboration (y-monaco, y-websocket client → port 3001)
 - [ ] Monaco Editor integration with Y.js CRDT collaboration (y-monaco, y-websocket client → port 3001)
 - [ ] Hocuspocus collaboration server (port 3001) with SQLite persistence
 - [ ] Express + Socket.io event server (port 3002) for terminal, sandbox, and AI events
@@ -94,4 +97,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-28 after initialization*
+*Last updated: 2026-03-28 — Phase 01 complete*
