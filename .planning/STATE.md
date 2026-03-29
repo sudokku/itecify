@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v1.2
 milestone_name: AI Peer Integration
-status: defining_requirements
-stopped_at: —
+status: roadmap_complete
+stopped_at: Phase 15 (not started)
 last_updated: "2026-03-29T00:00:00.000Z"
 last_activity: 2026-03-29
 progress:
-  total_phases: 0
+  total_phases: 5
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-29)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Both v1.1 milestones complete and merged to main. Next: Dev 3 AI peer milestone.
+**Current focus:** v1.2 AI Peer Integration — roadmap complete, Dev 3 ready to begin Phase 15.
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 15 (not started)
 Plan: —
-Status: Defining requirements
-Last activity: 2026-03-29 — Milestone v1.2 started
+Status: Roadmap complete — awaiting Phase 15 planning
+Last activity: 2026-03-29 — Milestone v1.2 roadmap created (5 phases, 15 requirements)
 
 Progress: [          ] 0%
 
@@ -129,11 +129,19 @@ Progress: [          ] 0%
 - [Phase 13]: io() query param passes projectId for server-side room assignment
 - [Phase 14]: PROJECT_ID = 'sandbox-test' hardcoded constant — no auth, no project lookup for test page
 - [Phase 14]: No auth wrapper on /sandbox-test route — intentional for UAT without session setup
+- [v1.2 roadmap]: Granularity coarse — 15 requirements compressed into 5 phases (15-19); research suggested 11 but coarse setting merges package install into contracts phase and collapses frontend hooks into UI phase
+- [v1.2 roadmap]: AIPeer + PeerManager + Express AI Routes merged into Phase 17 — all three are server-side with no frontend dependency; coarse granularity supports the merge
+- [v1.2 roadmap]: EditorShell integration deferred — Dev 1 owns EditorShell.tsx; Dev 3 delivers self-contained panel components only; wiring deferred to integration phase
+- [v1.2 roadmap]: Phase 17 flagged for extra spec attention on PeerManager destroy-while-streaming edge cases — no open-source reference implementation exists
+- [v1.2 roadmap]: Phase 18 (SuggestionPanel accept) flagged for spike on line-to-char-offset in live Y.Text — niche interaction with CRDT concurrent edits
 
 ### Pending Todos
 
 - Post-merge integration testing: UAT-4 (infinite loop timeout) deferred — requires both Dev 1 and Dev 2 features on same branch
-- Dev 3 milestone planning: AI peer (packages/ai-peer) using Anthropic Claude API with Ollama local fallback
+- Phase 17 planning: write explicit spec for PeerManager destroy-while-streaming and idle-room teardown edge cases before coding begins
+- Phase 18 planning: spike on line-to-character-offset calculation in live Y.Text before implementing SuggestionPanel accept flow
+- Before Phase 17 coding: confirm with Dev 1 that Hocuspocus room name is literally the projectId string (no prefix/suffix)
+- Before Phase 17 coding: agree AI service account JWT sub claim convention and env var (AI_PEER_SECRET) with Dev 1
 
 ### Blockers/Concerns
 
@@ -142,6 +150,6 @@ Progress: [          ] 0%
 
 ## Session Continuity
 
-Last session: 2026-03-29T08:32:32.834Z
-Stopped at: Merged feat-collab (phases 5-8) and feat-sandbox (phases 9-14) to main
+Last session: 2026-03-29T00:00:00.000Z
+Stopped at: v1.2 roadmap created — Phase 15 ready to plan
 Resume file: None

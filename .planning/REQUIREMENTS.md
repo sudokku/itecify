@@ -66,16 +66,25 @@
 
 ## Traceability
 
-*Filled by roadmapper — maps REQ-IDs to phases*
-
 | Requirement | Phase | Notes |
 |-------------|-------|-------|
-| CON-01 – CON-04 | — | — |
-| AIS-01 – AIS-04 | — | — |
-| PEER-01 – PEER-04 | — | — |
-| UI-01 – UI-03 | — | — |
-| TEST-01 | — | — |
+| CON-01 | Phase 15 | AISuggestion extension — additive optional fields, no breaking change |
+| CON-02 | Phase 15 | AIModel union extension |
+| CON-03 | Phase 15 | AwarenessState interface — new export in yjs-schema.ts |
+| CON-04 | Phase 15 | ai:status socket event projectId param — mirrors sandbox:status pattern |
+| AIS-01 | Phase 16 | AnthropicProvider — streaming generator, error re-throw, 429/529 fallback trigger |
+| AIS-02 | Phase 16 | OllamaProvider — streaming generator, pre-flight probe, ECONNREFUSED handling |
+| AIS-03 | Phase 16 | Prompt templates — generate/fix/explain with 8000-char cap |
+| AIS-04 | Phase 16 | GET /api/ai/status — provider availability REST endpoint |
+| PEER-01 | Phase 17 | AIPeer class — HocuspocusProviderWebsocket + ws polyfill, awareness in onConnect |
+| PEER-02 | Phase 17 | Accept/reject flow — ydoc.transact(), re-read offset at apply-time |
+| PEER-03 | Phase 17 | PeerManager — promise-keyed map, lazy lifecycle, idle destroy |
+| PEER-04 | Phase 17 | Express AI routes + Socket.io ai:suggest handler, room-scoped ai:status |
+| UI-01 | Phase 18 | SuggestionPanel — Y.Map observer, accept/reject cards, history section |
+| UI-02 | Phase 18 | ChatSidebar — streaming tokens, Zustand store (no persist), abort button |
+| UI-03 | Phase 18 | ModelSelector — provider status badges, 30s polling, Zustand selectedModel |
+| TEST-01 | Phase 19 | /ai-test standalone HTML test page — no auth, no React, full pipeline validation |
 
 ---
 
-*Last updated: 2026-03-29 — Initial requirements for v1.2 AI Peer Integration milestone*
+*Last updated: 2026-03-29 — Traceability filled by roadmapper for v1.2 milestone (Phases 15-19)*

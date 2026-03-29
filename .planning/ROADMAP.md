@@ -5,6 +5,7 @@
 - [x] **v1.0 Scaffold** — Phase 1 (shipped 2026-03-28)
 - [x] **v1.1 Collaborative Editor Core** — Phases 5-8 (Dev 1, shipped 2026-03-29)
 - [x] **v1.1 Sandbox Execution Engine** — Phases 9-14 (Dev 2, shipped 2026-03-29)
+- [ ] **v1.2 AI Peer Integration** — Phases 15-19 (Dev 3, in progress)
 
 Both v1.1 milestones ran on parallel branches (feat-collab and feat-sandbox respectively) and have been merged to main as of 2026-03-29.
 
@@ -17,6 +18,7 @@ Phases 2 (Real-Time Collaboration Core consolidated) and 4 (AI Peer Integration)
 - Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
 - Phases 5–8: Dev 1 (feat-collab) granular milestone breakdown
 - Phases 9–14: Dev 2 (feat-sandbox) granular milestone breakdown
+- Phases 15–19: Dev 3 (feat-ai) granular milestone breakdown
 
 - [x] **Phase 1: Monorepo Scaffold and Integration Contracts** - Lock the foundation every other package imports from (completed 2026-03-28)
 - [ ] **Phase 2: Real-Time Collaboration Core** - Multi-user editor, auth, presence, and project management (future milestone — superseded by Phases 5-8 for v1.1)
@@ -31,6 +33,11 @@ Phases 2 (Real-Time Collaboration Core consolidated) and 4 (AI Peer Integration)
 - [x] **Phase 12: Express and Socket.io Server** - Full event server wiring pool, executor, and all sandbox/terminal events (completed 2026-03-29)
 - [x] **Phase 13: Frontend Terminal Components** - xterm.js terminal panel and Run button integrated into the editor (completed 2026-03-29)
 - [x] **Phase 14: End-to-End Validation** - Standalone test page verifying the full pipeline without auth or editor coupling (completed 2026-03-29)
+- [ ] **Phase 15: Shared Contracts and Package Installation** - Extend shared types for AI and install all v1.2 dependencies
+- [ ] **Phase 16: AI Service Layer** - Claude and Ollama streaming providers, prompt templates, fallback orchestration, and status API
+- [ ] **Phase 17: AIPeer, PeerManager, and Express AI Routes** - Server-side Y.js peer, lazy lifecycle management, and all AI socket/HTTP endpoints
+- [ ] **Phase 18: Frontend AI Panel** - ModelSelector, SuggestionPanel, and ChatSidebar components with hooks and Zustand store
+- [ ] **Phase 19: Standalone AI Test Page** - End-to-end validation of the full AI pipeline without auth or Monaco coupling
 
 ## Phase Details
 
@@ -214,10 +221,67 @@ Plans:
 
 **UI hint**: yes
 
+### Phase 15: Shared Contracts and Package Installation
+**Goal**: All shared type contracts are extended for the AI peer milestone and all required packages are installed — nothing in the AI peer codebase can compile until this phase is complete
+**Depends on**: Phase 14
+**Requirements**: CON-01, CON-02, CON-03, CON-04
+**Success Criteria** (what must be TRUE):
+  1. TypeScript compilation across all workspaces succeeds after the contract extensions — `AISuggestion` accepts `explanation?`, `author?`, and `contextHash?` without breaking existing consumers in Dev 1 or Dev 2 code
+  2. `AIModel` type accepts `'claude-sonnet-4-6'` and `'claude-sonnet-4-20250514'` as valid values — a switch over `AIModel` with no default arm produces no TypeScript error for these values
+  3. `AwarenessState` interface is importable from `@itecify/shared` with `{ name: string; color: string; isAI?: boolean }` shape — both `packages/ai-peer` and `apps/web` can reference it without type casting
+  4. `ai:status` socket event type in `socket-events.ts` includes a `projectId` parameter — emitting without `projectId` produces a compile-time error
+**Plans**: TBD
+
+### Phase 16: AI Service Layer
+**Goal**: Developers can call a unified AI service that streams tokens from Claude or Ollama, falls back automatically on errors, and exposes provider availability via a REST endpoint
+**Depends on**: Phase 15
+**Requirements**: AIS-01, AIS-02, AIS-03, AIS-04
+**Success Criteria** (what must be TRUE):
+  1. Calling `AnthropicProvider.generate()` with a prompt returns a streaming `AsyncGenerator<string>` — each yielded value is a text token; a 429 or 529 response causes the generator to throw and the caller receives a retryable error signal
+  2. Calling `OllamaProvider.generate()` when Ollama is not running returns an `'unavailable'` status within 2 seconds without crashing the server process — the availability probe result is cached and reused
+  3. Importing `generatePrompt`, `fixPrompt`, and `explainPrompt` from `packages/ai-peer` and calling each with a code string longer than 8000 characters produces a prompt where the code parameter is truncated to exactly 8000 characters
+  4. `GET /api/ai/status` returns a JSON object listing each provider with its current availability status — the response reflects a real Ollama probe result, not a hardcoded value
+**Plans**: TBD
+
+### Phase 17: AIPeer, PeerManager, and Express AI Routes
+**Goal**: The server creates a server-side Y.js peer per project room that appears in the editor presence bar, manages its lifecycle lazily, and exposes both HTTP and Socket.io endpoints for triggering AI suggestions
+**Depends on**: Phase 16
+**Requirements**: PEER-01, PEER-02, PEER-03, PEER-04
+**Success Criteria** (what must be TRUE):
+  1. When an AI suggestion is triggered for a project, the "iTECify AI" presence avatar appears in the editor's presence bar within 3 seconds — the awareness state shows `isAI: true` and the violet color (`#8b5cf6`)
+  2. A user clicking accept on a pending suggestion sees the suggestion's code inserted at the correct position in the target file — the insertion is wrapped in a single `ydoc.transact()` call and all connected peers see the change atomically
+  3. Emitting `ai:suggest` from two Socket.io clients for the same project simultaneously results in exactly one `AIPeer` instance being created for that room — the second caller awaits the same peer promise rather than spawning a duplicate
+  4. Emitting `ai:suggest` or calling `POST /api/ai/suggest` with `{ projectId, prompt, fileKey }` causes all clients in the project room to receive scoped `ai:status` events in order: `thinking` → `streaming` → `done` (or `error`)
+**Plans**: TBD
+**Research flag**: PeerManager edge cases (destroy-while-streaming, idle-room teardown) need explicit spec before coding — no reference implementation exists
+
+### Phase 18: Frontend AI Panel
+**Goal**: Users can see AI suggestions in a panel, chat with the AI in a sidebar, and select which AI model to use — all as self-contained components that do not touch Dev 1 or Dev 2 files
+**Depends on**: Phase 17
+**Requirements**: UI-01, UI-02, UI-03
+**Success Criteria** (what must be TRUE):
+  1. Opening the AI suggestions panel shows all pending suggestions as cards with syntax-highlighted code previews, explanation text, and accept/reject buttons — accepted suggestions collapse into a history section without a page reload
+  2. Typing a message in the chat sidebar and submitting it causes a streaming response to appear token-by-token in the chat; the user can click an abort button mid-stream to stop the response
+  3. Opening the model selector shows each provider with a green or red availability indicator that reflects the current `GET /api/ai/status` result — changing the selection updates the model sent with the next AI request
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 19: Standalone AI Test Page
+**Goal**: The full AI pipeline — peer connection, suggestion creation, status events, accept/reject flow — is verifiable in a browser without requiring auth, Monaco, or the Docker sandbox
+**Depends on**: Phase 18
+**Requirements**: TEST-01
+**Success Criteria** (what must be TRUE):
+  1. Navigating to `GET /ai-test` loads a self-contained HTML page with no login required — the page connects to Hocuspocus via y-websocket and displays the connection status
+  2. Submitting a prompt via the test page triggers the AI pipeline and causes `ai:status` events (`thinking` → `streaming` → `done`) to appear in a live event log on the page
+  3. A suggestion created by the AI appears in the Y.Map display within 3 seconds of the `done` event — clicking accept updates the suggestion's status to `'accepted'` in the map display
+  4. Clicking reject updates the suggestion's status to `'rejected'` — neither accept nor reject requires a page reload or any React component
+**Plans**: TBD
+**UI hint**: yes
+
 ## Progress
 
 **Execution Order:**
-Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phase 6. Phase 8 depends on Phase 5 and can run in parallel with Phases 6-7 (Dev 1 branch). Phase 9 starts Dev 2 branch. Phases 10 and 11 build the server-side pipeline in series. Phase 12 wires the socket server. Phase 13 delivers the frontend. Phase 14 validates end-to-end. Phases 2 and 4 are future milestone work.
+Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phase 6. Phase 8 depends on Phase 5 and can run in parallel with Phases 6-7 (Dev 1 branch). Phase 9 starts Dev 2 branch. Phases 10 and 11 build the server-side pipeline in series. Phase 12 wires the socket server. Phase 13 delivers the frontend. Phase 14 validates end-to-end. Phases 2 and 4 are future milestone work. Phase 15 starts Dev 3 branch. Phase 16 builds the AI service layer. Phase 17 wires the peer and routes. Phase 18 delivers the frontend AI panel. Phase 19 validates the full AI pipeline end-to-end.
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
@@ -232,5 +296,10 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | 12. Express and Socket.io Server | v1.1 Dev 2 | 1/1 | Complete | 2026-03-29 |
 | 13. Frontend Terminal Components | v1.1 Dev 2 | 2/2 | Complete | 2026-03-29 |
 | 14. End-to-End Validation | v1.1 Dev 2 | 1/1 | Complete | 2026-03-29 |
+| 15. Shared Contracts and Package Installation | v1.2 Dev 3 | 0/? | Not started | - |
+| 16. AI Service Layer | v1.2 Dev 3 | 0/? | Not started | - |
+| 17. AIPeer, PeerManager, and Express AI Routes | v1.2 Dev 3 | 0/? | Not started | - |
+| 18. Frontend AI Panel | v1.2 Dev 3 | 0/? | Not started | - |
+| 19. Standalone AI Test Page | v1.2 Dev 3 | 0/? | Not started | - |
 | 2. Real-Time Collaboration Core | Future | 0/? | Future milestone | - |
 | 4. AI Peer Integration | Future | 0/? | Future milestone | - |
