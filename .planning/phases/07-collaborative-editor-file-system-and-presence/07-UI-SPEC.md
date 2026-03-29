@@ -58,14 +58,14 @@ Exceptions:
 | Role | Size | Weight | Line Height | Usage |
 |------|------|--------|-------------|-------|
 | Body | 14px | 400 | 1.5 | File tree labels, tab labels, panel body text, toast messages |
-| Label | 12px | 500 | 1.4 | Presence "You" indicator, panel section headers, placeholder labels, context menu items |
+| Label | 12px | 400 | 1.4 | Presence "You" indicator, cursor name flag, panel section headers, placeholder labels, context menu items |
 | Heading | 16px | 600 | 1.2 | Dialog titles, empty state headings |
 | Code | 13px (Geist Mono) | 400 | 1.6 | Monaco editor — handled by Monaco theme internally; referenced here for consistency |
 
 Notes:
-- 4 sizes declared (14, 12, 16, 13). 2 weights for non-code content (400 regular, 600 semibold), plus 500 for labels.
+- 4 sizes declared (12, 13, 14, 16). 2 weights (400 regular, 600 semibold).
+- Cursor name flag on remote cursors uses 12px Label size (weight 400), white text on colored background.
 - Monaco editor font is configured via Monaco theme options at `fontFamily: "Geist Mono, Menlo, Consolas, monospace"`, `fontSize: 13`.
-- Cursor name flag on remote cursors: 11px, weight 500, white on colored background.
 
 ---
 
@@ -146,12 +146,12 @@ Note: Index 5 (`#8b5cf6` Violet) is reserved by REQUIREMENTS.md PRES-04 for "iTE
 - Width: 240px fixed, full height minus top bar
 - Background: `--card` (`oklch(0.205 0 0)`)
 - Border-right: 1px `--border`
-- Header: "FILES" label (12px, weight 500, `--muted-foreground`), new-file icon button, new-folder icon button — 8px horizontal padding, 12px vertical padding
+- Header: "FILES" label (12px, weight 400, `--muted-foreground`), new-file icon button, new-folder icon button — 8px horizontal padding, 12px vertical padding
 - Collapse toggle: chevron icon in top bar area, collapses file tree to 0px with transition
 - File/folder row: 28px height, 8px left padding per nesting level (indent), chevron arrow for folders, file/folder icon (Lucide), label (14px, weight 400)
 - Hover state: `--muted` background on row
 - Active/selected row: `--accent` left border (2px), `--muted` background
-- Context menu: shadcn/ui ContextMenu component (Radix-based), items: New File, New Folder, Rename, Delete
+- Context menu: shadcn/ui ContextMenu component (Radix-based), items: New File, New Folder, Rename File, Delete File
 
 ### Tab Bar
 - Height: 36px
@@ -173,7 +173,7 @@ Note: Index 5 (`#8b5cf6` Violet) is reserved by REQUIREMENTS.md PRES-04 for "iTE
 - Border-left: 1px `--border`
 - Split 50/50 vertically between AI peer placeholder and terminal placeholder
 - Divider: 1px `--border` horizontal
-- Each placeholder: centered label (12px, weight 500, `--muted-foreground`), e.g. "AI Peer" + "(coming soon)" on second line
+- Each placeholder: centered label (12px, weight 400, `--muted-foreground`), e.g. "AI Peer" + "(coming soon)" on second line
 
 ### Rename Input (inline)
 - Replaces file tree label text in-place
@@ -184,14 +184,14 @@ Note: Index 5 (`#8b5cf6` Violet) is reserved by REQUIREMENTS.md PRES-04 for "iTE
 ### Presence Avatar Strip
 - Avatar: 28px circle, `<img>` with GitHub profile picture, colored ring (2px, solid, user's cursor color)
 - Overlap: -6px margin-left on each subsequent avatar (stacked right-to-left)
-- "You" indicator: small "You" label (11px, weight 500) below current user's avatar — only for current user
+- "You" indicator: small "You" label (12px, weight 400) below current user's avatar — only for current user
 - Max visible: 6 avatars + "+N" overflow pill if more than 6 connected
 
 ### Delete Confirmation Dialog
 - shadcn/ui Dialog component
 - Title: "Delete [filename]?" (16px, weight 600)
 - Body: "This will permanently remove [filename] from the project. Other collaborators will see it disappear immediately." (14px, weight 400, `--muted-foreground`)
-- Buttons: "Cancel" (secondary variant), "Delete" (destructive variant) — right-aligned
+- Buttons: "Keep File" (secondary variant), "Delete File" (destructive variant) — right-aligned
 - Width: 400px max
 
 ### Toast Notifications (Sonner)
@@ -208,8 +208,8 @@ Note: Index 5 (`#8b5cf6` Violet) is reserved by REQUIREMENTS.md PRES-04 for "iTE
 |---------|------|
 | Primary CTA — new file | "New File" |
 | Primary CTA — new folder | "New Folder" |
-| Context menu: rename | "Rename" |
-| Context menu: delete | "Delete" |
+| Context menu: rename | "Rename File" |
+| Context menu: delete | "Delete File" |
 | Context menu: new file | "New File" |
 | Context menu: new folder | "New Folder" |
 | File tree section label | "FILES" |
@@ -220,8 +220,8 @@ Note: Index 5 (`#8b5cf6` Violet) is reserved by REQUIREMENTS.md PRES-04 for "iTE
 | Right panel terminal placeholder | "Terminal" + "(coming soon)" |
 | Delete dialog title | "Delete [filename]?" |
 | Delete dialog body | "This will permanently remove [filename] from the project. All collaborators will see it disappear immediately." |
-| Delete dialog cancel | "Cancel" |
-| Delete dialog confirm | "Delete" |
+| Delete dialog cancel | "Keep File" |
+| Delete dialog confirm | "Delete File" |
 | Tab deleted toast | "[filename] was deleted by another user" |
 | Rename input placeholder | "[current filename]" (pre-filled, all text selected) |
 | Presence "You" indicator | "You" |
