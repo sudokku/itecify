@@ -5,10 +5,14 @@ import { useSession } from 'next-auth/react'
 import { toast } from 'sonner'
 import * as Y from 'yjs'
 import { YDOC_KEYS, type FileNode } from '@itecify/shared'
+import { getCurrentFileContent } from '@itecify/shared'
 import { useYjsProvider } from '@/lib/editor/useYjsProvider'
 import { useMonacoTabs } from '@/lib/editor/useMonacoTabs'
 import { useFileTree, getDescendantIds } from '@/lib/editor/useFileTree'
 import { getColorForIndex } from '@/lib/editor/colors'
+import { io, Socket } from 'socket.io-client'
+import type { ServerToClientEvents, ClientToServerEvents } from '@itecify/shared'
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Home, Link as LinkIcon, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -18,6 +22,13 @@ import CollaborativeEditor from './CollaborativeEditor'
 import { FileTree } from './FileTree'
 import { TabBar } from './TabBar'
 import { PresenceBar } from './PresenceBar'
+import { RunButton } from './RunButton'
+
+// SSR-safe dynamic import for TerminalPanel (xterm.js requires browser APIs)
+const TerminalPanel = dynamic(
+  () => import('./TerminalPanel').then((m) => ({ default: m.TerminalPanel })),
+  { ssr: false },
+)
 
 interface EditorShellProps {
   projectId: string
@@ -37,7 +48,6 @@ export default function EditorShell({ projectId }: EditorShellProps) {
   const userName = session?.user?.name ?? 'Anonymous'
   const userImage = session?.user?.image ?? undefined
 
-  // Stable color derived from user identity — consistent across sessions
   const userColor = getColorForIndex(
     hashCode(session?.user?.email ?? session?.user?.name ?? 'anon')
   )
@@ -64,11 +74,35 @@ export default function EditorShell({ projectId }: EditorShellProps) {
   const { nodes, addFile, renameFile, deleteFile, duplicateFile } = useFileTree(ydoc)
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-
-  // Track node IDs deleted locally so the observer doesn't toast for them
   const localDeletesRef = useRef<Set<string>>(new Set())
 
-  // Handle files deleted or renamed by any peer — update or close tabs accordingly
+  // Socket.io connection to Express server (port 3002) for sandbox/terminal events
+  const socketRef = useRef<Socket<ServerToClientEvents, ClientToServerEvents> | null>(null)
+  const [socket, setSocket] = useState<Socket<ServerToClientEvents, ClientToServerEvents> | null>(null)
+
+  useEffect(() => {
+    const s = io('http://localhost:3002', {
+      query: { projectId },
+    }) as Socket<ServerToClientEvents, ClientToServerEvents>
+
+    socketRef.current = s
+    setSocket(s)
+
+    const handleConnect = () => setSocket(s)
+    const handleDisconnect = () => setSocket(null)
+
+    s.on('connect', handleConnect)
+    s.on('disconnect', handleDisconnect)
+
+    return () => {
+      s.off('connect', handleConnect)
+      s.off('disconnect', handleDisconnect)
+      s.disconnect()
+      socketRef.current = null
+    }
+  }, [projectId])
+
+  // Handle files deleted or renamed by any peer
   useEffect(() => {
     const yFileTree = ydoc.getArray<FileNode>(YDOC_KEYS.FILE_TREE)
     const handler = () => {
@@ -77,12 +111,10 @@ export default function EditorShell({ projectId }: EditorShellProps) {
       for (const tab of openTabs) {
         const node = nodeById.get(tab.nodeId)
         if (node) {
-          // Node still exists — check if path changed (rename)
           if (node.path !== tab.filePath) {
             renameTab(tab.nodeId, node.path, node.name)
           }
         } else {
-          // Node gone — close tab, but only toast for remote deletions
           closeTabByPath(tab.filePath)
           if (localDeletesRef.current.has(tab.nodeId)) {
             localDeletesRef.current.delete(tab.nodeId)
@@ -98,12 +130,19 @@ export default function EditorShell({ projectId }: EditorShellProps) {
 
   const awareness = provider?.awareness ?? null
 
+  // Derive activeFile for RunButton from the active Monaco tab + Y.Text content
+  const activeFileForRun = activeFilePath
+    ? {
+        name: activeFilePath.split('/').pop()!,
+        content: getCurrentFileContent(ydoc, activeFilePath) ?? '',
+      }
+    : null
+
   return (
     <div className="h-screen flex flex-col overflow-hidden">
       {/* Top Bar */}
       <div className="h-12 flex items-center justify-between px-4 bg-card border-b border-border shrink-0">
         <div className="flex items-center gap-2">
-          {/* Home button */}
           <Link
             href="/dashboard"
             aria-label="Back to dashboard"
@@ -111,7 +150,6 @@ export default function EditorShell({ projectId }: EditorShellProps) {
           >
             <Home className="h-4 w-4" />
           </Link>
-          {/* Sidebar toggle */}
           <Button
             variant="ghost"
             size="icon"
@@ -133,6 +171,9 @@ export default function EditorShell({ projectId }: EditorShellProps) {
           )}
         </div>
         <div className="flex items-center gap-2">
+          {socket && activeFileForRun && (
+            <RunButton projectId={projectId} activeFile={activeFileForRun} socket={socket} />
+          )}
           {awareness && (
             <PresenceBar
               awareness={awareness}
@@ -168,7 +209,6 @@ export default function EditorShell({ projectId }: EditorShellProps) {
             onAddFile={addFile}
             onRenameFile={renameFile}
             onDeleteFile={id => {
-              // Mark all open tabs for this node + descendants as local deletes
               const idsToDelete = new Set([id, ...getDescendantIds(id, nodes)])
               for (const tab of openTabs) {
                 if (idsToDelete.has(tab.nodeId)) {
@@ -212,15 +252,21 @@ export default function EditorShell({ projectId }: EditorShellProps) {
 
         {/* Right Panel */}
         <div className="w-[280px] shrink-0 border-l border-border flex flex-col">
-          {/* AI Peer half */}
+          {/* AI Peer (coming soon — Dev 3 scope) */}
           <div className="flex-1 flex flex-col items-center justify-center border-b border-border">
             <span className="text-sm font-medium text-foreground">AI Peer</span>
             <span className="text-xs text-muted-foreground mt-1">(coming soon)</span>
           </div>
-          {/* Terminal half */}
-          <div className="flex-1 flex flex-col items-center justify-center">
-            <span className="text-sm font-medium text-foreground">Terminal</span>
-            <span className="text-xs text-muted-foreground mt-1">(coming soon)</span>
+          {/* Terminal Panel — wired to Express Socket.io server (port 3002) */}
+          <div className="flex-1 min-h-0">
+            {socket ? (
+              <TerminalPanel projectId={projectId} socket={socket} />
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center">
+                <span className="text-sm font-medium text-foreground">Terminal</span>
+                <span className="text-xs text-muted-foreground mt-1">Connecting...</span>
+              </div>
+            )}
           </div>
         </div>
       </div>

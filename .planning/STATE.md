@@ -1,46 +1,53 @@
 ---
 gsd_state_version: 1.0
 milestone: v1.1
-milestone_name: Collaborative Editor Core
-status: unknown
-stopped_at: Completed 08-01-PLAN.md
-last_updated: "2026-03-29T06:15:27.390Z"
+milestone_name: Both milestones complete — Collaborative Editor Core (Dev 1) + Sandbox Execution Engine (Dev 2)
+status: complete
+stopped_at: Merged feat-collab (phases 5-8) and feat-sandbox (phases 9-14) to main
+last_updated: "2026-03-29T08:32:32.834Z"
+last_activity: 2026-03-29
 progress:
-  total_phases: 4
-  completed_phases: 4
-  total_plans: 11
-  completed_plans: 11
+  total_phases: 11
+  completed_phases: 11
+  total_plans: 27
+  completed_plans: 27
+  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-03-28)
+See: .planning/PROJECT.md (updated 2026-03-29)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Phase 08 — dashboard-and-project-management
+**Current focus:** Both v1.1 milestones complete and merged to main. Next: Dev 3 AI peer milestone.
 
 ## Current Position
 
-Phase: 08 (dashboard-and-project-management) — EXECUTING
-Plan: 1 of 2
+Phase: All complete (Phase 14 was the last executed phase)
+Plan: All plans complete
+Status: Both milestones delivered — merged to main 2026-03-29
+
+Branches merged:
+- feat-collab (Dev 1): Phases 5-8 — Auth, Hocuspocus, Monaco editor, dashboard
+- feat-sandbox (Dev 2): Phases 9-14 — Sandbox images, Docker execution, Express/Socket.io, terminal
+
+Progress: [##########] 100%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 5 (Phase 1)
-- Average duration: ~3 min/plan
-- Total execution time: ~15 min (Phase 1)
+- Total plans completed: 27 across both milestones
+- Average duration: ~3 min/plan (Phase 1); variable per plan (Phases 5-14)
+- Total execution time: multiple sessions
 
 **By Phase:**
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
 | Phase 1 (v1.0) | 5 | ~15 min | ~3 min |
-
-*Updated after each plan completion*
 | Phase 05-auth-foundation-and-ws-token-bridge P01 | 15 | 2 tasks | 13 files |
 | Phase 05-auth-foundation-and-ws-token-bridge P02 | 2 | 2 tasks | 5 files |
 | Phase 05-auth-foundation-and-ws-token-bridge P03 | 5 | 1 task | 1 file |
@@ -51,6 +58,22 @@ Plan: 1 of 2
 | Phase 07 P04 | 2 | 1 tasks | 4 files |
 | Phase 08 P02 | 1 | 1 tasks | 1 files |
 | Phase 08-dashboard-and-project-management P01 | 3 | 2 tasks | 13 files |
+| Phase 09-sandbox-images-and-socket-contracts P01 | 1m 24s | 2 tasks | 3 files |
+| Phase 09-sandbox-images-and-socket-contracts P02 | 51s | 2 tasks | 1 files |
+| Phase 10 P02 | 111s | 2 tasks | 2 files |
+| Phase 11-container-pool P01 | 2m 41s | 2 tasks | 4 files |
+| Phase 11-container-pool P02 | 3m | 1 tasks | 1 files |
+| Phase 12-express-and-socket-io-server P01 | 89s | 2 tasks | 3 files |
+| Phase 13 P01 | 118s | 2 tasks | 3 files |
+| Phase 13 P02 | 88s | 2 tasks | 3 files |
+| Phase 14 P01 | 1min | 2 tasks | 2 files |
+
+**Recent Trend:**
+
+- Last 5 plans: Phases 12-14 (Dev 2 pipeline completion)
+- Trend: Consistent sub-2min execution per plan
+
+*Updated after each plan completion*
 
 ## Accumulated Context
 
@@ -89,18 +112,39 @@ Plan: 1 of 2
 - [Phase 08-02]: buttonVariants + cn used to style Next.js Link as ghost/icon button — base-ui Button has no asChild prop unlike shadcn Slot pattern
 - [Phase 08]: DashboardHeader split into Server parent + client UserMenu island — signOut server action co-located, DropdownMenu client hooks isolated
 - [Phase 08]: NewProjectDialog uses router.push (not redirect()) — redirect() cannot be called from client components after Server Action resolves
+- [Phase 09]: language: 'node' | 'python' union enforced at compile time for sandbox:run — TypeScript catches unknown languages early
+- [Phase 09]: files: Record<string, string> inline in sandbox:run — no named alias, consistent with Y.Map<Y.Text> string exposure pattern
+- [Phase 09]: Sandbox images use unpinned global installs — freshness > reproducibility for dev sandboxes
+- [Phase 09]: tar-stream@^2.2.0 override in npm overrides field — prevents dockerode transitive v3 resolution that breaks putArchive
+- [Phase 09]: build:sandbox-images is inline sequential docker build in package.json — fails fast, no extra tooling
+- [Phase 10]: pending-${Date.now()} used as pre-creation status ID for creating/error events before container ID available
+- [Phase 10]: ReadonlyRootfs: false explicitly set in HostConfig — required for CodeExecutor.writeFiles() putArchive
+- [Phase 10]: container.stop() errors silently ignored — remove({ force: true }) is the authoritative cleanup action
+- [Phase 11-container-pool]: ContainerPool uses composition over inheritance — private SandboxManager instance
+- [Phase 11-container-pool]: release() accepts language as second param — avoids async Docker inspect call
+- [Phase 11-container-pool]: SANDBOX_POOL_SIZE=1 set at top of integration test file (before imports) to control pool size
+- [Phase 12-express-and-socket-io-server]: io.to(room).emit() for all Socket.io broadcasts — sender must also receive terminal output (not socket.to)
+- [Phase 12-express-and-socket-io-server]: startBashSession uses Tty:true with no demuxStream — TTY mode merges stdout+stderr
+- [Phase 12-express-and-socket-io-server]: SessionEntry.version = Date.now() as stale-stream guard for concurrent sandbox:run replacement
+- [Phase 13]: Async dynamic import of @xterm/xterm inside useEffect — belt-and-suspenders SSR guard even with use client
+- [Phase 13]: sandbox:status listener consolidated to outer useEffect — avoids duplicate subscriptions from async terminal init effect
+- [Phase 13]: Socket state initialized to null — RunButton and TerminalPanel only render when socket is non-null, preventing prop type violations before connection
+- [Phase 13]: io() query param passes projectId for server-side room assignment
+- [Phase 14]: PROJECT_ID = 'sandbox-test' hardcoded constant — no auth, no project lookup for test page
+- [Phase 14]: No auth wrapper on /sandbox-test route — intentional for UAT without session setup
 
 ### Pending Todos
 
-None yet.
+- Post-merge integration testing: UAT-4 (infinite loop timeout) deferred — requires both Dev 1 and Dev 2 features on same branch
+- Dev 3 milestone planning: AI peer (packages/ai-peer) using Anthropic Claude API with Ollama local fallback
 
 ### Blockers/Concerns
 
-- Phase 6: SQLite WAL mode enablement via Hocuspocus onListen hook is not officially documented — validate correct hook against Hocuspocus v3 source before implementation.
-- Phase 7: MonacoBinding destroy + model.dispose() on rapid tab switching has documented edge cases — add two-user rapid tab-switch stress test as Phase 7 acceptance criterion.
+- Phase 4 (future): openDirectConnection() behavior under concurrent AI + human writes is undocumented; a focused research spike is recommended before Phase 4 planning begins.
+- Post-merge: MonacoBinding destroy + model.dispose() on rapid tab switching has documented edge cases — add two-user rapid tab-switch stress test as acceptance criterion when integrating Dev 1 and Dev 2 work.
 
 ## Session Continuity
 
-Last session: 2026-03-29T06:12:16.478Z
-Stopped at: Completed 08-01-PLAN.md
+Last session: 2026-03-29T08:32:32.834Z
+Stopped at: Merged feat-collab (phases 5-8) and feat-sandbox (phases 9-14) to main
 Resume file: None

@@ -1,0 +1,1 @@
+- [itecify repository context](project_itecify_repo.md) — remote URL, default branch, trunk-based dev pattern, conventional commit style, GSD phased workflow

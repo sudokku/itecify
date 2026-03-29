@@ -2,13 +2,37 @@
 
 ## Milestones
 
-- [x] **v1.0 Scaffold** — Phases 1 (shipped 2026-03-28)
-- [ ] **v1.1 Collaborative Editor Core** — Phases 5-8 (in progress)
+- [x] **v1.0 Scaffold** — Phase 1 (shipped 2026-03-28)
+- [x] **v1.1 Collaborative Editor Core** — Phases 5-8 (Dev 1, shipped 2026-03-29)
+- [x] **v1.1 Sandbox Execution Engine** — Phases 9-14 (Dev 2, shipped 2026-03-29)
+
+Both v1.1 milestones ran on parallel branches (feat-collab and feat-sandbox respectively) and have been merged to main as of 2026-03-29.
+
+Phases 2 (Real-Time Collaboration Core consolidated) and 4 (AI Peer Integration) remain as future milestone work. Phase 3 (original Docker Sandbox stub) was superseded by the detailed Phases 9-14 structure.
 
 ## Phases
 
-<details>
-<summary>v1.0 Scaffold (Phase 1) — SHIPPED 2026-03-28</summary>
+**Phase Numbering:**
+- Integer phases (1, 2, 3, 4): Planned milestone work
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+- Phases 5–8: Dev 1 (feat-collab) granular milestone breakdown
+- Phases 9–14: Dev 2 (feat-sandbox) granular milestone breakdown
+
+- [x] **Phase 1: Monorepo Scaffold and Integration Contracts** - Lock the foundation every other package imports from (completed 2026-03-28)
+- [ ] **Phase 2: Real-Time Collaboration Core** - Multi-user editor, auth, presence, and project management (future milestone — superseded by Phases 5-8 for v1.1)
+- [ ] **Phase 4: AI Peer Integration** - AI as a Y.js peer writing directly into the shared document (future milestone)
+- [x] **Phase 5: Auth Foundation and WS Token Bridge** - GitHub OAuth, protected routes, and a verifiable JWT for Hocuspocus (completed 2026-03-28)
+- [x] **Phase 6: Hocuspocus Server** - Production Hocuspocus on port 3001 with JWT auth, SQLite persistence, and Y.Doc seeding (completed 2026-03-28)
+- [x] **Phase 7: Collaborative Editor, File System, and Presence** - Monaco+Y.js real-time editing, file tree CRUD, multi-file tabs, and user presence (completed 2026-03-29)
+- [x] **Phase 8: Dashboard and Project Management** - Login page, project dashboard, creation flow, and editor route entry point (completed 2026-03-29)
+- [x] **Phase 9: Sandbox Images and Socket Contracts** - Build dev-tooled Docker images and add missing socket event types (completed 2026-03-29)
+- [x] **Phase 10: SandboxManager and CodeExecutor** - Container lifecycle management and code execution with streaming (completed 2026-03-29)
+- [x] **Phase 11: Container Pool** - Pre-warmed pool with idle timeout and graceful drain (completed 2026-03-29)
+- [x] **Phase 12: Express and Socket.io Server** - Full event server wiring pool, executor, and all sandbox/terminal events (completed 2026-03-29)
+- [x] **Phase 13: Frontend Terminal Components** - xterm.js terminal panel and Run button integrated into the editor (completed 2026-03-29)
+- [x] **Phase 14: End-to-End Validation** - Standalone test page verifying the full pipeline without auth or editor coupling (completed 2026-03-29)
+
+## Phase Details
 
 ### Phase 1: Monorepo Scaffold and Integration Contracts
 **Goal**: Every workspace builds, imports from packages/shared, and the dev stack starts with a single command
@@ -28,21 +52,6 @@ Plans:
 - [x] 01-03-PLAN.md — Server stubs, Prisma schema, test HTML, Docker images
 - [x] 01-04-PLAN.md — Next.js app with shadcn/ui and route groups
 - [x] 01-05-PLAN.md — Integration wiring (npm install, workspace verification)
-
-</details>
-
-### v1.1 Collaborative Editor Core (In Progress)
-
-**Milestone Goal:** Deliver the full collaborative code editor experience — Hocuspocus backend, Monaco+Y.js editor, file system, auth, and presence — as Dev 1's independent scope.
-
-**Phase Numbering Note:** Phases 2-4 from the original roadmap are superseded by this granular breakdown (Phases 5-8). Phases 2-4 coverage for Dev 2 (sandbox/terminal) and Dev 3 (AI peer) will be roadmapped in their respective milestones.
-
-- [x] **Phase 5: Auth Foundation and WS Token Bridge** - GitHub OAuth, protected routes, and a verifiable JWT for Hocuspocus (completed 2026-03-28)
-- [x] **Phase 6: Hocuspocus Server** - Production Hocuspocus on port 3001 with JWT auth, SQLite persistence, and Y.Doc seeding (completed 2026-03-28)
-- [x] **Phase 7: Collaborative Editor, File System, and Presence** - Monaco+Y.js real-time editing, file tree CRUD, multi-file tabs, and user presence (completed 2026-03-29)
-- [x] **Phase 8: Dashboard and Project Management** - Login page, project dashboard, creation flow, and editor route entry point (completed 2026-03-29)
-
-## Phase Details
 
 ### Phase 5: Auth Foundation and WS Token Bridge
 **Goal**: Users can authenticate via GitHub OAuth and the application can issue a short-lived JWT that Hocuspocus can verify
@@ -105,18 +114,123 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 08-01-PLAN.md — Dashboard page, project CRUD, header with user menu, root redirect
-- [ ] 08-02-PLAN.md — Editor header: home button and copy-link sharing
+- [x] 08-01-PLAN.md — Dashboard page, project CRUD, header with user menu, root redirect
+- [x] 08-02-PLAN.md — Editor header: home button and copy-link sharing
+
+### Phase 9: Sandbox Images and Socket Contracts
+**Goal**: Both sandbox Docker images are buildable with full dev tooling and all socket event types needed by the execution pipeline are defined in shared contracts
+**Depends on**: Phase 1
+**Requirements**: IMG-03, IMG-04, INFRA-08, SHARED-06, SHARED-07
+**Success Criteria** (what must be TRUE):
+  1. `npm run build:sandbox-images` from the monorepo root builds both `itecify/node-sandbox` (with typescript, tsx, nodemon) and `itecify/python-sandbox` (with ipython, black, ruff, numpy, requests) with no errors
+  2. Both images start an interactive bash shell when run with `docker run -it itecify/node-sandbox` and `docker run -it itecify/python-sandbox` — no file-run CMD
+  3. TypeScript compilation across server and web workspaces succeeds after the socket-events.ts additions — `sandbox:run`, `sandbox:stop`, `terminal:resize` (client->server) and `sandbox:error` (server->client) are type-checked with no `any` casts
+  4. The `tar-stream@^2.2.0` override is present in root package.json and `npm ls tar-stream` confirms no v3 is resolved anywhere in the dependency tree
+**Plans**: 2 plans
+
+Plans:
+- [x] 09-01-PLAN.md — Upgrade sandbox Docker images with dev tooling and add build script
+- [x] 09-02-PLAN.md — Extend socket event contracts with sandbox execution events
+
+### Phase 10: SandboxManager and CodeExecutor
+**Goal**: A project can acquire a Docker container with enforced resource limits, write files into it, execute code, and stream stdout/stderr back — all verifiable without a running pool or socket server
+**Depends on**: Phase 9
+**Requirements**: SBOX-01, SBOX-02, SBOX-03, SBOX-04, SBOX-05
+**Success Criteria** (what must be TRUE):
+  1. A container created via `SandboxManager.create('node')` has 256MB memory, 0.5 CPU, 100 PIDs, no network access, and all Linux capabilities dropped — verifiable via `docker inspect`
+  2. Files written via `executor.writeFiles()` appear at the correct paths inside the container with uid:gid 1000:1000
+  3. Running a Node.js script via `executor.executeWithTimeout()` streams stdout and stderr as separate chunks to the caller within 500ms of first output
+  4. A script that runs longer than 30 seconds is killed and the caller receives a timeout signal — the container itself continues running
+  5. Calling `SandboxManager.destroy(containerId)` stops and removes the container; sandbox status events (`creating`, `running`, `idle`, `stopped`, `error`) are emitted at the correct lifecycle transitions
+**Plans**: 3 plans
+
+Plans:
+- [x] 10-01-PLAN.md — Scaffold dependencies and sandbox type contracts
+- [x] 10-02-PLAN.md — SandboxManager container lifecycle with HostConfig lockdown
+- [x] 10-03-PLAN.md — CodeExecutor file injection and streaming execution
+
+### Phase 11: Container Pool
+**Goal**: The server pre-warms containers at startup and allocates them to projects within sub-500ms, with idle containers returned automatically and all containers drained cleanly on shutdown
+**Depends on**: Phase 10
+**Requirements**: SBOX-06, SBOX-07
+**Success Criteria** (what must be TRUE):
+  1. Server startup pre-warms `SANDBOX_POOL_SIZE` containers per language (default 2); `pool.acquire('node')` returns a container without waiting for a Docker create call
+  2. Acquiring the last container from the pool while a second `acquire()` is in flight queues the second caller; it resolves within 10 seconds or rejects with a `sandbox:status -> 'error'` event — never deadlocks
+  3. A container returned to the pool via `pool.release()` is destroyed and replaced after 15 minutes of idle time — verified by observing the container list via `docker ps`
+  4. Calling `pool.drain()` stops and removes all pool containers and resolves the returned promise — no containers remain in `docker ps` after drain
+  5. Zombie containers left from a previous server crash are cleaned up on startup — the sweeper removes any container with the `itecify-sandbox` label that is not tracked in the current pool
+**Plans**: 2 plans
+
+Plans:
+- [x] 11-01-PLAN.md — ContainerPool class with pool lifecycle, waiter queue, idle timers, and sweeper
+- [x] 11-02-PLAN.md — Integration test validating all pool success criteria against Docker
+
+### Phase 12: Express and Socket.io Server
+**Goal**: The port 3002 server handles all sandbox and terminal socket events, maps project rooms to container leases, and cleans up containers when clients disconnect
+**Depends on**: Phase 11, Phase 9
+**Requirements**: SRV-02
+**Success Criteria** (what must be TRUE):
+  1. A Socket.io client connecting to port 3002 from localhost:3000 completes the handshake without a CORS error in the browser console
+  2. Emitting `sandbox:run` with a projectId, files map, entrypoint, and language causes the server to acquire a pool container, write the files, execute the entry point, and stream `terminal:output` events back — all within the same Socket.io room (`project:${projectId}`)
+  3. Two browser tabs in the same project room both receive every `terminal:output` event — collaborative pairs share one execution stream
+  4. Closing the browser tab that initiated a sandbox session causes the container to be stopped and returned to the pool within 5 seconds — no orphaned containers remain
+  5. Emitting `terminal:input` sends the keystroke to the container's persistent bash session; the response arrives as a `terminal:output` event — Ctrl+C terminates a running process without killing the container
+**Plans**: 1 plan
+
+Plans:
+- [x] 12-01-PLAN.md — Express + Socket.io server with sandbox and terminal event handlers
+
+### Phase 13: Frontend Terminal Components
+**Goal**: The editor view includes a working xterm.js terminal connected to the running container and a Run button that detects language and triggers execution
+**Depends on**: Phase 12
+**Requirements**: TERM-01, TERM-02, TERM-03, TERM-04, TERM-05
+**Success Criteria** (what must be TRUE):
+  1. The terminal panel renders in the editor with VS Dark theme, status bar showing sandbox state, and no SSR crash or `window is not defined` error in the Next.js build log
+  2. Typing into the terminal sends `terminal:input` events to the server; output from the container appears in the terminal within one render cycle — the session is bidirectional, not read-only
+  3. Toggling the terminal panel with its show/hide control preserves the xterm.js instance and all prior output — no re-initialization occurs
+  4. The terminal panel resizes correctly when the browser window is resized — `fitAddon.fit()` fires and `terminal:resize` is emitted; no clipped or overflowing text
+  5. Clicking Run on a `.ts` file triggers `tsx`, on a `.js`/`.mjs` file triggers `node`, on a `.py` file triggers `python3`; the Run button is disabled for the duration of execution and re-enables when `sandbox:status -> 'idle'` is received
+**Plans**: 2 plans
+
+Plans:
+- [x] 13-01-PLAN.md — Install xterm.js/socket.io-client and build TerminalPanel component
+- [x] 13-02-PLAN.md — RunButton component, EditorShell wiring, and SSR build verification
+
+**UI hint**: yes
+
+### Phase 14: End-to-End Validation
+**Goal**: The full pipeline from pool acquire through file sync, code execution, and streaming output is verifiable in a standalone page without auth, Monaco, or Hocuspocus coupling
+**Depends on**: Phase 13
+**Requirements**: (validates SBOX-02 end-to-end; no new requirements)
+**Success Criteria** (what must be TRUE):
+  1. Navigating to `/sandbox-test` loads a page with a language selector, file content textarea, Run button, and xterm.js terminal — no login required
+  2. Submitting a Node.js `console.log('hello')` script via the test page causes `hello` to appear in the terminal within 2 seconds and the sandbox status to return to `idle`
+  3. Submitting a Python `print('hello')` script produces the same observable behavior with the Python image
+  4. Submitting a script with an infinite loop is terminated after 30 seconds with a visible timeout message in the terminal — the page remains usable after the timeout
+**Plans**: 1 plan
+
+Plans:
+- [x] 14-01-PLAN.md — /sandbox-test page for end-to-end validation
+
+**UI hint**: yes
 
 ## Progress
 
 **Execution Order:**
-Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phase 6. Phase 8 depends on Phase 5 and can run in parallel with Phases 6-7.
+Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phase 6. Phase 8 depends on Phase 5 and can run in parallel with Phases 6-7 (Dev 1 branch). Phase 9 starts Dev 2 branch. Phases 10 and 11 build the server-side pipeline in series. Phase 12 wires the socket server. Phase 13 delivers the frontend. Phase 14 validates end-to-end. Phases 2 and 4 are future milestone work.
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. Monorepo Scaffold and Integration Contracts | v1.0 | 5/5 | Complete | 2026-03-28 |
-| 5. Auth Foundation and WS Token Bridge | v1.1 | 3/3 | Complete | 2026-03-28 |
-| 6. Hocuspocus Server | v1.1 | 2/2 | Complete | 2026-03-28 |
-| 7. Collaborative Editor, File System, and Presence | v1.1 | 4/4 | Complete | 2026-03-29 |
-| 8. Dashboard and Project Management | 2/2 | Complete   | 2026-03-29 | - |
+| 5. Auth Foundation and WS Token Bridge | v1.1 Dev 1 | 3/3 | Complete | 2026-03-28 |
+| 6. Hocuspocus Server | v1.1 Dev 1 | 2/2 | Complete | 2026-03-28 |
+| 7. Collaborative Editor, File System, and Presence | v1.1 Dev 1 | 4/4 | Complete | 2026-03-29 |
+| 8. Dashboard and Project Management | v1.1 Dev 1 | 2/2 | Complete | 2026-03-29 |
+| 9. Sandbox Images and Socket Contracts | v1.1 Dev 2 | 2/2 | Complete | 2026-03-29 |
+| 10. SandboxManager and CodeExecutor | v1.1 Dev 2 | 3/3 | Complete | 2026-03-29 |
+| 11. Container Pool | v1.1 Dev 2 | 2/2 | Complete | 2026-03-29 |
+| 12. Express and Socket.io Server | v1.1 Dev 2 | 1/1 | Complete | 2026-03-29 |
+| 13. Frontend Terminal Components | v1.1 Dev 2 | 2/2 | Complete | 2026-03-29 |
+| 14. End-to-End Validation | v1.1 Dev 2 | 1/1 | Complete | 2026-03-29 |
+| 2. Real-Time Collaboration Core | Future | 0/? | Future milestone | - |
+| 4. AI Peer Integration | Future | 0/? | Future milestone | - |
