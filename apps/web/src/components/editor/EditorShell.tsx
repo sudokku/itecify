@@ -131,8 +131,9 @@ export default function EditorShell({ projectId }: EditorShellProps) {
             onAddFile={addFile}
             onRenameFile={renameFile}
             onDeleteFile={id => {
-              const { deletedPaths } = deleteFile(id)
-              deletedPaths.forEach(p => closeTabByPath(p))
+              const result = deleteFile(id)
+              result.deletedPaths.forEach(p => closeTabByPath(p))
+              return result
             }}
           />
         </div>
