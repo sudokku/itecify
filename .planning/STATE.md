@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Collaborative Editor Core
 status: unknown
-stopped_at: Completed 07-01-PLAN.md
-last_updated: "2026-03-29T00:54:03.532Z"
+stopped_at: Completed 07-02-PLAN.md
+last_updated: "2026-03-29T00:57:08Z"
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 8
-  completed_plans: 6
+  completed_plans: 7
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-03-28)
 ## Current Position
 
 Phase: 07 (collaborative-editor-file-system-and-presence) — EXECUTING
-Plan: 1 of 3
+Plan: 2 of 3
 
 ## Performance Metrics
 
@@ -73,6 +73,10 @@ Plan: 1 of 3
 - [Phase 07]: Token-as-function for HocuspocusProvider: prevents stale JWT on reconnect — function called on each (re)connect cycle
 - [Phase 07]: AI_PEER_COLOR_INDEX = 5 (Violet #8b5cf6) reserved in cursor palette — matches AI_PEER.COLOR constant in packages/shared
 - [Phase 07]: Sonner Toaster placed inside Providers wrapper in root layout — ensures theme context available for toast customization
+- [Phase 07 Plan 02]: switchingRef boolean guard in CollaborativeEditor prevents stale MonacoBinding from rapid tab switching (doubled chars / orphaned Y.Text listeners)
+- [Phase 07 Plan 02]: Model cache survives tab close — fast re-open without Y.Text re-init; only view state cleared on close
+- [Phase 07 Plan 02]: CSS.escape on user.name in EditorCursorStyles prevents XSS via awareness content injection
+- [Phase 07 Plan 02]: itecify-dark Monaco theme: bg #09090b, gutter #0f0f12, lineHighlight #18181b, selection #6366f140, cursor #e4e4e7
 
 ### Pending Todos
 
@@ -85,6 +89,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-29T00:54:03.529Z
-Stopped at: Completed 07-01-PLAN.md
+Last session: 2026-03-29T00:57:08Z
+Stopped at: Completed 07-02-PLAN.md
 Resume file: None

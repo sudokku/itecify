@@ -46,7 +46,7 @@
 
 ### Real-Time Collaboration
 
-- [ ] **COLLAB-01**: Multiple users can open the same project and edit code simultaneously in a shared Monaco Editor
+- [x] **COLLAB-01**: Multiple users can open the same project and edit code simultaneously in a shared Monaco Editor
 - [x] **COLLAB-02**: Code changes are synchronized in real time via Y.js CRDT on Hocuspocus (port 3001)
 - [x] **COLLAB-03**: Y.Doc persists to SQLite via Hocuspocus extension so sessions survive server restart
 - [x] **COLLAB-04**: Each file in the project maps to a `Y.Text` entry in `Y.Map("files")` keyed by filename
@@ -56,8 +56,8 @@
 
 ### Presence
 
-- [ ] **PRES-01**: Each connected user's cursor position and selection is visible to all other users in the editor
-- [ ] **PRES-02**: Each user's presence is displayed with a name label and distinct color
+- [x] **PRES-01**: Each connected user's cursor position and selection is visible to all other users in the editor
+- [x] **PRES-02**: Each user's presence is displayed with a name label and distinct color
 - [ ] **PRES-03**: User presence is cleaned up (awareness state set to null) on tab close or disconnect
 
 ### Sandbox Execution
@@ -95,9 +95,9 @@
 ### Frontend Shell
 
 - [x] **UI-01**: Next.js 15 app uses App Router with route groups: `(auth)`, `(dashboard)`, `editor/[id]`
-- [ ] **UI-02**: Monaco Editor is loaded via `dynamic(..., { ssr: false })` inside a `'use client'` component
+- [x] **UI-02**: Monaco Editor is loaded via `dynamic(..., { ssr: false })` inside a `'use client'` component
 - [x] **UI-03**: shadcn/ui is initialized with at least Button and Card components
-- [ ] **UI-04**: Editor layout renders three panels: file tree (left), Monaco editor (center), AI panel + terminal (right/bottom)
+- [x] **UI-04**: Editor layout renders three panels: file tree (left), Monaco editor (center), AI panel + terminal (right/bottom)
 - [ ] **UI-05**: File tabs across editor top — open multiple files, active tab highlighted, close per tab
 - [ ] **UI-06**: File tree context menu with rename, delete, duplicate
 
@@ -204,20 +204,20 @@
 | PROJ-03 | Phase 8 | Pending |
 | PROJ-04 | Phase 8 | Pending |
 | PROJ-05 | Phase 8 | Pending |
-| COLLAB-01 | Phase 7 | Pending |
+| COLLAB-01 | Phase 7 | Complete |
 | COLLAB-02 | Phase 6 | Complete |
 | COLLAB-03 | Phase 6 | Complete |
 | COLLAB-04 | Phase 6 | Complete |
 | COLLAB-05 | Phase 6 | Complete |
 | COLLAB-06 | Phase 7 | Pending |
 | COLLAB-07 | Phase 6 | Complete |
-| PRES-01 | Phase 7 | Pending |
-| PRES-02 | Phase 7 | Pending |
+| PRES-01 | Phase 7 | Complete |
+| PRES-02 | Phase 7 | Complete |
 | PRES-03 | Phase 7 | Pending |
 | SRV-01 | Phase 6 | Complete |
 | SRV-02 | Phase TBD (Dev 2 milestone) | Pending |
-| UI-02 | Phase 7 | Pending |
-| UI-04 | Phase 7 | Pending |
+| UI-02 | Phase 7 | Complete |
+| UI-04 | Phase 7 | Complete |
 | UI-05 | Phase 7 | Pending |
 | UI-06 | Phase 7 | Pending |
 | INTG-01 | Phase 7 | Complete |
