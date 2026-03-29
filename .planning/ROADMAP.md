@@ -255,7 +255,10 @@ Plans:
   2. Calling `OllamaProvider.generate()` when Ollama is not running returns an `'unavailable'` status within 2 seconds without crashing the server process — the availability probe result is cached and reused
   3. Importing `generatePrompt`, `fixPrompt`, and `explainPrompt` from `packages/ai-peer` and calling each with a code string longer than 8000 characters produces a prompt where the code parameter is truncated to exactly 8000 characters
   4. `GET /api/ai/status` returns a JSON object listing each provider with its current availability status — the response reflects a real Ollama probe result, not a hardcoded value
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+- [ ] 16-01-PLAN.md — AnthropicProvider, prompt templates, AIProviderError, and GET /api/ai/status endpoint
 
 ### Phase 17: AIPeer, PeerManager, and Express AI Routes
 **Goal**: The server creates a server-side Y.js peer per project room that appears in the editor presence bar, manages its lifecycle lazily, and exposes both HTTP and Socket.io endpoints for triggering AI suggestions
@@ -314,7 +317,7 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | 13. Frontend Terminal Components | v1.1 Dev 2 | 2/2 | Complete | 2026-03-29 |
 | 14. End-to-End Validation | v1.1 Dev 2 | 1/1 | Complete | 2026-03-29 |
 | 15. Shared Contracts and Package Installation | v1.2 Dev 3 | 0/1 | Complete    | 2026-03-29 |
-| 16. AI Service Layer | v1.2 Dev 3 | 0/? | Not started | - |
+| 16. AI Service Layer | v1.2 Dev 3 | 0/1 | Not started | - |
 | 17. AIPeer, PeerManager, and Express AI Routes | v1.2 Dev 3 | 0/? | Not started | - |
 | 18. Frontend AI Panel | v1.2 Dev 3 | 0/? | Not started | - |
 | 19. Standalone AI Test Page | v1.2 Dev 3 | 0/? | Not started | - |
