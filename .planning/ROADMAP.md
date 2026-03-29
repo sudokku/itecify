@@ -114,7 +114,11 @@ Plans:
   3. A container returned to the pool via `pool.release()` is destroyed and replaced after 15 minutes of idle time — verified by observing the container list via `docker ps`
   4. Calling `pool.drain()` stops and removes all pool containers and resolves the returned promise — no containers remain in `docker ps` after drain
   5. Zombie containers left from a previous server crash are cleaned up on startup — the sweeper removes any container with the `itecify-sandbox` label that is not tracked in the current pool
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 11-01-PLAN.md — ContainerPool class with pool lifecycle, waiter queue, idle timers, and sweeper
+- [ ] 11-02-PLAN.md — Integration test validating all pool success criteria against Docker
 
 ### Phase 12: Express and Socket.io Server
 **Goal**: The port 3002 server handles all sandbox and terminal socket events, maps project rooms to container leases, and cleans up containers when clients disconnect
@@ -166,7 +170,7 @@ Phase 9 starts v1.1 (Dev 2 branch). Phases 10 and 11 build the server-side pipel
 | 5–8. (Reserved — Dev 1 collaboration branch) | — | Parallel branch | - |
 | 9. Sandbox Images and Socket Contracts | 2/2 | In Progress | - |
 | 10. SandboxManager and CodeExecutor | 3/3 | Complete    | 2026-03-29 |
-| 11. Container Pool | 0/? | Not started | - |
+| 11. Container Pool | 0/2 | Not started | - |
 | 12. Express and Socket.io Server | 0/? | Not started | - |
 | 13. Frontend Terminal Components | 0/? | Not started | - |
 | 14. End-to-End Validation | 0/? | Not started | - |
