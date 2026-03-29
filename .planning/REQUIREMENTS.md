@@ -103,7 +103,7 @@
 
 ### Integration
 
-- [ ] **INTG-01**: `getCurrentFileContent(ydoc, filePath)` utility exported for Dev 2 sandbox integration
+- [x] **INTG-01**: `getCurrentFileContent(ydoc, filePath)` utility exported for Dev 2 sandbox integration
 
 ### Server Shell
 
@@ -220,7 +220,7 @@
 | UI-04 | Phase 7 | Pending |
 | UI-05 | Phase 7 | Pending |
 | UI-06 | Phase 7 | Pending |
-| INTG-01 | Phase 7 | Pending |
+| INTG-01 | Phase 7 | Complete |
 | SBOX-01 | Phase TBD (Dev 2 milestone) | Pending |
 | SBOX-02 | Phase TBD (Dev 2 milestone) | Pending |
 | SBOX-03 | Phase TBD (Dev 2 milestone) | Pending |

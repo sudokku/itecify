@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Collaborative Editor Core
 status: unknown
-stopped_at: Phase 7 context gathered
-last_updated: "2026-03-29T00:08:15.543Z"
+stopped_at: Completed 07-01-PLAN.md
+last_updated: "2026-03-29T00:54:03.532Z"
 progress:
   total_phases: 4
   completed_phases: 2
-  total_plans: 5
-  completed_plans: 5
+  total_plans: 8
+  completed_plans: 6
 ---
 
 # Project State
@@ -19,12 +19,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-28)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Phase 06 — hocuspocus-server
+**Current focus:** Phase 07 — collaborative-editor-file-system-and-presence
 
 ## Current Position
 
-Phase: 06 (hocuspocus-server) — EXECUTING
-Plan: 1 of 2
+Phase: 07 (collaborative-editor-file-system-and-presence) — EXECUTING
+Plan: 1 of 3
 
 ## Performance Metrics
 
@@ -46,6 +46,7 @@ Plan: 1 of 2
 | Phase 05-auth-foundation-and-ws-token-bridge P03 | 5 | 1 task | 1 file |
 | Phase 06 P01 | 2 | 2 tasks | 5 files |
 | Phase 06-hocuspocus-server P02 | 1 | 1 tasks | 1 files |
+| Phase 07-collaborative-editor-file-system-and-presence P01 | 10 | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -69,6 +70,9 @@ Plan: 1 of 2
 - [Phase 06]: tsconfig ignoreDeprecations:6.0 added to suppress TypeScript 6.x moduleResolution:node deprecation error in apps/server
 - [Phase 06]: onUpgrade hook placed before onAuthenticate: transport layer rejects bare connections, protocol layer remains defense-in-depth
 - [Phase 06]: throw undefined (not throw new Error) in onUpgrade: falsy suppresses Hocuspocus handleUpgrade without process-level uncaught exception
+- [Phase 07]: Token-as-function for HocuspocusProvider: prevents stale JWT on reconnect — function called on each (re)connect cycle
+- [Phase 07]: AI_PEER_COLOR_INDEX = 5 (Violet #8b5cf6) reserved in cursor palette — matches AI_PEER.COLOR constant in packages/shared
+- [Phase 07]: Sonner Toaster placed inside Providers wrapper in root layout — ensures theme context available for toast customization
 
 ### Pending Todos
 
@@ -81,6 +85,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-29T00:08:15.540Z
-Stopped at: Phase 7 context gathered
-Resume file: .planning/phases/07-collaborative-editor-file-system-and-presence/07-CONTEXT.md
+Last session: 2026-03-29T00:54:03.529Z
+Stopped at: Completed 07-01-PLAN.md
+Resume file: None
