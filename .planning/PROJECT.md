@@ -10,7 +10,7 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 
 ## Current Milestone: v1.1 Sandbox Execution Engine
 
-**Current State:** Phase 12 complete — Express + Socket.io server on port 3002 wired with all sandbox/terminal event handlers. Entrypoint runs through bash session for full Ctrl+C support. Next: Phase 13 frontend terminal components.
+**Current State:** Phase 13 complete — Frontend terminal components built: TerminalPanel (xterm.js, VS Dark, bidirectional socket I/O, resize-safe), RunButton (language detection, sandbox:run), EditorShell (socket lifecycle, SSR-safe dynamic import). Editor page wired. Build clean. Next: Phase 14 end-to-end validation.
 
 **Goal:** Build the complete Docker sandbox execution pipeline — from container lifecycle management through real-time bidirectional terminal I/O — producing a drop-in Terminal component for Dev 1 and sandbox:error events for Dev 3's AI fix flow.
 
@@ -47,7 +47,8 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 - [x] Node.js sandbox image ships with typescript, tsx, nodemon globally installed — *Validated in Phase 09*
 - [x] Python sandbox image ships with ipython, black, ruff, numpy, requests installed — *Validated in Phase 09*
 - [x] Root `build:sandbox-images` script builds itecify/node-sandbox and itecify/python-sandbox — *Validated in Phase 09*
-- [ ] Run button component with language detection (JS/TS/MJS → node, .py → python), file sync → execute
+- [x] Run button component with language detection (JS/TS/MJS → node, .py → python), sandbox:run emission — *Validated in Phase 13: frontend-terminal-components*
+- [x] Terminal React component: xterm.js with fit + web-links addons, VS Dark theme, show/hide without destroying instance — *Validated in Phase 13: frontend-terminal-components*
 - [ ] AI peer (packages/ai-peer) using Anthropic Claude API with Ollama local fallback
 - [ ] PostgreSQL + Prisma schema (User, Project, Session models)
 - [ ] NextAuth.js v5 authentication with GitHub OAuth
@@ -119,4 +120,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-29 — Phase 12 complete: Express + Socket.io server on port 3002 with all sandbox/terminal events, CORS, and bash session execution verified*
+*Last updated: 2026-03-29 2026-03-29 — Phase 12 complete: Express + Socket.io server on port 3002 with all sandbox/terminal events, CORS, and bash session execution verified*
