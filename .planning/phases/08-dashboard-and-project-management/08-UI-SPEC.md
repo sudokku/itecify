@@ -54,9 +54,11 @@ Exceptions:
 | Body | 14px (text-sm) | 400 (normal) | 1.5 | Card metadata, dates, secondary labels |
 | Label | 16px (text-base) | 400 (normal) | 1.5 | Form inputs, button labels, nav links |
 | Heading | 20px (text-xl) | 600 (semibold) | 1.2 | Page title "My Projects", dialog title |
-| Display | 24px (text-2xl) | 700 (bold) | 1.2 | Wordmark "iTECify" — matches login page CardTitle |
+| Display | 24px (text-2xl) | 600 (semibold) | 1.2 | Wordmark "iTECify" — use font-semibold (not font-bold) |
 
-Source: login page.tsx establishes `text-2xl font-bold` for wordmark, `text-sm` for tagline. EditorShell.tsx uses `text-base font-semibold` for project name in top bar.
+Weights used: 400 (normal) and 600 (semibold) only. No 700 (bold) weight anywhere in this phase.
+
+Source: login page.tsx establishes `text-2xl font-bold` for wordmark — overridden here to `font-semibold` to comply with the 2-weight constraint. EditorShell.tsx uses `text-base font-semibold` for project name in top bar.
 
 ---
 
@@ -75,7 +77,7 @@ All values reference the dark mode CSS variables from globals.css (.dark block):
 
 Accent reserved for:
 1. "New Project" primary CTA button (variant="default" in shadcn/ui maps to --primary fill)
-2. "Create Project" submit button inside the modal dialog
+2. "Create project" submit button inside the modal dialog
 3. Active/focus ring on the project name input field (--ring)
 
 Accent is NOT used for: card backgrounds, avatar borders, date text, nav links, or any other interactive element.
@@ -90,7 +92,7 @@ Existing shadcn/ui components available — no new installs required:
 
 | Component | File | Used For |
 |-----------|------|----------|
-| Button | components/ui/button.tsx | "New Project" CTA, "Create Project" submit, avatar dropdown trigger, "Copy Link" editor button |
+| Button | components/ui/button.tsx | "New Project" CTA, "Create project" submit, avatar dropdown trigger, "Copy Link" editor button |
 | Card, CardHeader, CardContent, CardTitle, CardDescription | components/ui/card.tsx | Project cards in grid, empty state card |
 | Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter | components/ui/dialog.tsx | "New Project" modal |
 | Input | components/ui/input.tsx | Project name field inside dialog |
@@ -163,7 +165,7 @@ DialogContent max-w-sm:
     Label + Input: project name, autoFocus, maxLength=100
     error text (text-sm text-destructive) if validation fails
   DialogFooter:
-    Button variant="outline": "Cancel"
+    Button variant="outline": "Never mind"
     Button variant="default": "Create project" (disabled while submitting)
 ```
 
@@ -231,7 +233,7 @@ Two additions to the existing EditorShell top bar:
 | Dialog input label | Project name |
 | Dialog input placeholder | e.g. my-api-server |
 | Dialog submit button | Create project |
-| Dialog cancel button | Cancel |
+| Dialog cancel button | Never mind |
 | Empty state heading | No projects yet |
 | Empty state body | Create your first project to get started. |
 | Empty state CTA | Create Project |
