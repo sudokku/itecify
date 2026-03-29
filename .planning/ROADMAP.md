@@ -74,7 +74,7 @@ Plans:
 
 Plans:
 - [x] 06-01-PLAN.md — Hocuspocus server with JWT auth, SQLite persistence, and Y.Doc seeding
-- [ ] 06-02-PLAN.md — Transport-level JWT gate via onUpgrade hook (gap closure)
+- [x] 06-02-PLAN.md — Transport-level JWT gate via onUpgrade hook (gap closure)
 
 ### Phase 7: Collaborative Editor, File System, and Presence
 **Goal**: Multiple users simultaneously editing the same project see each other's cursors, can create and navigate files via a shared file tree, and the editor layout provides structural placeholder panels for the terminal and AI peer
@@ -92,7 +92,7 @@ Plans:
 - [x] 07-01-PLAN.md — Foundation: dependencies, shared utility, provider hook, color palette, Sonner
 - [x] 07-02-PLAN.md — Editor page, EditorShell layout, CollaborativeEditor with MonacoBinding, cursor styles
 - [x] 07-03-PLAN.md — File tree CRUD, tab bar, presence bar, EditorShell integration wiring
-- [ ] 07-04-PLAN.md — Add Duplicate to file tree context menu (gap closure)
+- [x] 07-04-PLAN.md — Add Duplicate to file tree context menu (gap closure)
 
 ### Phase 8: Dashboard and Project Management
 **Goal**: Authenticated users can create and manage projects from a dashboard and navigate to the editor, giving the application a complete entry-point flow
@@ -102,7 +102,11 @@ Plans:
   1. User can create a project with a name from the dashboard; the project appears in the project list immediately and is persisted in PostgreSQL
   2. User can click a project card to open the editor at `/editor/[id]`
   3. User can copy the editor URL and share it; another authenticated user opening the link lands directly in the same project room
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 08-01-PLAN.md — Dashboard page, project CRUD, header with user menu, root redirect
+- [ ] 08-02-PLAN.md — Editor header: home button and copy-link sharing
 
 ## Progress
 
@@ -113,6 +117,6 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 |-------|-----------|----------------|--------|-----------|
 | 1. Monorepo Scaffold and Integration Contracts | v1.0 | 5/5 | Complete | 2026-03-28 |
 | 5. Auth Foundation and WS Token Bridge | v1.1 | 3/3 | Complete | 2026-03-28 |
-| 6. Hocuspocus Server | 2/2 | Complete   | 2026-03-28 | - |
-| 7. Collaborative Editor, File System, and Presence | 4/4 | Complete   | 2026-03-29 | - |
-| 8. Dashboard and Project Management | v1.1 | 0/? | Not started | - |
+| 6. Hocuspocus Server | v1.1 | 2/2 | Complete | 2026-03-28 |
+| 7. Collaborative Editor, File System, and Presence | v1.1 | 4/4 | Complete | 2026-03-29 |
+| 8. Dashboard and Project Management | v1.1 | 0/2 | Not started | - |
