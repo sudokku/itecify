@@ -40,7 +40,7 @@ Plans:
 - [x] **Phase 5: Auth Foundation and WS Token Bridge** - GitHub OAuth, protected routes, and a verifiable JWT for Hocuspocus (completed 2026-03-28)
 - [x] **Phase 6: Hocuspocus Server** - Production Hocuspocus on port 3001 with JWT auth, SQLite persistence, and Y.Doc seeding (completed 2026-03-28)
 - [x] **Phase 7: Collaborative Editor, File System, and Presence** - Monaco+Y.js real-time editing, file tree CRUD, multi-file tabs, and user presence (completed 2026-03-29)
-- [ ] **Phase 8: Dashboard and Project Management** - Login page, project dashboard, creation flow, and editor route entry point
+- [x] **Phase 8: Dashboard and Project Management** - Login page, project dashboard, creation flow, and editor route entry point (completed 2026-03-29)
 
 ## Phase Details
 
@@ -119,4 +119,4 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | 5. Auth Foundation and WS Token Bridge | v1.1 | 3/3 | Complete | 2026-03-28 |
 | 6. Hocuspocus Server | v1.1 | 2/2 | Complete | 2026-03-28 |
 | 7. Collaborative Editor, File System, and Presence | v1.1 | 4/4 | Complete | 2026-03-29 |
-| 8. Dashboard and Project Management | 1/2 | In Progress|  | - |
+| 8. Dashboard and Project Management | 2/2 | Complete   | 2026-03-29 | - |

@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Collaborative Editor Core
 status: unknown
-stopped_at: Completed 08-02-PLAN.md
-last_updated: "2026-03-29T06:09:31.810Z"
+stopped_at: Completed 08-01-PLAN.md
+last_updated: "2026-03-29T06:12:16.481Z"
 progress:
   total_phases: 4
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 11
-  completed_plans: 10
+  completed_plans: 11
 ---
 
 # Project State
@@ -50,6 +50,7 @@ Plan: 1 of 2
 | Phase 07 P03 | 4 | 3 tasks | 7 files |
 | Phase 07 P04 | 2 | 1 tasks | 4 files |
 | Phase 08 P02 | 1 | 1 tasks | 1 files |
+| Phase 08-dashboard-and-project-management P01 | 3 | 2 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -86,6 +87,8 @@ Plan: 1 of 2
 - [Phase 07]: duplicateFile restricted to file nodes only — directory duplication not needed for UI-06
 - [Phase 07]: Copy name pattern 'basename (copy).ext' matching common IDE conventions for duplicate files
 - [Phase 08-02]: buttonVariants + cn used to style Next.js Link as ghost/icon button — base-ui Button has no asChild prop unlike shadcn Slot pattern
+- [Phase 08]: DashboardHeader split into Server parent + client UserMenu island — signOut server action co-located, DropdownMenu client hooks isolated
+- [Phase 08]: NewProjectDialog uses router.push (not redirect()) — redirect() cannot be called from client components after Server Action resolves
 
 ### Pending Todos
 
@@ -98,6 +101,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-29T06:09:31.806Z
-Stopped at: Completed 08-02-PLAN.md
+Last session: 2026-03-29T06:12:16.478Z
+Stopped at: Completed 08-01-PLAN.md
 Resume file: None

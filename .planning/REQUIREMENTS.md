@@ -38,11 +38,11 @@
 
 ### Project Management
 
-- [ ] **PROJ-01**: User can create a new coding project with a name
-- [ ] **PROJ-02**: User can view a dashboard listing their projects
-- [ ] **PROJ-03**: Project data (owner, name, created date) is persisted in PostgreSQL via Prisma
-- [ ] **PROJ-04**: User can open a project and navigate to the editor view at `/editor/[id]`
-- [ ] **PROJ-05**: User can share a project session via a link (URL contains project ID)
+- [x] **PROJ-01**: User can create a new coding project with a name
+- [x] **PROJ-02**: User can view a dashboard listing their projects
+- [x] **PROJ-03**: Project data (owner, name, created date) is persisted in PostgreSQL via Prisma
+- [x] **PROJ-04**: User can open a project and navigate to the editor view at `/editor/[id]`
+- [x] **PROJ-05**: User can share a project session via a link (URL contains project ID)
 
 ### Real-Time Collaboration
 
@@ -199,11 +199,11 @@
 | AUTH-05 | Phase 5 | Complete |
 | AUTH-06 | Phase 5 | Complete |
 | WSTK-01 | Phase 5 | Complete |
-| PROJ-01 | Phase 8 | Pending |
-| PROJ-02 | Phase 8 | Pending |
-| PROJ-03 | Phase 8 | Pending |
-| PROJ-04 | Phase 8 | Pending |
-| PROJ-05 | Phase 8 | Pending |
+| PROJ-01 | Phase 8 | Complete |
+| PROJ-02 | Phase 8 | Complete |
+| PROJ-03 | Phase 8 | Complete |
+| PROJ-04 | Phase 8 | Complete |
+| PROJ-05 | Phase 8 | Complete |
 | COLLAB-01 | Phase 7 | Complete |
 | COLLAB-02 | Phase 6 | Complete |
 | COLLAB-03 | Phase 6 | Complete |
