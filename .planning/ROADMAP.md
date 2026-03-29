@@ -130,7 +130,10 @@ Plans:
   3. Two browser tabs in the same project room both receive every `terminal:output` event — collaborative pairs share one execution stream
   4. Closing the browser tab that initiated a sandbox session causes the container to be stopped and returned to the pool within 5 seconds — no orphaned containers remain
   5. Emitting `terminal:input` sends the keystroke to the container's persistent bash session; the response arrives as a `terminal:output` event — Ctrl+C terminates a running process without killing the container
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+- [ ] 12-01-PLAN.md — Express + Socket.io server with sandbox and terminal event handlers
 
 ### Phase 13: Frontend Terminal Components
 **Goal**: The editor view includes a working xterm.js terminal connected to the running container and a Run button that detects language and triggers execution
@@ -171,6 +174,6 @@ Phase 9 starts v1.1 (Dev 2 branch). Phases 10 and 11 build the server-side pipel
 | 9. Sandbox Images and Socket Contracts | 2/2 | In Progress | - |
 | 10. SandboxManager and CodeExecutor | 3/3 | Complete    | 2026-03-29 |
 | 11. Container Pool | 1/2 | Complete    | 2026-03-29 |
-| 12. Express and Socket.io Server | 0/? | Not started | - |
+| 12. Express and Socket.io Server | 0/1 | Not started | - |
 | 13. Frontend Terminal Components | 0/? | Not started | - |
 | 14. End-to-End Validation | 0/? | Not started | - |
