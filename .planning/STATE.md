@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: verifying
-stopped_at: Completed 11-02-PLAN.md — ContainerPool integration test
-last_updated: "2026-03-29T01:32:47.731Z"
+stopped_at: Completed 12-01-PLAN.md — Express + Socket.io server
+last_updated: "2026-03-29T02:20:09.899Z"
 last_activity: 2026-03-29
 progress:
   total_phases: 9
-  completed_phases: 4
-  total_plans: 12
-  completed_plans: 12
+  completed_phases: 5
+  total_plans: 13
+  completed_plans: 13
   percent: 0
 ---
 
@@ -21,12 +21,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-28)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Phase 11 — container-pool
+**Current focus:** Phase 12 — express-and-socket-io-server
 
 ## Current Position
 
-Phase: 12
-Plan: Not started
+Phase: 12 (express-and-socket-io-server) — EXECUTING
+Plan: 1 of 1
 Status: Phase complete — ready for verification
 Last activity: 2026-03-29
 
@@ -69,6 +69,7 @@ Prior milestone (v1.0) performance for reference:
 | Phase 10 P02 | 111s | 2 tasks | 2 files |
 | Phase 11-container-pool P01 | 2m 41s | 2 tasks | 4 files |
 | Phase 11-container-pool P02 | 3m | 1 tasks | 1 files |
+| Phase 12-express-and-socket-io-server P01 | 89s | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -100,6 +101,9 @@ Recent decisions affecting current work:
 - [Phase 11-container-pool]: ContainerPool uses composition over inheritance — private SandboxManager instance (D-07)
 - [Phase 11-container-pool]: release() accepts language as second param — avoids async Docker inspect call
 - [Phase 11-container-pool]: SANDBOX_POOL_SIZE=1 set at top of integration test file (before imports) to control pool size
+- [Phase 12-express-and-socket-io-server]: io.to(room).emit() for all Socket.io broadcasts — sender must also receive terminal output (not socket.to)
+- [Phase 12-express-and-socket-io-server]: startBashSession uses Tty:true with no demuxStream — TTY mode merges stdout+stderr
+- [Phase 12-express-and-socket-io-server]: SessionEntry.version = Date.now() as stale-stream guard for concurrent sandbox:run replacement
 
 ### Pending Todos
 
@@ -114,6 +118,6 @@ Recent decisions affecting current work:
 
 ## Session Continuity
 
-Last session: 2026-03-29T01:29:03.832Z
-Stopped at: Completed 11-02-PLAN.md — ContainerPool integration test
+Last session: 2026-03-29T02:20:09.894Z
+Stopped at: Completed 12-01-PLAN.md — Express + Socket.io server
 Resume file: None

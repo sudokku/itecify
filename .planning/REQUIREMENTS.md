@@ -101,7 +101,7 @@
 ### Server Shell
 
 - [ ] **SRV-01**: Hocuspocus server runs on port 3001 with no Socket.io — Y.js WebSocket only
-- [ ] **SRV-02**: Express server runs on port 3002 with Socket.io and REST routes (`/api/*`)
+- [x] **SRV-02**: Express server runs on port 3002 with Socket.io and REST routes (`/api/*`)
 - [x] **SRV-03**: Prisma schema defines User, Project, and Session models compatible with NextAuth.js v5
 - [x] **SRV-04**: Standalone test HTML stubs exist: `apps/server/test/sandbox-test.html` and `apps/server/test/ai-test.html`
 
@@ -208,7 +208,7 @@
 | PRES-03 | Phase 2 | Pending |
 | PRES-04 | Phase 2 | Pending |
 | SRV-01 | Phase 2 | Pending |
-| SRV-02 | Phase 12 | Pending |
+| SRV-02 | Phase 12 | Complete |
 | UI-02 | Phase 2 | Pending |
 | UI-04 | Phase 2 | Pending |
 | SBOX-01 | Phase 10 | Complete |
