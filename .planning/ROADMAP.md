@@ -180,5 +180,5 @@ Phase 9 starts v1.1 (Dev 2 branch). Phases 10 and 11 build the server-side pipel
 | 10. SandboxManager and CodeExecutor | 3/3 | Complete    | 2026-03-29 |
 | 11. Container Pool | 1/2 | Complete    | 2026-03-29 |
 | 12. Express and Socket.io Server | 1/1 | Complete    | 2026-03-29 |
-| 13. Frontend Terminal Components | 2/2 | Complete   | 2026-03-29 |
+| 13. Frontend Terminal Components | 2/2 | Complete    | 2026-03-29 |
 | 14. End-to-End Validation | 0/? | Not started | - |
