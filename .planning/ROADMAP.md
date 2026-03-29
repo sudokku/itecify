@@ -7,9 +7,7 @@
 - [x] **v1.1 Sandbox Execution Engine** — Phases 9-14 (Dev 2, shipped 2026-03-29)
 - [ ] **v1.2 AI Peer Integration** — Phases 15-19 (Dev 3, in progress)
 
-Both v1.1 milestones ran on parallel branches (feat-collab and feat-sandbox respectively) and have been merged to main as of 2026-03-29.
-
-Phases 2 (Real-Time Collaboration Core consolidated) and 4 (AI Peer Integration) remain as future milestone work. Phase 3 (original Docker Sandbox stub) was superseded by the detailed Phases 9-14 structure.
+Phases 2, 3, and 4 are the high-level milestone phases for each developer. Phases 5–19 are their granular breakdowns executed on parallel branches and merged to main.
 
 ## Phases
 
@@ -21,8 +19,9 @@ Phases 2 (Real-Time Collaboration Core consolidated) and 4 (AI Peer Integration)
 - Phases 15–19: Dev 3 (feat-ai) granular milestone breakdown
 
 - [x] **Phase 1: Monorepo Scaffold and Integration Contracts** - Lock the foundation every other package imports from (completed 2026-03-28)
-- [ ] **Phase 2: Real-Time Collaboration Core** - Multi-user editor, auth, presence, and project management (future milestone — superseded by Phases 5-8 for v1.1)
-- [ ] **Phase 4: AI Peer Integration** - AI as a Y.js peer writing directly into the shared document (future milestone)
+- [x] **Phase 2: Real-Time Collaboration Core** - Multi-user editor, auth, presence, and project management — Dev 1 (completed 2026-03-29, delivered as Phases 5-8)
+- [x] **Phase 3: Sandbox Execution Engine** - Docker sandbox, container pool, terminal, and run pipeline — Dev 2 (completed 2026-03-29, delivered as Phases 9-14)
+- [ ] **Phase 4: AI Peer Integration** - AI as a Y.js peer writing directly into the shared document — Dev 3 (in progress, delivered as Phases 15-19)
 - [x] **Phase 5: Auth Foundation and WS Token Bridge** - GitHub OAuth, protected routes, and a verifiable JWT for Hocuspocus (completed 2026-03-28)
 - [x] **Phase 6: Hocuspocus Server** - Production Hocuspocus on port 3001 with JWT auth, SQLite persistence, and Y.Doc seeding (completed 2026-03-28)
 - [x] **Phase 7: Collaborative Editor, File System, and Presence** - Monaco+Y.js real-time editing, file tree CRUD, multi-file tabs, and user presence (completed 2026-03-29)
@@ -59,6 +58,18 @@ Plans:
 - [x] 01-03-PLAN.md — Server stubs, Prisma schema, test HTML, Docker images
 - [x] 01-04-PLAN.md — Next.js app with shadcn/ui and route groups
 - [x] 01-05-PLAN.md — Integration wiring (npm install, workspace verification)
+
+### Phase 2: Real-Time Collaboration Core
+**Goal**: Multi-user collaborative editor with auth, presence, file system, and project management — Dev 1 milestone
+**Depends on**: Phase 1
+**Delivered as**: Phases 5-8 (feat-collab branch, merged to main 2026-03-29)
+**Status**: Complete (2026-03-29)
+
+### Phase 3: Sandbox Execution Engine
+**Goal**: Docker-based code execution with container pool, bidirectional terminal, and run pipeline — Dev 2 milestone
+**Depends on**: Phase 1
+**Delivered as**: Phases 9-14 (feat-sandbox branch, merged to main 2026-03-29)
+**Status**: Complete (2026-03-29)
 
 ### Phase 5: Auth Foundation and WS Token Bridge
 **Goal**: Users can authenticate via GitHub OAuth and the application can issue a short-lived JWT that Hocuspocus can verify
@@ -286,6 +297,9 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. Monorepo Scaffold and Integration Contracts | v1.0 | 5/5 | Complete | 2026-03-28 |
+| 2. Real-Time Collaboration Core | v1.1 Dev 1 | — | Complete (see Phases 5-8) | 2026-03-29 |
+| 3. Sandbox Execution Engine | v1.1 Dev 2 | — | Complete (see Phases 9-14) | 2026-03-29 |
+| 4. AI Peer Integration | v1.2 Dev 3 | — | In progress (see Phases 15-19) | - |
 | 5. Auth Foundation and WS Token Bridge | v1.1 Dev 1 | 3/3 | Complete | 2026-03-28 |
 | 6. Hocuspocus Server | v1.1 Dev 1 | 2/2 | Complete | 2026-03-28 |
 | 7. Collaborative Editor, File System, and Presence | v1.1 Dev 1 | 4/4 | Complete | 2026-03-29 |
