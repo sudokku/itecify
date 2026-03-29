@@ -32,7 +32,7 @@ Phases 2, 3, and 4 are the high-level milestone phases for each developer. Phase
 - [x] **Phase 12: Express and Socket.io Server** - Full event server wiring pool, executor, and all sandbox/terminal events (completed 2026-03-29)
 - [x] **Phase 13: Frontend Terminal Components** - xterm.js terminal panel and Run button integrated into the editor (completed 2026-03-29)
 - [x] **Phase 14: End-to-End Validation** - Standalone test page verifying the full pipeline without auth or editor coupling (completed 2026-03-29)
-- [ ] **Phase 15: Shared Contracts and Package Installation** - Extend shared types for AI and install all v1.2 dependencies
+- [x] **Phase 15: Shared Contracts and Package Installation** - Extend shared types for AI and install all v1.2 dependencies (completed 2026-03-29)
 - [ ] **Phase 16: AI Service Layer** - Claude and Ollama streaming providers, prompt templates, fallback orchestration, and status API
 - [ ] **Phase 17: AIPeer, PeerManager, and Express AI Routes** - Server-side Y.js peer, lazy lifecycle management, and all AI socket/HTTP endpoints
 - [ ] **Phase 18: Frontend AI Panel** - ModelSelector, SuggestionPanel, and ChatSidebar components with hooks and Zustand store
@@ -313,7 +313,7 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | 12. Express and Socket.io Server | v1.1 Dev 2 | 1/1 | Complete | 2026-03-29 |
 | 13. Frontend Terminal Components | v1.1 Dev 2 | 2/2 | Complete | 2026-03-29 |
 | 14. End-to-End Validation | v1.1 Dev 2 | 1/1 | Complete | 2026-03-29 |
-| 15. Shared Contracts and Package Installation | v1.2 Dev 3 | 0/1 | Not started | - |
+| 15. Shared Contracts and Package Installation | v1.2 Dev 3 | 0/1 | Complete    | 2026-03-29 |
 | 16. AI Service Layer | v1.2 Dev 3 | 0/? | Not started | - |
 | 17. AIPeer, PeerManager, and Express AI Routes | v1.2 Dev 3 | 0/? | Not started | - |
 | 18. Frontend AI Panel | v1.2 Dev 3 | 0/? | Not started | - |
