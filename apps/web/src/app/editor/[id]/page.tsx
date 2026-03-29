@@ -1,11 +1,10 @@
-export default function EditorPage({
+import { EditorShell } from '@/components/editor/EditorShell'
+
+export default async function EditorPage({
   params,
 }: {
   params: Promise<{ id: string }>
 }) {
-  return (
-    <div>
-      <p>Editor placeholder — Phase 2 implementation</p>
-    </div>
-  )
+  const { id } = await params
+  return <EditorShell projectId={id} />
 }
