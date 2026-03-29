@@ -1,4 +1,5 @@
 export { SandboxManager } from './SandboxManager'
 export { CodeExecutor } from './CodeExecutor'
+export { ContainerPool } from './ContainerPool'
 export type { SandboxLanguage, ExecChunk, SandboxOptions } from './types'
 export { TimeoutError } from './types'
