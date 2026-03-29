@@ -131,5 +131,44 @@ export function useFileTree(ydoc: Y.Doc) {
     [ydoc, yFileTree]
   )
 
-  return { nodes, addFile, renameFile, deleteFile }
+  const duplicateFile = useCallback(
+    (id: string): FileNode | null => {
+      const all = yFileTree.toArray()
+      const source = all.find(n => n.id === id)
+      if (!source || source.type !== 'file') return null
+
+      // Generate copy name: "foo.ts" -> "foo (copy).ts", "bar" -> "bar (copy)"
+      const dotIndex = source.name.lastIndexOf('.')
+      const baseName = dotIndex > 0 ? source.name.slice(0, dotIndex) : source.name
+      const ext = dotIndex > 0 ? source.name.slice(dotIndex) : ''
+      const copyName = `${baseName} (copy)${ext}`
+      const copyPath = source.parentId
+        ? `${all.find(n => n.id === source.parentId)?.path ?? ''}/${copyName}`
+        : copyName
+
+      const newNode: FileNode = {
+        id: crypto.randomUUID(),
+        name: copyName,
+        type: 'file',
+        parentId: source.parentId,
+        path: copyPath,
+      }
+
+      ydoc.transact(() => {
+        yFileTree.push([newNode])
+        const filesMap = ydoc.getMap(YDOC_KEYS.FILES)
+        const sourceText = filesMap.get(source.path) as Y.Text | undefined
+        const newText = new Y.Text()
+        if (sourceText) {
+          newText.insert(0, sourceText.toString())
+        }
+        filesMap.set(copyPath, newText)
+      })
+
+      return newNode
+    },
+    [ydoc, yFileTree]
+  )
+
+  return { nodes, addFile, renameFile, deleteFile, duplicateFile }
 }

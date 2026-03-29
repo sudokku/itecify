@@ -22,6 +22,7 @@ interface FileTreeProps {
   onAddFile: (name: string, parentId: string | null, type: FileNode['type']) => FileNode
   onRenameFile: (id: string, newName: string) => void
   onDeleteFile: (id: string) => { deletedPaths: string[] }
+  onDuplicateFile: (id: string) => FileNode | null
 }
 
 interface TreeNode extends FileNode {
@@ -56,6 +57,7 @@ export function FileTree({
   onAddFile,
   onRenameFile,
   onDeleteFile,
+  onDuplicateFile,
 }: FileTreeProps) {
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set())
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -150,6 +152,7 @@ export function FileTree({
           onNewFolder={() => handleStartCreate(node.type === 'directory' ? node.id : node.parentId, 'directory')}
           onRename={() => setRenamingId(node.id)}
           onDelete={() => setDeleteTarget(node)}
+          onDuplicate={() => onDuplicateFile(node.id)}
           isFile={node.type === 'file'}
         >
           <div

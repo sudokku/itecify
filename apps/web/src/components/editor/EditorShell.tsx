@@ -58,7 +58,7 @@ export default function EditorShell({ projectId }: EditorShellProps) {
     getOrCreateModel,
   } = useMonacoTabs()
 
-  const { nodes, addFile, renameFile, deleteFile } = useFileTree(ydoc)
+  const { nodes, addFile, renameFile, deleteFile, duplicateFile } = useFileTree(ydoc)
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
@@ -135,6 +135,7 @@ export default function EditorShell({ projectId }: EditorShellProps) {
               result.deletedPaths.forEach(p => closeTabByPath(p))
               return result
             }}
+            onDuplicateFile={duplicateFile}
           />
         </div>
 

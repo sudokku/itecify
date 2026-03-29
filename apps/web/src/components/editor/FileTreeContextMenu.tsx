@@ -7,7 +7,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
-import { File, Folder, Pencil, Trash2 } from 'lucide-react'
+import { Copy, File, Folder, Pencil, Trash2 } from 'lucide-react'
 
 interface FileTreeContextMenuProps {
   children: React.ReactNode
@@ -15,6 +15,7 @@ interface FileTreeContextMenuProps {
   onNewFolder: () => void
   onRename: () => void
   onDelete: () => void
+  onDuplicate: () => void
   isFile: boolean
 }
 
@@ -24,6 +25,7 @@ export function FileTreeContextMenu({
   onNewFolder,
   onRename,
   onDelete,
+  onDuplicate,
   isFile,
 }: FileTreeContextMenuProps) {
   return (
@@ -43,6 +45,12 @@ export function FileTreeContextMenu({
           <Pencil className="mr-2 h-4 w-4" />
           Rename File
         </ContextMenuItem>
+        {isFile && (
+          <ContextMenuItem onClick={onDuplicate}>
+            <Copy className="mr-2 h-4 w-4" />
+            Duplicate File
+          </ContextMenuItem>
+        )}
         <ContextMenuItem onClick={onDelete} className="text-destructive focus:text-destructive">
           <Trash2 className="mr-2 h-4 w-4" />
           Delete {isFile ? 'File' : 'Folder'}
