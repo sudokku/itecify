@@ -97,7 +97,12 @@ Plans:
   3. Running a Node.js script via `executor.executeWithTimeout()` streams stdout and stderr as separate chunks to the caller within 500ms of first output
   4. A script that runs longer than 30 seconds is killed and the caller receives a timeout signal — the container itself continues running
   5. Calling `SandboxManager.destroy(containerId)` stops and removes the container; sandbox status events (`creating`, `running`, `idle`, `stopped`, `error`) are emitted at the correct lifecycle transitions
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+- [ ] 10-01-PLAN.md — Scaffold dependencies and sandbox type contracts
+- [ ] 10-02-PLAN.md — SandboxManager container lifecycle with HostConfig lockdown
+- [ ] 10-03-PLAN.md — CodeExecutor file injection and streaming execution
 
 ### Phase 11: Container Pool
 **Goal**: The server pre-warms containers at startup and allocates them to projects within sub-500ms, with idle containers returned automatically and all containers drained cleanly on shutdown
@@ -160,7 +165,7 @@ Phase 9 starts v1.1 (Dev 2 branch). Phases 10 and 11 build the server-side pipel
 | 4. AI Peer Integration | 0/? | Future milestone | - |
 | 5–8. (Reserved — Dev 1 collaboration branch) | — | Parallel branch | - |
 | 9. Sandbox Images and Socket Contracts | 2/2 | In Progress | - |
-| 10. SandboxManager and CodeExecutor | 0/? | Not started | - |
+| 10. SandboxManager and CodeExecutor | 0/3 | Planned | - |
 | 11. Container Pool | 0/? | Not started | - |
 | 12. Express and Socket.io Server | 0/? | Not started | - |
 | 13. Frontend Terminal Components | 0/? | Not started | - |
