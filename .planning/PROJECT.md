@@ -35,15 +35,15 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 
 - [x] Hocuspocus collaboration server (port 3001) with SQLite persistence and JWT auth — *Validated in Phase 06: hocuspocus-server*
 - [x] Y.Doc initialization with default structure (files, fileTree, ai-suggestions, metadata) — *Validated in Phase 06: hocuspocus-server*
-- [ ] Monaco Editor integration with Y.js CRDT collaboration (y-monaco, y-websocket client → port 3001)
-- [ ] Multi-cursor awareness with colored cursors and name tooltips
-- [ ] Presence bar showing connected user avatars
-- [ ] File tree sidebar reading/writing Y.Array("fileTree") with full CRUD
-- [ ] File tabs with multi-file open/switch/close
+- [x] Monaco Editor integration with Y.js CRDT collaboration (y-monaco, y-websocket client → port 3001) — *Validated in Phase 07: collaborative-editor-file-system-and-presence*
+- [x] Multi-cursor awareness with colored cursors and name tooltips — *Validated in Phase 07*
+- [x] Presence bar showing connected user avatars — *Validated in Phase 07*
+- [x] File tree sidebar reading/writing Y.Array("fileTree") with full CRUD — *Validated in Phase 07*
+- [x] File tabs with multi-file open/switch/close — *Validated in Phase 07*
 - [x] NextAuth.js v5 authentication with GitHub OAuth (JWT strategy) — *Validated in Phase 05: auth-foundation-and-ws-token-bridge*
 - [x] Protected editor routes with middleware redirect — *Validated in Phase 05: auth-foundation-and-ws-token-bridge*
-- [ ] Dashboard page with project listing and creation
-- [ ] Editor layout with placeholder panels for terminal (Dev 2) and AI (Dev 3)
+- [x] Dashboard page with project listing and creation — *Validated in Phase 08: dashboard-and-project-management*
+- [x] Editor layout with placeholder panels for terminal (Dev 2) and AI (Dev 3) — *Validated in Phase 07*
 
 ### Deferred (Dev 2 & Dev 3 Scope)
 
@@ -115,4 +115,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-29 — Phase 06 complete: Hocuspocus v3 server with JWT auth, SQLite persistence, Y.Doc seeding, transport-level auth gate (gap closure)*
+*Last updated: 2026-03-29 — Phase 08 complete: Dashboard and project management. All v1.1 Collaborative Editor Core phases (5-8) complete.*
