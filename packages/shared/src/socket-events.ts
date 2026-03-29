@@ -4,7 +4,7 @@ export interface ServerToClientEvents {
   'terminal:output': (data: string) => void
   'sandbox:status': (projectId: string, status: SandboxStatus) => void
   'sandbox:error': (projectId: string, message: string, stderr?: string) => void
-  'ai:status': (status: 'thinking' | 'streaming' | 'done' | 'error') => void
+  'ai:status': (projectId: string, status: 'thinking' | 'streaming' | 'done' | 'error') => void
 }
 
 export interface ClientToServerEvents {
@@ -17,5 +17,5 @@ export interface ClientToServerEvents {
 
 export interface AISocketEvents {
   'ai:suggest': (projectId: string, context: string) => void
-  'ai:status': (status: 'thinking' | 'streaming' | 'done' | 'error') => void
+  'ai:status': (projectId: string, status: 'thinking' | 'streaming' | 'done' | 'error') => void
 }
