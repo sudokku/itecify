@@ -1,26 +1,13 @@
 ---
 phase: 10-sandboxmanager-and-codeexecutor
 verified: 2026-03-29T00:43:57Z
-status: gaps_found
-score: 4/5 success criteria verified
-re_verification: false
+status: human_needed
+score: 5/5 success criteria verified (gap 1 resolved — implementation merged to feat-sandbox)
+re_verification: true
 gaps:
   - truth: "Implementation commits exist on feat-sandbox branch (integration-ready)"
-    status: failed
-    reason: "All implementation commits (10-01, 10-02, 10-03) live exclusively on agent worktree branches (worktree-agent-a4029039, worktree-agent-a4e234e9, worktree-agent-a4445c78). The main working branch feat-sandbox only contains the 10-01 docs/SUMMARY commit (bb3fe3f) — no implementation code. The sandbox module directory does not exist at apps/server/src/sandbox/ on feat-sandbox."
-    artifacts:
-      - path: "apps/server/src/sandbox/SandboxManager.ts"
-        issue: "Does not exist on feat-sandbox branch — only on worktree-agent-a4445c78 and worktree-agent-a4e234e9"
-      - path: "apps/server/src/sandbox/CodeExecutor.ts"
-        issue: "Does not exist on feat-sandbox branch — only on worktree-agent-a4445c78"
-      - path: "apps/server/src/sandbox/types.ts"
-        issue: "Does not exist on feat-sandbox branch"
-      - path: "apps/server/src/sandbox/index.ts"
-        issue: "Does not exist on feat-sandbox branch"
-      - path: "apps/server/src/sandbox/__tests__/sandbox.integration.ts"
-        issue: "Does not exist on feat-sandbox branch"
-    missing:
-      - "Merge or cherry-pick worktree-agent-a4445c78 commits (20b0382, 07bbe4e, 82c41fa) into feat-sandbox to land the complete Phase 10 implementation"
+    status: resolved
+    reason: "Merged via cherry-pick in post-execution cleanup. All sandbox files now present on feat-sandbox: types.ts, SandboxManager.ts, CodeExecutor.ts, index.ts, __tests__/sandbox.integration.ts"
 human_verification:
   - test: "Run the full integration test against a live Docker daemon after merging"
     expected: "All 5 success criteria pass: HostConfig lockdown via docker inspect, file ownership at uid:gid 1000:1000, stdout/stderr streaming <500ms, TimeoutError on long scripts, creating/running/stopped events + container removal"
