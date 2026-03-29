@@ -18,7 +18,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 2: Real-Time Collaboration Core** - Multi-user editor, auth, presence, and project management (future milestone)
 - [ ] **Phase 4: AI Peer Integration** - AI as a Y.js peer writing directly into the shared document (future milestone)
 - [ ] **Phase 9: Sandbox Images and Socket Contracts** - Build dev-tooled Docker images and add missing socket event types
-- [ ] **Phase 10: SandboxManager and CodeExecutor** - Container lifecycle management and code execution with streaming
+- [x] **Phase 10: SandboxManager and CodeExecutor** - Container lifecycle management and code execution with streaming (completed 2026-03-29)
 - [ ] **Phase 11: Container Pool** - Pre-warmed pool with idle timeout and graceful drain
 - [ ] **Phase 12: Express and Socket.io Server** - Full event server wiring pool, executor, and all sandbox/terminal events
 - [ ] **Phase 13: Frontend Terminal Components** - xterm.js terminal panel and Run button integrated into the editor
@@ -165,7 +165,7 @@ Phase 9 starts v1.1 (Dev 2 branch). Phases 10 and 11 build the server-side pipel
 | 4. AI Peer Integration | 0/? | Future milestone | - |
 | 5–8. (Reserved — Dev 1 collaboration branch) | — | Parallel branch | - |
 | 9. Sandbox Images and Socket Contracts | 2/2 | In Progress | - |
-| 10. SandboxManager and CodeExecutor | 3/3 | Complete | 2026-03-29 |
+| 10. SandboxManager and CodeExecutor | 3/3 | Complete    | 2026-03-29 |
 | 11. Container Pool | 0/? | Not started | - |
 | 12. Express and Socket.io Server | 0/? | Not started | - |
 | 13. Frontend Terminal Components | 0/? | Not started | - |
