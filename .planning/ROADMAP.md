@@ -100,7 +100,7 @@ Plans:
 **Plans**: 3 plans
 
 Plans:
-- [ ] 10-01-PLAN.md — Scaffold dependencies and sandbox type contracts
+- [x] 10-01-PLAN.md — Scaffold dependencies and sandbox type contracts
 - [ ] 10-02-PLAN.md — SandboxManager container lifecycle with HostConfig lockdown
 - [ ] 10-03-PLAN.md — CodeExecutor file injection and streaming execution
 
@@ -165,7 +165,7 @@ Phase 9 starts v1.1 (Dev 2 branch). Phases 10 and 11 build the server-side pipel
 | 4. AI Peer Integration | 0/? | Future milestone | - |
 | 5–8. (Reserved — Dev 1 collaboration branch) | — | Parallel branch | - |
 | 9. Sandbox Images and Socket Contracts | 2/2 | In Progress | - |
-| 10. SandboxManager and CodeExecutor | 0/3 | Planned | - |
+| 10. SandboxManager and CodeExecutor | 1/3 | In Progress|  |
 | 11. Container Pool | 0/? | Not started | - |
 | 12. Express and Socket.io Server | 0/? | Not started | - |
 | 13. Frontend Terminal Components | 0/? | Not started | - |
