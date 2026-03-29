@@ -8,7 +8,28 @@ iTECify is a real-time collaborative AI-powered coding sandbox. Multiple develop
 
 Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
 
-## Current State: Both v1.1 Milestones Complete
+## Current Milestone: v1.2 AI Peer Integration
+
+**Goal:** Implement the AI as a first-class Y.js collaborator — connecting to Hocuspocus as a peer, streaming suggestions into Y.Map("ai-suggestions"), and providing a full suggestion/chat UI independent of Dev 1 and Dev 2.
+
+**Target features:**
+- AI Service Layer: Claude + Ollama streaming providers, AsyncGenerator interface, automatic fallback (Claude → Ollama → error)
+- Prompt templates: generate, fix, explain
+- AIPeer class: server-side y-websocket client with awareness state (name, color, isAI)
+- PeerManager: lazy per-room AIPeer lifecycle
+- Express routes + Socket.io events on port 3002
+- SuggestionPanel: Y.Map observer, accept/edit/reject cards
+- ChatSidebar: streaming chat UI with Zustand store
+- ModelSelector: provider availability display
+- Standalone test page at /ai-test (no React build step)
+
+**Contract extensions needed (team agreement):**
+- `AISuggestion` in yjs-schema.ts: add `explanation`, `author` fields; update `model` values to include `claude-sonnet-4-20250514`
+- `AIModel` in ai-types.ts: add `claude-sonnet-4-20250514`, retain `ollama-local`
+
+---
+
+## Previous State: Both v1.1 Milestones Complete
 
 **Developer 1 (feat-collab) — Phases 5–8:** Delivered the full collaborative code editor experience — Hocuspocus backend, Monaco+Y.js editor, file system, auth, and presence.
 
@@ -139,4 +160,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-29 — Both v1.1 milestones complete and merged to main. Dev 1 (feat-collab) phases 5-8 and Dev 2 (feat-sandbox) phases 9-14 delivered. UAT-4 (infinite loop timeout) deferred to post-merge integration testing.*
+*Last updated: 2026-03-29 — Milestone v1.2 AI Peer Integration started. Dev 3 domain: AI service layer, CRDT peer, suggestion/chat UI. Phases start at 15.*

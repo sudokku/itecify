@@ -1,17 +1,17 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.1
-milestone_name: Both milestones complete — Collaborative Editor Core (Dev 1) + Sandbox Execution Engine (Dev 2)
-status: complete
-stopped_at: Merged feat-collab (phases 5-8) and feat-sandbox (phases 9-14) to main
-last_updated: "2026-03-29T08:32:32.834Z"
+milestone: v1.2
+milestone_name: AI Peer Integration
+status: defining_requirements
+stopped_at: —
+last_updated: "2026-03-29T00:00:00.000Z"
 last_activity: 2026-03-29
 progress:
-  total_phases: 11
-  completed_phases: 11
-  total_plans: 27
-  completed_plans: 27
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -25,15 +25,12 @@ See: .planning/PROJECT.md (updated 2026-03-29)
 
 ## Current Position
 
-Phase: All complete (Phase 14 was the last executed phase)
-Plan: All plans complete
-Status: Both milestones delivered — merged to main 2026-03-29
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-03-29 — Milestone v1.2 started
 
-Branches merged:
-- feat-collab (Dev 1): Phases 5-8 — Auth, Hocuspocus, Monaco editor, dashboard
-- feat-sandbox (Dev 2): Phases 9-14 — Sandbox images, Docker execution, Express/Socket.io, terminal
-
-Progress: [##########] 100%
+Progress: [          ] 0%
 
 ## Performance Metrics
 
