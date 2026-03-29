@@ -148,7 +148,7 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 13-01-PLAN.md — Install xterm.js/socket.io-client and build TerminalPanel component
+- [x] 13-01-PLAN.md — Install xterm.js/socket.io-client and build TerminalPanel component
 - [ ] 13-02-PLAN.md — RunButton component, EditorShell wiring, and SSR build verification
 
 **UI hint**: yes
@@ -180,5 +180,5 @@ Phase 9 starts v1.1 (Dev 2 branch). Phases 10 and 11 build the server-side pipel
 | 10. SandboxManager and CodeExecutor | 3/3 | Complete    | 2026-03-29 |
 | 11. Container Pool | 1/2 | Complete    | 2026-03-29 |
 | 12. Express and Socket.io Server | 1/1 | Complete    | 2026-03-29 |
-| 13. Frontend Terminal Components | 0/2 | Planned | - |
+| 13. Frontend Terminal Components | 1/2 | In Progress|  |
 | 14. End-to-End Validation | 0/? | Not started | - |

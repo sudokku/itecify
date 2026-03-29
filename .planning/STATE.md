@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: verifying
-stopped_at: Completed 12-01-PLAN.md — Express + Socket.io server
-last_updated: "2026-03-29T05:52:36.056Z"
+status: executing
+stopped_at: Completed 13-01-PLAN.md — TerminalPanel component
+last_updated: "2026-03-29T07:32:50.854Z"
 last_activity: 2026-03-29
 progress:
   total_phases: 9
   completed_phases: 5
-  total_plans: 13
-  completed_plans: 13
+  total_plans: 15
+  completed_plans: 14
   percent: 0
 ---
 
@@ -21,13 +21,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-28)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Phase 12 — express-and-socket-io-server
+**Current focus:** Phase 13 — frontend-terminal-components
 
 ## Current Position
 
-Phase: 13
-Plan: Not started
-Status: Phase complete — ready for verification
+Phase: 13 (frontend-terminal-components) — EXECUTING
+Plan: 2 of 2
+Status: Ready to execute
 Last activity: 2026-03-29
 
 Progress: [░░░░░░░░░░] 0%
@@ -70,6 +70,7 @@ Prior milestone (v1.0) performance for reference:
 | Phase 11-container-pool P01 | 2m 41s | 2 tasks | 4 files |
 | Phase 11-container-pool P02 | 3m | 1 tasks | 1 files |
 | Phase 12-express-and-socket-io-server P01 | 89s | 2 tasks | 3 files |
+| Phase 13 P01 | 118s | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -104,6 +105,8 @@ Recent decisions affecting current work:
 - [Phase 12-express-and-socket-io-server]: io.to(room).emit() for all Socket.io broadcasts — sender must also receive terminal output (not socket.to)
 - [Phase 12-express-and-socket-io-server]: startBashSession uses Tty:true with no demuxStream — TTY mode merges stdout+stderr
 - [Phase 12-express-and-socket-io-server]: SessionEntry.version = Date.now() as stale-stream guard for concurrent sandbox:run replacement
+- [Phase 13]: Async dynamic import of @xterm/xterm inside useEffect — belt-and-suspenders SSR guard even with use client
+- [Phase 13]: sandbox:status listener consolidated to outer useEffect — avoids duplicate subscriptions from async terminal init effect
 
 ### Pending Todos
 
@@ -118,6 +121,6 @@ Recent decisions affecting current work:
 
 ## Session Continuity
 
-Last session: 2026-03-29T02:20:09.894Z
-Stopped at: Completed 12-01-PLAN.md — Express + Socket.io server
+Last session: 2026-03-29T07:32:50.851Z
+Stopped at: Completed 13-01-PLAN.md — TerminalPanel component
 Resume file: None
