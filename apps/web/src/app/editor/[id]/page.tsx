@@ -1,10 +1,5 @@
 import { Suspense } from 'react'
-import dynamic from 'next/dynamic'
-
-const EditorShell = dynamic(
-  () => import('@/components/editor/EditorShell'),
-  { ssr: false }
-)
+import EditorLoader from './EditorLoader'
 
 export default async function EditorPage({
   params,
@@ -20,7 +15,7 @@ export default async function EditorPage({
         </div>
       }
     >
-      <EditorShell projectId={id} />
+      <EditorLoader projectId={id} />
     </Suspense>
   )
 }

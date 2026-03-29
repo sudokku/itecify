@@ -79,7 +79,7 @@ export function TabBar({ tabs, activeFilePath, onSelectTab, onCloseTab }: TabBar
           const isActive = tab.filePath === activeFilePath
           return (
             <button
-              key={tab.filePath}
+              key={tab.nodeId}
               className={`flex items-center gap-1 px-2 h-full text-sm whitespace-nowrap group border-r border-border transition-colors
                 ${isActive
                   ? 'bg-card text-foreground border-b-2 border-b-primary'

@@ -8,6 +8,22 @@ import * as Y from 'yjs'
 import { YDOC_KEYS } from '@itecify/shared'
 import type * as MonacoType from 'monaco-editor'
 
+/**
+ * Make a MonacoBinding's destroy() idempotent. y-monaco calls destroy()
+ * again from its onWillDispose listener when the model is disposed, causing
+ * Y.js to log "Tried to remove event handler that doesn't exist".
+ * We patch destroy() once so subsequent calls are no-ops.
+ */
+function patchBindingDestroy(binding: MonacoBinding) {
+  const original = binding.destroy.bind(binding)
+  let destroyed = false
+  binding.destroy = () => {
+    if (destroyed) return
+    destroyed = true
+    original()
+  }
+}
+
 interface CollaborativeEditorProps {
   ydoc: Y.Doc
   awareness: Awareness
@@ -59,11 +75,7 @@ export default function CollaborativeEditor({
     const editor = editorRef.current
     const monaco = monacoRef.current
     if (!editor || !monaco || !activeFilePath) {
-      // No active file — destroy binding if one exists
-      if (bindingRef.current) {
-        bindingRef.current.destroy()
-        bindingRef.current = null
-      }
+      // No active file — cleanup is handled by the return function below
       return
     }
 
@@ -102,18 +114,19 @@ export default function CollaborativeEditor({
       if (savedState) editor.restoreViewState(savedState)
 
       // Create fresh MonacoBinding
-      bindingRef.current = new MonacoBinding(
+      const binding = new MonacoBinding(
         ytext,
         model,
         new Set([editor]),
         awareness
       )
+      patchBindingDestroy(binding)
+      bindingRef.current = binding
     } finally {
       switchingRef.current = false
     }
 
     return () => {
-      // Cleanup binding on unmount or path change
       if (bindingRef.current) {
         bindingRef.current.destroy()
         bindingRef.current = null
@@ -121,29 +134,28 @@ export default function CollaborativeEditor({
     }
   }, [activeFilePath, ydoc, awareness, viewStateCache, getOrCreateModel])
 
-  if (!activeFilePath) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm h-full">
-        Open a file from the file tree to start editing.
-      </div>
-    )
-  }
-
   return (
-    <Editor
-      defaultLanguage="typescript"
-      theme="itecify-dark"
-      onMount={handleEditorMount}
-      options={{
-        fontFamily: '"Geist Mono", Menlo, Consolas, monospace',
-        fontSize: 13,
-        lineHeight: 21,
-        minimap: { enabled: false },
-        scrollBeyondLastLine: false,
-        padding: { top: 8 },
-        automaticLayout: true,
-        tabSize: 2,
-      }}
-    />
+    <>
+      {!activeFilePath && (
+        <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm h-full absolute inset-0 z-10 bg-background">
+          Open a file from the file tree to start editing.
+        </div>
+      )}
+      <Editor
+        defaultLanguage="typescript"
+        theme="itecify-dark"
+        onMount={handleEditorMount}
+        options={{
+          fontFamily: '"Geist Mono", Menlo, Consolas, monospace',
+          fontSize: 13,
+          lineHeight: 21,
+          minimap: { enabled: false },
+          scrollBeyondLastLine: false,
+          padding: { top: 8 },
+          automaticLayout: true,
+          tabSize: 2,
+        }}
+      />
+    </>
   )
 }

@@ -11,6 +11,7 @@
     "@hocuspocus/server": "^3.4.4",
     "@itecify/shared": "*",
     "@prisma/adapter-pg": "^7.6.0",
+    "dotenv": "^17.3.1",
     "jose": "^6.2.2",
     "pg": "^8.20.0"
   },

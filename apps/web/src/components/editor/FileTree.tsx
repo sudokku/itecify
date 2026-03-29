@@ -18,7 +18,7 @@ import { RenameInput } from './RenameInput'
 interface FileTreeProps {
   nodes: FileNode[]
   selectedFilePath: string | null
-  onFileSelect: (filePath: string, fileName: string) => void
+  onFileSelect: (filePath: string, fileName: string, nodeId: string) => void
   onAddFile: (name: string, parentId: string | null, type: FileNode['type']) => FileNode
   onRenameFile: (id: string, newName: string) => void
   onDeleteFile: (id: string) => { deletedPaths: string[] }
@@ -166,7 +166,7 @@ export function FileTree({
               if (node.type === 'directory') {
                 toggleFolder(node.id)
               } else {
-                onFileSelect(node.path, node.name)
+                onFileSelect(node.path, node.name, node.id)
               }
             }}
           >

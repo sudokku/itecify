@@ -5,6 +5,7 @@ import type * as MonacoType from 'monaco-editor'
 import type { Monaco } from '@monaco-editor/react'
 
 export interface Tab {
+  nodeId: string
   filePath: string
   fileName: string
 }
@@ -15,10 +16,10 @@ export function useMonacoTabs() {
   const viewStateCache = useRef<Map<string, MonacoType.editor.ICodeEditorViewState | null>>(new Map())
   const modelCache = useRef<Map<string, MonacoType.editor.ITextModel>>(new Map())
 
-  const openTab = useCallback((filePath: string, fileName: string) => {
+  const openTab = useCallback((filePath: string, fileName: string, nodeId: string) => {
     setOpenTabs(prev => {
       if (prev.some(t => t.filePath === filePath)) return prev
-      return [...prev, { filePath, fileName }]
+      return [...prev, { nodeId, filePath, fileName }]
     })
     setActiveFilePath(filePath)
   }, [])
@@ -58,6 +59,31 @@ export function useMonacoTabs() {
     modelCache.current.delete(filePath)
   }, [openTabs])
 
+  const renameTab = useCallback((nodeId: string, newPath: string, newFileName: string) => {
+    setOpenTabs(prev => {
+      const tab = prev.find(t => t.nodeId === nodeId)
+      if (!tab || tab.filePath === newPath) return prev
+      const oldPath = tab.filePath
+      // Migrate view state cache
+      const vs = viewStateCache.current.get(oldPath)
+      if (vs !== undefined) {
+        viewStateCache.current.set(newPath, vs)
+        viewStateCache.current.delete(oldPath)
+      }
+      // Dispose old model (new one will be created on demand)
+      const model = modelCache.current.get(oldPath)
+      if (model && !model.isDisposed()) model.dispose()
+      modelCache.current.delete(oldPath)
+      return prev.map(t => t.nodeId === nodeId ? { ...t, filePath: newPath, fileName: newFileName } : t)
+    })
+    setActiveFilePath(current => {
+      // Check if the active tab is the one being renamed
+      const tab = openTabs.find(t => t.nodeId === nodeId)
+      if (tab && current === tab.filePath) return newPath
+      return current
+    })
+  }, [openTabs])
+
   const getOrCreateModel = useCallback((
     monaco: Monaco,
     filePath: string,
@@ -82,6 +108,7 @@ export function useMonacoTabs() {
     openTab,
     closeTab,
     closeTabByPath,
+    renameTab,
     viewStateCache: viewStateCache.current,
     getOrCreateModel,
     modelCache: modelCache.current,

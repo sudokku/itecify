@@ -11,7 +11,7 @@ function buildPath(name: string, parentId: string | null, nodes: FileNode[]): st
   return `${parent.path}/${name}`
 }
 
-function getDescendantIds(nodeId: string, nodes: FileNode[]): string[] {
+export function getDescendantIds(nodeId: string, nodes: FileNode[]): string[] {
   const children = nodes.filter(n => n.parentId === nodeId)
   const ids: string[] = []
   for (const child of children) {
@@ -69,14 +69,16 @@ export function useFileTree(ydoc: Y.Doc) {
         // Replace node
         yFileTree.delete(index, 1)
         yFileTree.insert(index, [{ ...node, name: newName, path: newPath }])
-        // Move Y.Text entry if file
+        // Copy Y.Text content to new path (Y.Text can't be moved — it's destroyed on delete)
         if (node.type === 'file') {
           const filesMap = ydoc.getMap(YDOC_KEYS.FILES)
-          const text = filesMap.get(oldPath)
-          if (text) {
-            filesMap.delete(oldPath)
-            filesMap.set(newPath, text as Y.Text)
+          const oldText = filesMap.get(oldPath) as Y.Text | undefined
+          const newText = new Y.Text()
+          if (oldText) {
+            newText.insert(0, oldText.toString())
           }
+          filesMap.delete(oldPath)
+          filesMap.set(newPath, newText)
         }
         // Update descendants' paths if directory
         if (node.type === 'directory') {
@@ -86,14 +88,16 @@ export function useFileTree(ydoc: Y.Doc) {
             if (dIdx === -1) continue
             const desc = yFileTree.get(dIdx) as FileNode
             const descNewPath = desc.path.replace(oldPath, newPath)
-            // Move Y.Text if file descendant
+            // Copy Y.Text content to new path for file descendants
             if (desc.type === 'file') {
               const filesMap = ydoc.getMap(YDOC_KEYS.FILES)
-              const text = filesMap.get(desc.path)
-              if (text) {
-                filesMap.delete(desc.path)
-                filesMap.set(descNewPath, text as Y.Text)
+              const oldText = filesMap.get(desc.path) as Y.Text | undefined
+              const newText = new Y.Text()
+              if (oldText) {
+                newText.insert(0, oldText.toString())
               }
+              filesMap.delete(desc.path)
+              filesMap.set(descNewPath, newText)
             }
             yFileTree.delete(dIdx, 1)
             yFileTree.insert(dIdx, [{ ...desc, path: descNewPath }])

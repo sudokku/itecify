@@ -1,8 +1,11 @@
+import { config } from 'dotenv'
 import { mkdirSync } from 'fs'
 import { dirname, resolve } from 'path'
-import { URL } from 'url'
 import { Server } from '@hocuspocus/server'
 import { SQLite } from '@hocuspocus/extension-sqlite'
+
+// Load root .env so AUTH_SECRET is available
+config({ path: resolve(__dirname, '../../../.env') })
 import { jwtVerify } from 'jose'
 import { YDOC_KEYS, PORTS } from '@itecify/shared'
 
@@ -20,42 +23,8 @@ const server = new Server({
 
   extensions: [new SQLite({ database: DB_PATH })],
 
-  async onUpgrade({ request, socket }) {
-    // Extract token from ?token= query param or Authorization: Bearer header
-    let token: string | null = null
-
-    try {
-      const url = new URL(request.url ?? '', `http://${request.headers.host}`)
-      token = url.searchParams.get('token')
-    } catch {
-      // malformed URL — token stays null
-    }
-
-    if (!token) {
-      const authHeader = request.headers.authorization
-      if (authHeader?.startsWith('Bearer ')) {
-        token = authHeader.slice(7)
-      }
-    }
-
-    if (!token) {
-      console.log('[hocuspocus] Upgrade rejected: no token')
-      socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n')
-      socket.destroy()
-      throw undefined // falsy — Hocuspocus suppresses default handleUpgrade
-    }
-
-    try {
-      const secret = new TextEncoder().encode(process.env.AUTH_SECRET!)
-      await jwtVerify(token, secret, { algorithms: ['HS256'] })
-      // Valid — return normally, Hocuspocus proceeds with WS handshake
-    } catch {
-      console.log('[hocuspocus] Upgrade rejected: invalid/expired JWT')
-      socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n')
-      socket.destroy()
-      throw undefined // falsy — suppress handleUpgrade
-    }
-  },
+  // Note: no onUpgrade token check — HocuspocusProvider sends the token
+  // as a WebSocket message after connection, so auth happens in onAuthenticate.
 
   async onAuthenticate(data) {
     const { token, documentName } = data
