@@ -34,15 +34,57 @@ export class SandboxManager extends EventEmitter {
    * Returns the container ID.
    */
   async create(language: SandboxLanguage): Promise<string> {
-    throw new Error('Not implemented — see Plan 10-02')
+    const pendingId = `pending-${Date.now()}`
+    this.emit('status', pendingId, 'creating' as SandboxStatus)
+
+    try {
+      const container = await this.docker.createContainer({
+        Image: IMAGE_MAP[language],
+        Cmd: ['bash'],                    // keep container alive with interactive shell
+        OpenStdin: true,                  // required to keep bash running
+        Labels: {
+          'itecify-sandbox': 'true',      // for Phase 11 sweeper
+          'itecify-language': language,
+        },
+        HostConfig: {
+          Memory: MEMORY_BYTES,           // 268435456 bytes (256MB)
+          NanoCpus: NANOCPUS,             // 500_000_000 (0.5 cores)
+          PidsLimit: SANDBOX.PID_LIMIT,   // 100 -- direct, no conversion needed
+          NetworkMode: 'none',            // no outbound internet
+          CapDrop: ['ALL'],               // drop all Linux capabilities
+          ReadonlyRootfs: false,          // writable -- putArchive requires it
+        },
+      })
+
+      await container.start()
+
+      const containerId = container.id
+      this.emit('status', containerId, 'running' as SandboxStatus)
+      return containerId
+    } catch (err) {
+      this.emit('status', pendingId, 'error' as SandboxStatus)
+      throw err
+    }
   }
 
   /**
    * Stop and remove a container by ID.
-   * Emits: 'status' -> 'stopped'.
+   * Emits: 'status' -> 'stopped' on success, 'error' on remove failure.
    */
   async destroy(containerId: string): Promise<void> {
-    throw new Error('Not implemented — see Plan 10-02')
+    const container = this.docker.getContainer(containerId)
+    try {
+      await container.stop({ t: 5 })   // 5s grace period
+    } catch {
+      // container may already be stopped -- ignore
+    }
+    try {
+      await container.remove({ force: true })
+    } catch (err) {
+      this.emit('status', containerId, 'error' as SandboxStatus)
+      throw err
+    }
+    this.emit('status', containerId, 'stopped' as SandboxStatus)
   }
 }
 
