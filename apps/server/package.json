@@ -7,10 +7,13 @@
     "dev:express": "tsx watch src/express.ts"
   },
   "dependencies": {
-    "@itecify/shared": "*"
+    "@itecify/shared": "*",
+    "dockerode": "^4.0.10",
+    "tar-stream": "^2.2.0"
   },
   "devDependencies": {
-    "typescript": "^6.0.2",
-    "@types/node": "^25.5.0"
+    "@types/dockerode": "^4.0.1",
+    "@types/node": "^25.5.0",
+    "typescript": "^6.0.2"
   }
 }
