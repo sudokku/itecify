@@ -145,7 +145,12 @@ Plans:
   3. Toggling the terminal panel with its show/hide control preserves the xterm.js instance and all prior output — no re-initialization occurs
   4. The terminal panel resizes correctly when the browser window is resized — `fitAddon.fit()` fires and `terminal:resize` is emitted; no clipped or overflowing text
   5. Clicking Run on a `.ts` file triggers `tsx`, on a `.js`/`.mjs` file triggers `node`, on a `.py` file triggers `python3`; the Run button is disabled for the duration of execution and re-enables when `sandbox:status → 'idle'` is received
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 13-01-PLAN.md — Install xterm.js/socket.io-client and build TerminalPanel component
+- [ ] 13-02-PLAN.md — RunButton component, EditorShell wiring, and SSR build verification
+
 **UI hint**: yes
 
 ### Phase 14: End-to-End Validation
@@ -175,5 +180,5 @@ Phase 9 starts v1.1 (Dev 2 branch). Phases 10 and 11 build the server-side pipel
 | 10. SandboxManager and CodeExecutor | 3/3 | Complete    | 2026-03-29 |
 | 11. Container Pool | 1/2 | Complete    | 2026-03-29 |
 | 12. Express and Socket.io Server | 1/1 | Complete    | 2026-03-29 |
-| 13. Frontend Terminal Components | 0/? | Not started | - |
+| 13. Frontend Terminal Components | 0/2 | Planned | - |
 | 14. End-to-End Validation | 0/? | Not started | - |
