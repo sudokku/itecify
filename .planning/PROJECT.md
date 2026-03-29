@@ -10,7 +10,7 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 
 ## Current Milestone: v1.1 Sandbox Execution Engine
 
-**Current State:** Phase 13 complete — Frontend terminal components built: TerminalPanel (xterm.js, VS Dark, bidirectional socket I/O, resize-safe), RunButton (language detection, sandbox:run), EditorShell (socket lifecycle, SSR-safe dynamic import). Editor page wired. Build clean. Next: Phase 14 end-to-end validation.
+**Current State:** Phase 14 complete — End-to-end validation done. `/sandbox-test` page (SandboxTestShell: no-auth, no Monaco, no Hocuspocus) validated Node.js and Python execution through the full pipeline. UAT-1 (no-auth page load), UAT-2 (Node.js exec), UAT-3 (Python exec) passed. UAT-4 (infinite loop timeout) deferred to post-merge with Developer 1 (feature-collab). Developer 2 (feat-sandbox) milestone complete — phases 9–14 shipped.
 
 **Goal:** Build the complete Docker sandbox execution pipeline — from container lifecycle management through real-time bidirectional terminal I/O — producing a drop-in Terminal component for Dev 1 and sandbox:error events for Dev 3's AI fix flow.
 
@@ -120,4 +120,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-29 2026-03-29 — Phase 12 complete: Express + Socket.io server on port 3002 with all sandbox/terminal events, CORS, and bash session execution verified*
+*Last updated: 2026-03-29 — Phase 14 complete: End-to-end validation. Developer 2 (feat-sandbox) milestone complete — phases 9–14 shipped. Pending merge with Developer 1 (feature-collab, phases 5–8).*
