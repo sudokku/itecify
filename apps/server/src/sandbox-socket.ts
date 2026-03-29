@@ -1,7 +1,7 @@
 import { Server } from 'socket.io'
 import Docker from 'dockerode'
 import { ServerToClientEvents, ClientToServerEvents, SANDBOX } from '@itecify/shared'
-import { ContainerPool, CodeExecutor, TimeoutError } from './sandbox'
+import { ContainerPool, CodeExecutor } from './sandbox'
 import type { SandboxLanguage } from './sandbox'
 
 interface SessionEntry {
@@ -9,6 +9,7 @@ interface SessionEntry {
   language: SandboxLanguage
   bashStream: NodeJS.ReadWriteStream | null
   version: number
+  timeoutHandle?: ReturnType<typeof setTimeout>
 }
 
 const sessions = new Map<string, SessionEntry>()
@@ -43,7 +44,11 @@ export function registerSandboxSocket(
 
   io.on('connection', (socket) => {
     // -----------------------------------------------------------------------
-    // sandbox:run — acquire container, write files, execute, stream output
+    // sandbox:run — acquire container, write files, execute via bash session
+    //
+    // The entrypoint runs inside the persistent bash session so that
+    // terminal:input (including Ctrl+C / \x03) reaches the foreground process.
+    // Completion is detected via a sentinel echoed after the command exits.
     // -----------------------------------------------------------------------
     socket.on('sandbox:run', async (projectId, files, entrypoint, language) => {
       const room = `project:${projectId}`
@@ -52,6 +57,7 @@ export function registerSandboxSocket(
       // Replace semantics: tear down any existing session for this project
       const existing = sessions.get(projectId)
       if (existing) {
+        clearTimeout(existing.timeoutHandle)
         io.to(room).emit('sandbox:status', projectId, 'stopped')
         if (existing.bashStream) {
           existing.bashStream.end()
@@ -71,6 +77,7 @@ export function registerSandboxSocket(
       }
 
       const version = Date.now()
+      const sentinel = `__DONE_${version}__`
       const entry: SessionEntry = { containerId, language, bashStream: null, version }
       sessions.set(projectId, entry)
 
@@ -79,37 +86,41 @@ export function registerSandboxSocket(
       try {
         await executor.writeFiles(container, files)
 
-        // Start persistent bash session and wire its output to the room
+        // Start persistent bash session. Output is forwarded to the room,
+        // with the sentinel stripped and used to detect natural completion.
         const bashStream = await startBashSession(container, (data) => {
-          io.to(room).emit('terminal:output', data)
+          if (data.includes(sentinel)) {
+            const cleaned = data.replace(sentinel, '').replace(/\r?\n$/, '')
+            if (cleaned) io.to(room).emit('terminal:output', cleaned)
+            // Natural completion — only act if this session is still current
+            if (sessions.get(projectId)?.version === version) {
+              clearTimeout(entry.timeoutHandle)
+              io.to(room).emit('sandbox:status', projectId, 'idle')
+            }
+          } else {
+            io.to(room).emit('terminal:output', data)
+          }
         })
         entry.bashStream = bashStream
 
         io.to(room).emit('sandbox:status', projectId, 'running')
 
-        // Execute the entrypoint
-        const cmd = language === 'node' ? ['tsx', entrypoint] : ['python3', entrypoint]
+        // Run the entrypoint inside the bash session so Ctrl+C works.
+        // The sentinel is echoed after the command exits (any exit code).
+        const cmd = language === 'node' ? `tsx ${entrypoint}` : `python3 ${entrypoint}`
+        bashStream.write(`${cmd}; echo '${sentinel}'\n`)
 
-        for await (const chunk of executor.executeWithTimeout(container, cmd, SANDBOX.EXEC_TIMEOUT_MS)) {
-          // Version guard: if a new sandbox:run replaced this session, stop streaming
-          if (sessions.get(projectId)?.version !== version) {
-            break
-          }
-          io.to(room).emit('terminal:output', chunk.data)
-        }
-
-        // Only emit idle if this session is still current
-        if (sessions.get(projectId)?.version === version) {
-          io.to(room).emit('sandbox:status', projectId, 'idle')
-        }
-      } catch (err) {
-        if (err instanceof TimeoutError) {
+        // Timeout: send SIGINT after 30s if the session is still active
+        entry.timeoutHandle = setTimeout(() => {
+          const current = sessions.get(projectId)
+          if (current?.version !== version) return
+          current.bashStream?.write('\x03') // SIGINT to foreground process
           io.to(room).emit('sandbox:error', projectId, 'Execution timed out after 30s')
           io.to(room).emit('sandbox:status', projectId, 'idle')
-        } else {
-          io.to(room).emit('sandbox:error', projectId, (err as Error).message)
-          io.to(room).emit('sandbox:status', projectId, 'error')
-        }
+        }, SANDBOX.EXEC_TIMEOUT_MS)
+      } catch (err) {
+        io.to(room).emit('sandbox:error', projectId, (err as Error).message)
+        io.to(room).emit('sandbox:status', projectId, 'error')
       }
     })
 
@@ -120,6 +131,7 @@ export function registerSandboxSocket(
       const entry = sessions.get(projectId)
       if (!entry) return
 
+      clearTimeout(entry.timeoutHandle)
       const room = `project:${projectId}`
       entry.bashStream?.end()
       pool.release(entry.containerId, entry.language)
