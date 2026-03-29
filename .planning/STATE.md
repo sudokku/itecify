@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Collaborative Editor Core
 status: unknown
-stopped_at: Completed 07-02-PLAN.md
-last_updated: "2026-03-29T00:57:08Z"
+stopped_at: Completed 07-03-PLAN.md
+last_updated: "2026-03-29T01:04:35.579Z"
 progress:
   total_phases: 4
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 8
-  completed_plans: 7
+  completed_plans: 8
 ---
 
 # Project State
@@ -47,6 +47,7 @@ Plan: 2 of 3
 | Phase 06 P01 | 2 | 2 tasks | 5 files |
 | Phase 06-hocuspocus-server P02 | 1 | 1 tasks | 1 files |
 | Phase 07-collaborative-editor-file-system-and-presence P01 | 10 | 2 tasks | 10 files |
+| Phase 07 P03 | 4 | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -77,6 +78,9 @@ Plan: 2 of 3
 - [Phase 07 Plan 02]: Model cache survives tab close — fast re-open without Y.Text re-init; only view state cleared on close
 - [Phase 07 Plan 02]: CSS.escape on user.name in EditorCursorStyles prevents XSS via awareness content injection
 - [Phase 07 Plan 02]: itecify-dark Monaco theme: bg #09090b, gutter #0f0f12, lineHighlight #18181b, selection #6366f140, cursor #e4e4e7
+- [Phase 07]: Flat nodes array rebuilt to tree on every Y.Array.observe — avoids stale nested state; cost negligible at <1000 files
+- [Phase 07]: hashCode(email) for stable user color — deterministic per user, avoids color flicker on reconnect
+- [Phase 07]: deleteFile returns { deletedPaths } so EditorShell can call closeTabByPath for each deleted file path
 
 ### Pending Todos
 
@@ -89,6 +93,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-29T00:57:08Z
-Stopped at: Completed 07-02-PLAN.md
+Last session: 2026-03-29T01:04:28.014Z
+Stopped at: Completed 07-03-PLAN.md
 Resume file: None
