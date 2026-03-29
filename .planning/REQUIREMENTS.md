@@ -64,8 +64,8 @@
 - [x] **SBOX-03**: Sandbox containers are resource-constrained: 256MB memory, 0.5 CPU, 100 PIDs, 30s exec timeout, 15min idle timeout
 - [x] **SBOX-04**: User can kill a running sandbox container
 - [x] **SBOX-05**: Sandbox status changes (`creating`, `running`, `idle`, `stopped`, `error`) are broadcast to the client via `sandbox:status` event
-- [ ] **SBOX-06**: Zombie containers are cleaned up automatically (sweeper runs on server startup and idle timeout)
-- [ ] **SBOX-07**: Container pool pre-warms `SANDBOX_POOL_SIZE` containers per language on server start (default: 2 per language); `acquire()` is synchronous with no `await` between availability check and allocation; waiter queue with 10-second timeout handles pool exhaustion; `drain()` gracefully shuts down all pool containers on server exit
+- [x] **SBOX-06**: Zombie containers are cleaned up automatically (sweeper runs on server startup and idle timeout)
+- [x] **SBOX-07**: Container pool pre-warms `SANDBOX_POOL_SIZE` containers per language on server start (default: 2 per language); `acquire()` is synchronous with no `await` between availability check and allocation; waiter queue with 10-second timeout handles pool exhaustion; `drain()` gracefully shuts down all pool containers on server exit
 
 ### Terminal
 
@@ -216,8 +216,8 @@
 | SBOX-03 | Phase 10 | Complete |
 | SBOX-04 | Phase 10 | Complete |
 | SBOX-05 | Phase 10 | Complete |
-| SBOX-06 | Phase 11 | Pending |
-| SBOX-07 | Phase 11 | Pending |
+| SBOX-06 | Phase 11 | Complete |
+| SBOX-07 | Phase 11 | Complete |
 | TERM-01 | Phase 13 | Pending |
 | TERM-02 | Phase 13 | Pending |
 | TERM-03 | Phase 13 | Pending |

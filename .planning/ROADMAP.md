@@ -117,7 +117,7 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 11-01-PLAN.md — ContainerPool class with pool lifecycle, waiter queue, idle timers, and sweeper
+- [x] 11-01-PLAN.md — ContainerPool class with pool lifecycle, waiter queue, idle timers, and sweeper
 - [ ] 11-02-PLAN.md — Integration test validating all pool success criteria against Docker
 
 ### Phase 12: Express and Socket.io Server
@@ -170,7 +170,7 @@ Phase 9 starts v1.1 (Dev 2 branch). Phases 10 and 11 build the server-side pipel
 | 5–8. (Reserved — Dev 1 collaboration branch) | — | Parallel branch | - |
 | 9. Sandbox Images and Socket Contracts | 2/2 | In Progress | - |
 | 10. SandboxManager and CodeExecutor | 3/3 | Complete    | 2026-03-29 |
-| 11. Container Pool | 0/2 | Not started | - |
+| 11. Container Pool | 1/2 | In Progress|  |
 | 12. Express and Socket.io Server | 0/? | Not started | - |
 | 13. Frontend Terminal Components | 0/? | Not started | - |
 | 14. End-to-End Validation | 0/? | Not started | - |
