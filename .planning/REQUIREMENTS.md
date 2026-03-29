@@ -25,34 +25,40 @@
 
 ### Authentication
 
-- [ ] **AUTH-01**: User can sign in via GitHub OAuth (NextAuth.js v5)
-- [ ] **AUTH-02**: User session persists across browser refresh
-- [ ] **AUTH-03**: Unauthenticated users are redirected to login page
-- [ ] **AUTH-04**: Auth session token is available server-side (RSC) and client-side without duplication
+- [x] **AUTH-01**: User can sign in via GitHub OAuth (NextAuth.js v5)
+- [x] **AUTH-02**: User session persists across browser refresh
+- [x] **AUTH-03**: Unauthenticated users are redirected to login page
+- [x] **AUTH-04**: Auth session token is available server-side (RSC) and client-side without duplication
+- [x] **AUTH-05**: Auth.js split-config (auth.config.ts + auth.ts) supports Edge Runtime middleware without Prisma import
+- [x] **AUTH-06**: Account + VerificationToken Prisma models exist for OAuth flow
+
+### WS Token Bridge
+
+- [x] **WSTK-01**: `/api/auth/ws-token` route mints short-lived HS256 JWT from verified Auth.js session for Hocuspocus consumption
 
 ### Project Management
 
-- [ ] **PROJ-01**: User can create a new coding project with a name
-- [ ] **PROJ-02**: User can view a dashboard listing their projects
-- [ ] **PROJ-03**: Project data (owner, name, created date) is persisted in PostgreSQL via Prisma
-- [ ] **PROJ-04**: User can open a project and navigate to the editor view at `/editor/[id]`
-- [ ] **PROJ-05**: User can share a project session via a link (URL contains project ID)
+- [x] **PROJ-01**: User can create a new coding project with a name
+- [x] **PROJ-02**: User can view a dashboard listing their projects
+- [x] **PROJ-03**: Project data (owner, name, created date) is persisted in PostgreSQL via Prisma
+- [x] **PROJ-04**: User can open a project and navigate to the editor view at `/editor/[id]`
+- [x] **PROJ-05**: User can share a project session via a link (URL contains project ID)
 
 ### Real-Time Collaboration
 
-- [ ] **COLLAB-01**: Multiple users can open the same project and edit code simultaneously in a shared Monaco Editor
-- [ ] **COLLAB-02**: Code changes are synchronized in real time via Y.js CRDT on Hocuspocus (port 3001)
-- [ ] **COLLAB-03**: Y.Doc persists to SQLite via Hocuspocus extension so sessions survive server restart
-- [ ] **COLLAB-04**: Each file in the project maps to a `Y.Text` entry in `Y.Map("files")` keyed by filename
-- [ ] **COLLAB-05**: File tree structure is stored in `Y.Array("fileTree")` and reflects the current project file structure
-- [ ] **COLLAB-06**: User can create, rename, and delete files within the editor; changes propagate to all peers via Y.Doc
+- [x] **COLLAB-01**: Multiple users can open the same project and edit code simultaneously in a shared Monaco Editor
+- [x] **COLLAB-02**: Code changes are synchronized in real time via Y.js CRDT on Hocuspocus (port 3001)
+- [x] **COLLAB-03**: Y.Doc persists to SQLite via Hocuspocus extension so sessions survive server restart
+- [x] **COLLAB-04**: Each file in the project maps to a `Y.Text` entry in `Y.Map("files")` keyed by filename
+- [x] **COLLAB-05**: File tree structure is stored in `Y.Array("fileTree")` and reflects the current project file structure
+- [x] **COLLAB-06**: User can create, rename, and delete files within the editor; changes propagate to all peers via Y.Doc
+- [x] **COLLAB-07**: Y.Doc initialized with default structure (files, fileTree, ai-suggestions, metadata) on first room load
 
 ### Presence
 
-- [ ] **PRES-01**: Each connected user's cursor position and selection is visible to all other users in the editor
-- [ ] **PRES-02**: Each user's presence is displayed with a name label and distinct color
-- [ ] **PRES-03**: User presence is cleaned up (awareness state set to null) on tab close or disconnect
-- [ ] **PRES-04**: AI peer appears in the presence list with name "iTECify AI" and color `#8b5cf6`
+- [x] **PRES-01**: Each connected user's cursor position and selection is visible to all other users in the editor
+- [x] **PRES-02**: Each user's presence is displayed with a name label and distinct color
+- [x] **PRES-03**: User presence is cleaned up (awareness state set to null) on tab close or disconnect
 
 ### Sandbox Execution
 
@@ -89,13 +95,19 @@
 ### Frontend Shell
 
 - [x] **UI-01**: Next.js 15 app uses App Router with route groups: `(auth)`, `(dashboard)`, `editor/[id]`
-- [ ] **UI-02**: Monaco Editor is loaded via `dynamic(..., { ssr: false })` inside a `'use client'` component
+- [x] **UI-02**: Monaco Editor is loaded via `dynamic(..., { ssr: false })` inside a `'use client'` component
 - [x] **UI-03**: shadcn/ui is initialized with at least Button and Card components
-- [ ] **UI-04**: Editor layout renders three panels: file tree (left), Monaco editor (center), AI panel + terminal (right/bottom)
+- [x] **UI-04**: Editor layout renders three panels: file tree (left), Monaco editor (center), AI panel + terminal (right/bottom)
+- [x] **UI-05**: File tabs across editor top — open multiple files, active tab highlighted, close per tab
+- [x] **UI-06**: File tree context menu with rename, delete, duplicate
+
+### Integration
+
+- [x] **INTG-01**: `getCurrentFileContent(ydoc, filePath)` utility exported for Dev 2 sandbox integration
 
 ### Server Shell
 
-- [ ] **SRV-01**: Hocuspocus server runs on port 3001 with no Socket.io — Y.js WebSocket only
+- [x] **SRV-01**: Hocuspocus server runs on port 3001 with no Socket.io — Y.js WebSocket only
 - [ ] **SRV-02**: Express server runs on port 3002 with Socket.io and REST routes (`/api/*`)
 - [x] **SRV-03**: Prisma schema defines User, Project, and Session models compatible with NextAuth.js v5
 - [x] **SRV-04**: Standalone test HTML stubs exist: `apps/server/test/sandbox-test.html` and `apps/server/test/ai-test.html`
@@ -108,6 +120,10 @@
 ---
 
 ## v2 Requirements
+
+### AI Presence (Dev 3 Scope)
+
+- **PRES-04**: AI peer appears in the presence list with name "iTECify AI" and color `#8b5cf6`
 
 ### Multi-Language Execution
 
@@ -154,7 +170,7 @@
 
 ## Traceability
 
-*Finalized during roadmap creation — 2026-03-28*
+*Updated 2026-03-28 — v1.1 roadmap created (Phases 5-8 supersede original Phases 2-4 for Dev 1 scope)*
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
@@ -176,55 +192,65 @@
 | IMG-02 | Phase 1 | Complete |
 | UI-01 | Phase 1 | Complete |
 | UI-03 | Phase 1 | Complete |
-| AUTH-01 | Phase 2 | Pending |
-| AUTH-02 | Phase 2 | Pending |
-| AUTH-03 | Phase 2 | Pending |
-| AUTH-04 | Phase 2 | Pending |
-| PROJ-01 | Phase 2 | Pending |
-| PROJ-02 | Phase 2 | Pending |
-| PROJ-03 | Phase 2 | Pending |
-| PROJ-04 | Phase 2 | Pending |
-| PROJ-05 | Phase 2 | Pending |
-| COLLAB-01 | Phase 2 | Pending |
-| COLLAB-02 | Phase 2 | Pending |
-| COLLAB-03 | Phase 2 | Pending |
-| COLLAB-04 | Phase 2 | Pending |
-| COLLAB-05 | Phase 2 | Pending |
-| COLLAB-06 | Phase 2 | Pending |
-| PRES-01 | Phase 2 | Pending |
-| PRES-02 | Phase 2 | Pending |
-| PRES-03 | Phase 2 | Pending |
-| PRES-04 | Phase 2 | Pending |
-| SRV-01 | Phase 2 | Pending |
-| SRV-02 | Phase 2 | Pending |
-| UI-02 | Phase 2 | Pending |
-| UI-04 | Phase 2 | Pending |
-| SBOX-01 | Phase 3 | Pending |
-| SBOX-02 | Phase 3 | Pending |
-| SBOX-03 | Phase 3 | Pending |
-| SBOX-04 | Phase 3 | Pending |
-| SBOX-05 | Phase 3 | Pending |
-| SBOX-06 | Phase 3 | Pending |
-| TERM-01 | Phase 3 | Pending |
-| TERM-02 | Phase 3 | Pending |
-| TERM-03 | Phase 3 | Pending |
-| TERM-04 | Phase 3 | Pending |
-| AI-01 | Phase 4 | Pending |
-| AI-02 | Phase 4 | Pending |
-| AI-03 | Phase 4 | Pending |
-| AI-04 | Phase 4 | Pending |
-| AI-05 | Phase 4 | Pending |
-| AI-06 | Phase 4 | Pending |
-| AIUI-01 | Phase 4 | Pending |
-| AIUI-02 | Phase 4 | Pending |
-| AIUI-03 | Phase 4 | Pending |
-| AIUI-04 | Phase 4 | Pending |
+| AUTH-01 | Phase 5 | Complete |
+| AUTH-02 | Phase 5 | Complete |
+| AUTH-03 | Phase 5 | Complete |
+| AUTH-04 | Phase 5 | Complete |
+| AUTH-05 | Phase 5 | Complete |
+| AUTH-06 | Phase 5 | Complete |
+| WSTK-01 | Phase 5 | Complete |
+| PROJ-01 | Phase 8 | Complete |
+| PROJ-02 | Phase 8 | Complete |
+| PROJ-03 | Phase 8 | Complete |
+| PROJ-04 | Phase 8 | Complete |
+| PROJ-05 | Phase 8 | Complete |
+| COLLAB-01 | Phase 7 | Complete |
+| COLLAB-02 | Phase 6 | Complete |
+| COLLAB-03 | Phase 6 | Complete |
+| COLLAB-04 | Phase 6 | Complete |
+| COLLAB-05 | Phase 6 | Complete |
+| COLLAB-06 | Phase 7 | Complete |
+| COLLAB-07 | Phase 6 | Complete |
+| PRES-01 | Phase 7 | Complete |
+| PRES-02 | Phase 7 | Complete |
+| PRES-03 | Phase 7 | Complete |
+| SRV-01 | Phase 6 | Complete |
+| SRV-02 | Phase TBD (Dev 2 milestone) | Pending |
+| UI-02 | Phase 7 | Complete |
+| UI-04 | Phase 7 | Complete |
+| UI-05 | Phase 7 | Complete |
+| UI-06 | Phase 7 | Complete |
+| INTG-01 | Phase 7 | Complete |
+| SBOX-01 | Phase TBD (Dev 2 milestone) | Pending |
+| SBOX-02 | Phase TBD (Dev 2 milestone) | Pending |
+| SBOX-03 | Phase TBD (Dev 2 milestone) | Pending |
+| SBOX-04 | Phase TBD (Dev 2 milestone) | Pending |
+| SBOX-05 | Phase TBD (Dev 2 milestone) | Pending |
+| SBOX-06 | Phase TBD (Dev 2 milestone) | Pending |
+| TERM-01 | Phase TBD (Dev 2 milestone) | Pending |
+| TERM-02 | Phase TBD (Dev 2 milestone) | Pending |
+| TERM-03 | Phase TBD (Dev 2 milestone) | Pending |
+| TERM-04 | Phase TBD (Dev 2 milestone) | Pending |
+| AI-01 | Phase TBD (Dev 3 milestone) | Pending |
+| AI-02 | Phase TBD (Dev 3 milestone) | Pending |
+| AI-03 | Phase TBD (Dev 3 milestone) | Pending |
+| AI-04 | Phase TBD (Dev 3 milestone) | Pending |
+| AI-05 | Phase TBD (Dev 3 milestone) | Pending |
+| AI-06 | Phase TBD (Dev 3 milestone) | Pending |
+| AIUI-01 | Phase TBD (Dev 3 milestone) | Pending |
+| AIUI-02 | Phase TBD (Dev 3 milestone) | Pending |
+| AIUI-03 | Phase TBD (Dev 3 milestone) | Pending |
+| AIUI-04 | Phase TBD (Dev 3 milestone) | Pending |
 
-**Coverage:**
-- v1 requirements: 54 total
-- Mapped to phases: 54
-- Unmapped: 0 ✓
+**Coverage (v1.1 Dev 1 scope):**
+- v1.1 requirements assigned: 28/28
+- Phase 5 (Auth + WS Token): AUTH-01, AUTH-02, AUTH-03, AUTH-04, AUTH-05, AUTH-06, WSTK-01 (7)
+- Phase 6 (Hocuspocus Server): SRV-01, COLLAB-02, COLLAB-03, COLLAB-04, COLLAB-05, COLLAB-07 (6)
+- Phase 7 (Editor + File System + Presence): COLLAB-01, COLLAB-06, PRES-01, PRES-02, PRES-03, UI-02, UI-04, UI-05, UI-06, INTG-01 (10)
+- Phase 8 (Dashboard + Projects): PROJ-01, PROJ-02, PROJ-03, PROJ-04, PROJ-05 (5)
+- Dev 2/3 scope: Mapped to future milestones (SRV-02, SBOX-*, TERM-*, AI-*, AIUI-*)
+- Total v1 mapped: 54/54 (all phases including v1.0) ✓
 
 ---
 *Requirements defined: 2026-03-28*
-*Last updated: 2026-03-28 — traceability finalized after roadmap creation*
+*Last updated: 2026-03-28 — traceability updated for v1.1 roadmap (Phases 5-8)*

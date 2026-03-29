@@ -1,354 +1,321 @@
 # Stack Research
 
-**Domain:** Real-time collaborative AI-powered coding sandbox
+**Domain:** Real-time collaborative AI-powered coding sandbox (v1.1 — Collaborative Editor Core)
 **Researched:** 2026-03-28
-**Confidence:** MEDIUM-HIGH (all versions verified against npm/GitHub; a few RC versions noted)
+**Confidence:** HIGH (all versions verified against live npm registry)
+
+---
+
+## Scope of This Document
+
+This file covers NEW packages needed for milestone v1.1. It does not re-document the existing monorepo
+scaffold (npm workspaces, Next.js 15/16, Prisma, PostgreSQL, docker-compose) which was validated in Phase 01.
+
+**Actual installed baseline (from package.json inspection):**
+- `next@16.2.1`, `react@19.2.4`, `react-dom@19.2.4` — already installed
+- `tailwindcss@^4`, `@tailwindcss/postcss@^4`, `shadcn@^4.1.1` — already installed
+- `typescript@^6.0.2`, `tsx@^4.21.0`, `concurrently@^9.2.1` — already installed
+- `@base-ui/react@^1.3.0`, `lucide-react@^1.7.0` — already installed
+- `@itecify/shared@*` — workspace package, already wired
 
 ---
 
 ## Critical Version Compatibility Warning
 
-The Y.js ecosystem is in active flux. Two packages (`y-websocket`, `@hocuspocus/server`) have release candidates
-that require `@y/y` (the future rebranded yjs package) rather than `yjs@13`. The stable production approach is
-to **pin yjs@13.6.x** and use only the stable (non-RC) releases of all Y.js adjacent packages.
+The Y.js ecosystem manages a single shared `Y.Doc` instance across multiple packages. If `yjs` is
+duplicated in `node_modules` (different versions hoisted to different locations), CRDT merges silently
+fail — cursors stop syncing, awareness breaks, document state diverges. Enforce a single version
+at the monorepo root:
+
+```json
+// root package.json — add this
+{
+  "overrides": {
+    "yjs": "^13.6.30"
+  }
+}
+```
+
+**Do NOT use `@hocuspocus/server@4.0.0-rc.0`.** The RC requires `@y/y` — the unreleased rebranded
+yjs package — which is incompatible with the entire stable ecosystem (`y-monaco`, `y-websocket`,
+`@hocuspocus/provider`). Stick with `3.4.4`.
 
 ---
 
-## Recommended Stack
+## New Packages Required for v1.1
 
-### Core Technologies
+### Hocuspocus Collaboration Server (`apps/server`)
 
-| Technology | Pinned Version | Purpose | Why |
-|------------|---------------|---------|-----|
-| Next.js | `^15.0.0` | Frontend framework | App Router, RSC, stable as of Oct 2024 |
-| TypeScript | `^5.5.0` | Type safety | Required by all packages in this stack |
-| React | `^18.3.0` | UI runtime | React 19 has peer-dep conflicts with `@monaco-editor/react` stable; stay on 18 |
-| Tailwind CSS | `^3.4.0` | Styling | Tailwind v4 is incompatible with shadcn/ui stable components; use v3 until shadcn ships v4-stable |
-| yjs | `^13.6.15` | CRDT shared data types | Required by y-monaco (`^13.3.1`), Hocuspocus (`^13.6.8`), y-websocket stable |
-| @hocuspocus/server | `^2.x` (stable) or `3.x` | Collaboration WebSocket backend | Use latest **stable** (not 4.0.0-rc.0); 3.x line is confirmed to work with yjs@13.6.x |
-| @hocuspocus/extension-sqlite | same major as server | SQLite Y.doc persistence | Simple file-based persistence; no extra infra |
-| y-websocket | `^1.5.x` (stable) | WebSocket client provider for Y.js | v3.0.0 stable removed server-side; v4.0.0-rc.1 requires `@y/y`; use stable 1.5.x on client |
-| y-monaco | `^0.1.6` | Monaco ↔ Y.Text binding | Latest stable; peer: `yjs ^13.3.1`, `monaco-editor >=0.20.0` |
-| @monaco-editor/react | `^4.6.0` | Monaco React wrapper | v4.7.0-rc.0 for React 19; v4.6.0 for React 18 (our target) |
-| monaco-editor | `^0.52.0` | Core editor engine | Peer dep of @monaco-editor/react; match the wrapper's required range |
-| next-auth | `beta` (`5.0.0-beta.25+`) | Authentication | v5 is still beta-tagged on npm but production-grade; required for Next.js 15 App Router |
-| @auth/prisma-adapter | `^1.x` | Prisma DB adapter for NextAuth | v5 changed adapter scope from `@next-auth/*` to `@auth/*` |
-| PostgreSQL | `^16.x` (server) | Relational database | Prisma supports pg 14-16; pg 16 is LTS |
-| Prisma | `^6.x` | ORM + migrations | Prisma 7 released Dec 2025 (Rust-free); evaluate 7 if starting fresh; 6.x is stable |
-| @prisma/client | same as `prisma` | Generated DB client | Must match prisma CLI version exactly |
-| Express | `^4.21.x` | Event server HTTP layer | v5 released but ecosystem tooling still targets v4; avoid v5 until Socket.io tests it |
-| socket.io | `^4.8.3` | Real-time event bus | Latest stable Dec 2025; first-class TypeScript, built-in types, no @types/socket.io needed |
-| dockerode | `^4.0.x` | Docker API client (Node.js) | Used on event server only; handles container lifecycle |
-| @types/dockerode | `^3.3.x` | TypeScript types for dockerode | Latest is 4.0.1; cross-check against dockerode version |
-| @anthropic-ai/sdk | `^0.80.0` | Anthropic Claude API client | Latest stable March 2026; streaming included |
-| ollama | `^0.6.3` | Ollama local LLM client | Official JS/TS library; mirrors Ollama REST API |
+| Package | Version | Purpose | Why |
+|---------|---------|---------|-----|
+| `@hocuspocus/server` | `^3.4.4` | Y.js WebSocket collaboration backend on port 3001 | Built-in auth hooks, extension system, persistence — far more capable than bare `y-websocket-server`; 3.x is latest stable line |
+| `@hocuspocus/extension-sqlite` | `^3.4.4` | Persist Y.doc binary state to SQLite | Zero extra infrastructure; SQLite stores raw Y.doc `Uint8Array` and reconstructs on reconnect; use `@hocuspocus/extension-database` + Postgres only if deploying to ephemeral filesystems |
+| `yjs` | `^13.6.30` | CRDT shared types (Y.Doc, Y.Map, Y.Array, Y.Text) | Peer dep for both `@hocuspocus/server` (`^13.6.8`) and `y-monaco` (`^13.3.1`); 13.6.30 is latest satisfying both ranges |
+| `y-protocols` | `^1.0.7` | Y.js binary protocol (awareness, sync) | Peer dep of `@hocuspocus/server`; install explicitly to avoid hoisting conflicts |
 
-### Frontend Libraries
+### Monaco Editor + Y.js Client (`apps/web`)
 
-| Library | Version | Purpose | When to Use |
-|---------|---------|---------|-------------|
-| shadcn/ui | `latest` CLI | Component library built on Radix | Always — init via `npx shadcn@latest init`; use Tailwind v3 config |
-| @xterm/xterm | `^5.5.0` | Terminal emulator in browser | xterm 5.x uses scoped `@xterm/*` packages; old `xterm` (unscoped) is deprecated |
-| @xterm/addon-fit | `^0.10.x` | Resize terminal to container | Companion addon, same major as @xterm/xterm |
-| @xterm/addon-web-links | `^0.11.x` | Clickable URLs in terminal | Optional but expected in coding tools |
+| Package | Version | Purpose | Why |
+|---------|---------|---------|-----|
+| `@monaco-editor/react` | `^4.7.0` | Monaco React wrapper with SSR-safe lazy loading | v4.7.0 is the first stable release with React 19 peer dep support (verified: peer dep includes `^19.0.0`); earlier 4.6.x only supports React 18 |
+| `monaco-editor` | `^0.55.1` | Core VS Code editor engine | Peer dep of `@monaco-editor/react` (requires `>= 0.25.0 < 1`); 0.55.1 is the latest stable; includes syntax highlighting for 50+ languages |
+| `y-monaco` | `^0.1.6` | Bind Y.Text to Monaco `ITextModel` | `MonacoBinding` class wires CRDT updates to Monaco's model mutations and renders remote cursors via `Awareness`; handles undo/redo manager correctly (custom UndoManager prevents local undo of remote changes) |
+| `@hocuspocus/provider` | `^3.4.4` | Y.js WebSocket client for Hocuspocus | Use this instead of bare `y-websocket` when the server is Hocuspocus — it speaks the Hocuspocus auth handshake, handles reconnection with exponential backoff, and exposes `awareness` for presence |
+| `yjs` | `^13.6.30` | Same CRDT instance as server | Must match server-side version; enforced by the root `overrides` entry |
 
-### Development Tools
+### Authentication (`apps/web`)
 
-| Tool | Purpose | Notes |
-|------|---------|-------|
-| typescript | `^5.5.0` | Compiler | Set `strict: true`; use `composite: true` for project references |
-| ts-node | `^10.9.x` | Dev server transpilation | Or use `tsx` for faster iteration |
-| tsx | `^4.x` | ESM TypeScript runner | Faster than ts-node for scripts and dev |
-| eslint | `^9.x` | Lint | ESLint 9 uses flat config; update `.eslintrc` → `eslint.config.mjs` |
-| prettier | `^3.x` | Formatting | Use with `eslint-config-prettier` |
-| concurrently | `^9.x` | Run multiple dev servers | Root `dev` script fans out to all workspaces |
+| Package | Version | Purpose | Why |
+|---------|---------|---------|-----|
+| `next-auth` | `5.0.0-beta.30` (install as `@beta`) | Auth.js v5 — GitHub OAuth, JWT sessions, middleware | v5 is required for Next.js App Router; v4 requires `getServerSession(authOptions)` in every Server Component, which is incompatible with the new RSC model; v5 uses `await auth()` with zero boilerplate |
+| `@auth/prisma-adapter` | `^2.11.1` | Persist sessions and accounts to Prisma/PostgreSQL | v5 changed adapter scope: `@next-auth/prisma-adapter` is deprecated; this is the replacement; supports Prisma 6.x |
+
+### Terminal Placeholder (`apps/web`)
+
+| Package | Version | Purpose | Why |
+|---------|---------|---------|-----|
+| `@xterm/xterm` | `^6.0.0` | Terminal emulator in browser | The unscoped `xterm` package is deprecated (last update 2023); `@xterm/xterm` is the official scoped successor; v6 is the current major |
+| `@xterm/addon-fit` | `^0.10.0` | Resize terminal canvas to container | Required companion; terminal without fit breaks on window resize |
 
 ---
 
 ## Installation Commands by Workspace
 
-### Root `package.json` (monorepo tooling only)
+### `apps/server` — Hocuspocus backend
 
 ```bash
-npm install -D typescript@^5.5 eslint@^9 prettier@^3 concurrently@^9 tsx@^4
+cd apps/server
+npm install @hocuspocus/server@^3.4.4 \
+            @hocuspocus/extension-sqlite@^3.4.4 \
+            yjs@^13.6.30 \
+            y-protocols@^1.0.7
+npm install -D @types/node@^25
 ```
 
-### `apps/web` (Next.js frontend)
+The `tsx` runner is already installed at the root. No additional dev server tooling needed.
+
+### `apps/web` — Monaco + Y.js + Auth
 
 ```bash
-# Core framework
-npm install next@^15 react@^18.3 react-dom@^18.3
-
-# Auth
-npm install next-auth@beta @auth/prisma-adapter
-
+cd apps/web
 # Editor + collaboration
-npm install @monaco-editor/react@^4.6.0 monaco-editor@^0.52 y-monaco@^0.1.6 yjs@^13.6.15 y-websocket@^1.5
+npm install @monaco-editor/react@^4.7.0 \
+            monaco-editor@^0.55.1 \
+            y-monaco@^0.1.6 \
+            @hocuspocus/provider@^3.4.4 \
+            yjs@^13.6.30
 
-# Terminal
-npm install @xterm/xterm@^5.5 @xterm/addon-fit @xterm/addon-web-links
+# Authentication
+npm install next-auth@beta \
+            @auth/prisma-adapter@^2.11.1
 
-# UI
-npm install tailwindcss@^3.4 postcss autoprefixer @tailwindcss/typography
-npx shadcn@latest init
-
-# Types
-npm install -D @types/node @types/react @types/react-dom typescript
+# Terminal placeholder (Dev 2 hooks in later)
+npm install @xterm/xterm@^6.0.0 \
+            @xterm/addon-fit@^0.10.0
 ```
 
-### `apps/collab-server` (Hocuspocus on port 3001)
+### Root `package.json` — enforce yjs singleton
 
-```bash
-# Hocuspocus — pin stable, NOT 4.0.0-rc.0
-npm install @hocuspocus/server@^3 @hocuspocus/extension-sqlite@^3 yjs@^13.6.15
-npm install -D typescript tsx @types/node
+```json
+{
+  "overrides": {
+    "yjs": "^13.6.30"
+  }
+}
 ```
 
-### `apps/event-server` (Express + Socket.io on port 3002)
-
-```bash
-npm install express@^4.21 socket.io@^4.8 dockerode@^4 cors
-npm install -D typescript tsx @types/node @types/express @types/dockerode@^3.3 @types/cors
-```
-
-### `packages/ai-peer`
-
-```bash
-npm install @anthropic-ai/sdk@^0.80 ollama@^0.6 yjs@^13.6.15
-npm install -D typescript @types/node
-```
-
-### `packages/shared`
-
-```bash
-npm install yjs@^13.6.15 zod@^3
-npm install -D typescript @types/node
-```
+After adding the override, run `npm install` from the root to rebuild the lockfile.
 
 ---
 
 ## Version Compatibility Matrix
 
-| Package | Works With | Incompatible With | Notes |
-|---------|------------|-------------------|-------|
-| `yjs@^13.6.15` | `y-monaco@0.1.6`, `@hocuspocus/server@3.x`, `y-websocket@1.5.x` | `y-websocket@4.0.0-rc` (needs `@y/y`) | Pin at 13.6.x across ALL workspaces |
-| `@hocuspocus/server@3.x` | `yjs@^13.6.8` | `4.0.0-rc.0` (RC, untested) | 3.4.4 is the latest stable |
-| `@monaco-editor/react@4.6.0` | `react@^18.3`, `monaco-editor@^0.52` | `react@19` (peer dep unmet) | Use `4.7.0-rc.0` only if on React 19 |
-| `y-monaco@0.1.6` | `yjs@^13.3.1`, `monaco-editor@>=0.20.0` | No known incompatibilities | Last release July 2024; stable |
-| `next-auth@5.0.0-beta.25+` | `next@>=14.0`, `@auth/prisma-adapter@^1` | `next-auth@4.x` adapter packages | `@next-auth/prisma-adapter` is dead; use `@auth/prisma-adapter` |
-| `socket.io@4.8.3` | `express@^4.21` | `express@5` (untested) | Socket.io ships its own types; no `@types/socket.io` needed |
-| `@xterm/xterm@5.x` | React 18+, SSR-disabled | `xterm` (unscoped, deprecated) | Must import as `@xterm/xterm`, not `xterm` |
-| `tailwindcss@3.4` | `shadcn/ui` (stable), Next.js 15 | shadcn with `tailwindcss@4` (shadcn v4 not shipped) | shadcn stable depends on v3 config format |
-| `prisma@6.x` | PostgreSQL 14-16, Node.js 18+ | Prisma 5 peer deps | 7.x exists but is a major rewrite; 6.x is stable default |
+| Package | Version | Peer Deps Met By | Notes |
+|---------|---------|-----------------|-------|
+| `@hocuspocus/server@3.4.4` | stable | `yjs@^13.6.8`, `y-protocols@^1.0.6` | Latest stable; 3.4.4 verified on npm 2026-03-28 |
+| `@hocuspocus/extension-sqlite@3.4.4` | stable | same as server | Uses `sqlite3@^5.1.7` internally (native binding); node-gyp required if no prebuilt binary for your platform |
+| `@hocuspocus/provider@3.4.4` | stable | `yjs` (peer, no constraint declared) | Must use with Hocuspocus server, not a generic `y-websocket-server` |
+| `y-monaco@0.1.6` | stable | `yjs@^13.3.1`, `monaco-editor@>=0.20.0` | Last release was July 2024; stable, no active churn |
+| `@monaco-editor/react@4.7.0` | stable | `react@^19.0.0`, `monaco-editor@>=0.25.0 <1` | v4.7.0 is the first stable to include React 19 in peer deps (verified) |
+| `monaco-editor@0.55.1` | stable | — | 0.55.1 is within `>=0.25.0 <1` required by `@monaco-editor/react` |
+| `next-auth@5.0.0-beta.30` | beta | `next@>=14.0` | Beta tag on npm but production-grade; `beta.30` is latest as of 2026-03-28 |
+| `@auth/prisma-adapter@2.11.1` | stable | `@prisma/client@>=2.26.0` | v2.x supports Prisma 6; do NOT use `@next-auth/prisma-adapter` (deprecated v4 package) |
+| `@xterm/xterm@6.0.0` | stable | — | Unscoped `xterm` is deprecated; always use scoped `@xterm/xterm` |
+| `yjs@13.6.30` | stable | — | Latest satisfying all three range constraints: `^13.6.8` (hocuspocus), `^13.3.1` (y-monaco), `^13.5.6` (y-websocket) |
 
 ---
 
 ## Configuration Details
 
-### 1. Y.js + Hocuspocus + y-monaco Compatibility
+### 1. Monaco Editor — SSR Disable Pattern (Next.js 16 App Router)
 
-The key constraint: **all packages in the Y.js ecosystem must share the same `yjs` instance**. In an npm monorepo, the risk is that different workspaces hoist different versions. Enforce a single version:
-
-```json
-// root package.json
-{
-  "overrides": {
-    "yjs": "^13.6.15"
-  }
-}
-```
-
-Hocuspocus `3.x` explicitly requires `yjs@^13.6.8` as a peer dependency. `y-monaco@0.1.6` requires `yjs@^13.3.1`. `y-websocket@1.5.x` (stable) ships yjs as a peer. All three ranges overlap at `13.6.15` — this is the safe pin.
-
-Do NOT use `@hocuspocus/server@4.0.0-rc.0`. It depends on `@y/y` (the unreleased rebranded yjs package), which is incompatible with the stable ecosystem.
-
-### 2. Next.js 15 + Monaco Editor (SSR Fix)
-
-Monaco Editor is Electron-native and cannot run server-side. In Next.js 15 App Router, `dynamic(..., { ssr: false })` must be called inside a `"use client"` component — it cannot be called in a Server Component. Failing to do this causes a build error.
-
-Pattern:
+Monaco cannot run server-side (no DOM). In the App Router every `dynamic()` call must be inside a
+`"use client"` boundary. Two-file split is the standard pattern:
 
 ```tsx
-// components/editor-wrapper.tsx
+// apps/web/src/components/editor/EditorLoader.tsx
 "use client";
 import dynamic from "next/dynamic";
 
-const MonacoEditor = dynamic(
-  () => import("./monaco-editor-inner"),
-  { ssr: false, loading: () => <div>Loading editor...</div> }
+const CollabEditor = dynamic(
+  () => import("./CollabEditorInner"),
+  { ssr: false, loading: () => <div className="flex-1 bg-zinc-900" /> }
 );
 
-export default MonacoEditor;
+export default CollabEditor;
 ```
 
 ```tsx
-// components/monaco-editor-inner.tsx
+// apps/web/src/components/editor/CollabEditorInner.tsx
 "use client";
 import Editor from "@monaco-editor/react";
-// ... y-monaco setup here
+import { MonacoBinding } from "y-monaco";
+import { HocuspocusProvider } from "@hocuspocus/provider";
+import * as Y from "yjs";
+// ... MonacoBinding wiring here
 ```
 
-**Turbopack incompatibility**: Monaco Editor is confirmed broken with Turbopack (tracked issue in vercel/next.js#72613). Always use webpack dev server (`next dev` without `--turbopack`) for this project.
+**Turbopack is confirmed broken with Monaco** (tracked: vercel/next.js#72613). Always run
+`next dev` without `--turbopack`. Do not add `"dev": "next dev --turbopack"` to the web scripts.
 
-### 3. NextAuth.js v5 Setup vs v4
+### 2. MonacoBinding + Awareness (Colored Cursors)
 
-Install with beta tag — v5 will not install otherwise:
-
-```bash
-npm install next-auth@beta @auth/prisma-adapter
-```
-
-**File structure changes:**
-
-```
-# v4 style (do NOT use)
-pages/api/auth/[...nextauth].ts
-
-# v5 style (use this)
-auth.ts                          # root config, exports { auth, handlers, signIn, signOut }
-app/api/auth/[...nextauth]/route.ts  # thin: export { GET, POST } from "@/auth"
-middleware.ts                    # export { auth as middleware } from "@/auth"
-```
-
-**Environment variables:**
-
-```bash
-# v4 used NEXTAUTH_SECRET and NEXTAUTH_URL
-# v5 uses AUTH_SECRET (required) and AUTH_URL (often auto-detected)
-AUTH_SECRET="your-secret-here"           # required, replaces NEXTAUTH_SECRET
-AUTH_GITHUB_ID="..."                     # auto-detected by provider
-AUTH_GITHUB_SECRET="..."                 # auto-detected by provider
-# AUTH_URL not required in most deployments (auto-detected)
-```
-
-**API changes:**
+`MonacoBinding` constructor signature:
 
 ```ts
-// v4: getServerSession(authOptions)
-// v5: auth() — no args in Server Components
-import { auth } from "@/auth";
-const session = await auth();
-
-// v4: NextAuthOptions type
-// v5: NextAuthConfig type
-import type { NextAuthConfig } from "next-auth";
+new MonacoBinding(
+  yText: Y.Text,                            // Y.Map<Y.Text>.get(currentFile)
+  model: monaco.editor.ITextModel,          // editor.getModel()
+  editors: Set<monaco.editor.IStandaloneCodeEditor>,
+  awareness: Awareness                       // provider.awareness
+)
 ```
 
-**Adapter scope change:**
+Remote cursor styling is done via injected CSS classes. `y-monaco` creates
+`.yRemoteSelection` and `.yRemoteSelectionHead` elements per client. To color
+by user, listen to `awareness.on("update", () => {...})` and inject
+`<style>` rules targeting `.yRemoteSelection-{clientID}` with the user's color.
+The user's color is stored in awareness state: `provider.setAwarenessField("user", { name, color })`.
 
-```bash
-# v4 (deprecated, do not use)
-npm install @next-auth/prisma-adapter
-
-# v5 (correct)
-npm install @auth/prisma-adapter
-```
-
-### 4. Hocuspocus + SQLite Persistence
+### 3. Hocuspocus Server Setup with SQLite
 
 ```ts
-// apps/collab-server/src/index.ts
+// apps/server/src/hocuspocus.ts
 import { Server } from "@hocuspocus/server";
 import { SQLite } from "@hocuspocus/extension-sqlite";
 
 const server = Server.configure({
-  port: 3001,
+  port: Number(process.env.HOCUSPOCUS_PORT ?? 3001),
   extensions: [
     new SQLite({
-      database: "collab.sqlite",  // file path, relative to CWD
-      // schema: custom SQL string (optional)
-      // fetch: async ({ documentName }) => { ... }  (optional override)
-      // store: async ({ documentName, state }) => { ... }  (optional override)
+      database: "collab.sqlite",  // MUST specify a path — default is :memory: (wiped on restart)
     }),
   ],
-  async onAuthenticate(data) {
-    // Validate connection token
+  async onAuthenticate({ token }) {
+    // Validate JWT from connection query param: ws://localhost:3001?token=JWT
+    // Throw to reject the connection
+  },
+  async onConnect({ documentName, context }) {
+    // documentName = project ID (used as the Y.doc name)
   },
 });
 
 server.listen();
 ```
 
-Default schema creates `documents(name VARCHAR UNIQUE, data BLOB)`. The default is `:memory:` — you MUST pass a filename or data is lost on restart.
+The `@hocuspocus/extension-sqlite` extension uses `sqlite3` internally (not `better-sqlite3`).
+`sqlite3` requires a native binding compiled with node-gyp. On Linux (Docker) this is automatic.
+On Windows, ensure `windows-build-tools` or VS Build Tools are installed, or the postinstall
+script will fail silently and load will error at runtime.
 
-**Persistence note:** SQLite stores raw Y.doc binary (Uint8Array). It does NOT store the decoded document content. This is intentional — Hocuspocus reconstructs document state from the binary on reconnect.
+### 4. HocuspocusProvider Client Setup
 
-### 5. npm Workspaces + TypeScript Path Aliases
+```ts
+// In CollabEditorInner.tsx (client component)
+import { HocuspocusProvider } from "@hocuspocus/provider";
+import * as Y from "yjs";
+import { YDOC_KEYS } from "@itecify/shared";
 
-**Root `package.json`:**
+const doc = new Y.Doc();
+const provider = new HocuspocusProvider({
+  url: "ws://localhost:3001",
+  name: projectId,           // Y.doc name = project ID
+  document: doc,
+  token: session?.accessToken,   // JWT from NextAuth session
+});
 
-```json
-{
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
-  "overrides": {
-    "yjs": "^13.6.15"
-  }
+// Get the current file's Y.Text
+const fileText = doc.getText(`${YDOC_KEYS.FILES}/${currentFilePath}`);
+// Or use Y.Map<Y.Text> as defined in yjs-schema.ts
+const filesMap = doc.getMap<Y.Text>(YDOC_KEYS.FILES);
+```
+
+### 5. NextAuth.js v5 File Layout
+
+v5 consolidates auth into a single root file. v4 patterns (pages/api/auth) do NOT work.
+
+```
+apps/web/
+├── auth.ts                              # central config — exports { auth, handlers, signIn, signOut }
+├── middleware.ts                        # export { auth as middleware } from "@/auth"
+└── src/app/
+    └── api/
+        └── auth/
+            └── [...nextauth]/
+                └── route.ts             # export { GET, POST } from "@/auth"
+```
+
+**Environment variables (add to `.env.local` and `.env.example`):**
+
+```bash
+# v5 — AUTH_ prefix replaces NEXTAUTH_ prefix
+AUTH_SECRET="generate with: npx auth secret"    # required; encrypts JWT
+AUTH_GITHUB_ID="..."                             # GitHub OAuth App Client ID
+AUTH_GITHUB_SECRET="..."                         # GitHub OAuth App Client Secret
+# AUTH_URL is auto-detected in development; set explicitly in production
+```
+
+**Session access in Server Components:**
+
+```ts
+import { auth } from "@/auth";             // v5 pattern
+const session = await auth();              // no args; reads cookie automatically
+```
+
+**Middleware for protected routes:**
+
+```ts
+// middleware.ts
+export { auth as middleware } from "@/auth";
+export const config = {
+  matcher: ["/editor/:path*", "/dashboard/:path*"],
+};
+```
+
+### 6. xterm.js Terminal Placeholder
+
+The terminal panel is a placeholder in v1.1 (Dev 2 wires the real terminal later).
+Install the package but render a non-functional shell UI:
+
+```tsx
+// apps/web/src/components/terminal/TerminalPanel.tsx
+"use client";
+// Import @xterm/xterm only inside useEffect — SSR-safe
+import { useEffect, useRef } from "react";
+
+export function TerminalPanel() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  // Terminal instantiation goes here in v1.2 (Dev 2 scope)
+  return (
+    <div ref={containerRef} className="h-full bg-zinc-950 p-2 font-mono text-sm text-zinc-400">
+      Terminal — coming in next milestone
+    </div>
+  );
 }
 ```
 
-**Root `tsconfig.json` (base, referenced by all):**
-
-```json
-{
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "strict": true,
-    "declaration": true,
-    "composite": true,
-    "incremental": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true
-  }
-}
-```
-
-**`packages/shared/package.json`:**
-
-```json
-{
-  "name": "@itecify/shared",
-  "version": "0.0.1",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
-    }
-  }
-}
-```
-
-**How other workspaces consume shared:**
-
-```json
-// apps/web/package.json dependencies
-{
-  "dependencies": {
-    "@itecify/shared": "*"
-  }
-}
-```
-
-```json
-// apps/web/tsconfig.json
-{
-  "extends": "../../tsconfig.json",
-  "compilerOptions": {
-    "paths": {
-      "@itecify/shared": ["../../packages/shared/src/index.ts"]
-    }
-  },
-  "references": [{ "path": "../../packages/shared" }]
-}
-```
-
-**Critical:** The `paths` alias pointing to `src/` (not `dist/`) is only correct for the TypeScript compiler. At runtime (Next.js, ts-node), the workspace symlink resolves through `main`/`exports` in `package.json`, which must point to compiled `dist/`. Build `packages/shared` before running dependent apps, or use `tsx` with path aliases for dev.
+No active `Terminal` instance needed for v1.1. Having `@xterm/xterm` installed prevents
+Dev 2 from needing a dependency bump PR.
 
 ---
 
@@ -356,15 +323,12 @@ Default schema creates `documents(name VARCHAR UNIQUE, data BLOB)`. The default 
 
 | Recommended | Alternative | Why Not |
 |-------------|-------------|---------|
-| `@hocuspocus/server` | `y-websocket-server` | Hocuspocus has auth hooks, extensions, persistence built in; y-websocket-server is bare-bones |
-| `@hocuspocus/extension-sqlite` | `@hocuspocus/extension-database` + pg | SQLite is zero-config for Y.doc state; Postgres already handles user/project data — no reason to double-up |
-| `y-monaco@0.1.6` | Custom Y.Text binding | y-monaco handles undo/redo management and selection awareness correctly; manual binding is error-prone |
-| `next-auth@beta` (v5) | `next-auth@4` | v4 does not have first-class App Router support; requires awkward `getServerSession(authOptions)` pattern everywhere |
-| `socket.io@4.8` | `ws` directly | Socket.io adds rooms, namespaces, reconnection logic, and TypeScript event types; ws is too low-level for this use case |
-| `@xterm/xterm@5` | `xterm@5` (unscoped) | Unscoped `xterm` package is deprecated and unmaintained; `@xterm/xterm` is the official successor |
-| `tailwindcss@3.4` | `tailwindcss@4` | shadcn/ui stable components are built on Tailwind v3 CSS variable system; v4 migration requires shadcn-level rewrite |
-| `prisma@6` | `prisma@7` | Prisma 7 (Dec 2025) is a major rewrite (Rust-free); 6.x is battle-tested; evaluate 7.x after initial scaffold |
-| `express@4` | `express@5` | Express 5 was released but Socket.io and most middleware have not been tested against it; stay on 4 |
+| `@hocuspocus/provider` | `y-websocket` client | `y-websocket` WebSocketProvider does not speak the Hocuspocus auth handshake; auth tokens are ignored; use `HocuspocusProvider` when server is Hocuspocus |
+| `@hocuspocus/extension-sqlite` | `@hocuspocus/extension-database` + pg | Postgres is overkill for Y.doc binary blobs; SQLite is zero-config and sufficient; switch to extension-database only if deploying to ephemeral filesystems |
+| `next-auth@beta` (v5) | `next-auth@4.x` | v4 has no first-class App Router support; requires `getServerSession(authOptions)` in every Server Component and `NEXTAUTH_` env prefix; v5 fixes both |
+| `@auth/prisma-adapter` | `@next-auth/prisma-adapter` | The v4-era package is unmaintained and incompatible with v5 session model |
+| `@xterm/xterm@6` | `xterm` (unscoped) | `xterm` (unscoped) is deprecated since 2023; `@xterm/xterm` is the official successor with active maintenance |
+| `@monaco-editor/react@4.7.0` | `react-monaco-editor` | `react-monaco-editor` requires webpack config rewiring which is incompatible with Next.js without ejecting; `@monaco-editor/react` uses AMD loader, no webpack changes needed |
 
 ---
 
@@ -372,57 +336,30 @@ Default schema creates `documents(name VARCHAR UNIQUE, data BLOB)`. The default 
 
 | Avoid | Why | Use Instead |
 |-------|-----|-------------|
-| `@hocuspocus/server@4.0.0-rc.0` | RC; requires `@y/y` not yet on stable npm | `@hocuspocus/server@^3.4.4` |
-| `y-websocket@3.0.0` (for server use) | v3 removed the server; server is now a separate `y-websocket-server` package | For this project the server is Hocuspocus, not y-websocket-server |
-| `y-websocket@4.0.0-rc.1` | RC; requires `@y/y` | `y-websocket@^1.5.x` (stable client) |
-| `react@19` | `@monaco-editor/react@4.6.0` peer dep does not include React 19; only RC 4.7.0-rc.0 supports it | `react@^18.3.0` until `@monaco-editor/react` ships stable React 19 support |
-| `tailwindcss@4` | shadcn/ui stable has not shipped Tailwind v4 support; component styles break | `tailwindcss@3.4` |
-| `@next-auth/prisma-adapter` | Deprecated v4 adapter; no longer maintained | `@auth/prisma-adapter` |
-| `xterm` (unscoped npm) | Deprecated, last update 2023 | `@xterm/xterm@^5.5` |
-| Turbopack (`next dev --turbopack`) | Monaco Editor is broken with Turbopack (confirmed open issue) | Standard webpack dev mode (`next dev`) |
-| `@types/socket.io` | Socket.io v3+ ships its own type declarations | Remove if present; conflicts with built-in types |
-| `next-auth@latest` (not beta) | Installing without `@beta` gets v4 which is App Router-incompatible | `next-auth@beta` |
-
----
-
-## Stack Patterns by Variant
-
-**If building the collab server as ESM:**
-- Set `"type": "module"` in `apps/collab-server/package.json`
-- Use `"module": "ESNext"` and `"moduleResolution": "Bundler"` in tsconfig
-- Hocuspocus 3.x ships dual CJS/ESM; no issues
-
-**If adding rate limiting to Hocuspocus connections:**
-- Use `onConnect` hook to reject connections, not Express middleware (Hocuspocus handles its own upgrade)
-- Hocuspocus does not use Express; it manages its own `http.Server`
-
-**If AI peer needs to write to a Y.Doc without a WebSocket connection:**
-- Use `Y.applyUpdate(doc, update)` with an in-process Y.Doc (no WebSocket needed)
-- Hocuspocus exposes a `getDocument(name)` hook for server-side direct manipulation
-
-**If deploying to a cloud environment (not dev):**
-- SQLite does not work on ephemeral filesystems (Fly.io, Railway without volume, Vercel)
-- Switch `@hocuspocus/extension-sqlite` to `@hocuspocus/extension-database` with a Postgres connection
-- All other stack choices remain the same
+| `@hocuspocus/server@4.0.0-rc.0` | RC; requires `@y/y` (unreleased rebranded yjs); breaks `y-monaco` and `y-websocket` | `@hocuspocus/server@^3.4.4` |
+| `y-websocket@4.0.0-rc.2` (`syncstatus` tag) | RC; requires `@y/y` | `y-websocket@^3.0.0` if needed as a standalone client (but prefer `@hocuspocus/provider` for this project) |
+| `@next-auth/prisma-adapter` | Deprecated v4 package; not published for v5 | `@auth/prisma-adapter@^2` |
+| `next-auth@latest` (without `@beta`) | Resolves to v4.24.13 which is App Router-incompatible | `next-auth@beta` |
+| `xterm` (unscoped npm package) | Deprecated; last update 2023; broken with React 18+ | `@xterm/xterm@^6` |
+| `next dev --turbopack` | Monaco Editor breaks with Turbopack (open issue vercel/next.js#72613) | `next dev` (webpack mode) |
+| `@types/socket.io` | Socket.io v3+ ships its own declarations | Remove if present; do not add |
+| `react-monaco-editor` | Requires webpack config injection; incompatible with Next.js without ejecting | `@monaco-editor/react` |
+| Duplicate `yjs` versions across workspaces | CRDT merges silently fail; cursors desync; document diverges | Use root `overrides.yjs` to enforce single version |
 
 ---
 
 ## Sources
 
-- [y-monaco GitHub — package.json](https://github.com/yjs/y-monaco/blob/master/package.json) — peer deps: `yjs@^13.3.1`, `monaco-editor@>=0.20.0`, version 0.1.6 (HIGH confidence)
-- [y-websocket GitHub releases](https://github.com/yjs/y-websocket/releases) — v3.0.0 stable (server removed), v4.0.0-rc.1 requires `@y/y` (HIGH confidence)
-- [Hocuspocus server package.json](https://github.com/ueberdosis/hocuspocus/blob/main/packages/server/package.json) — `yjs@^13.6.8` peer dep, v4.0.0-rc.0 (HIGH confidence; RC noted)
-- [Hocuspocus SQLite docs](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite) — configuration options (HIGH confidence)
-- [authjs.dev — Migrating to v5](https://authjs.dev/getting-started/migrating-to-v5) — v4→v5 breaking changes (HIGH confidence)
-- [@monaco-editor/react compatibility](https://www.npmpeer.dev/packages/@monaco-editor/react/compatibility) — React 18 requires v4.6.0, React 19 requires v4.7.0-rc.0 (MEDIUM confidence)
-- [@anthropic-ai/sdk npm](https://www.npmjs.com/package/@anthropic-ai/sdk) — v0.80.0 latest (HIGH confidence)
-- [socket.io npm](https://www.npmjs.com/package/socket.io) — v4.8.3 latest (HIGH confidence)
-- [shadcn/ui Next.js install](https://ui.shadcn.com/docs/installation/next) — Tailwind v3 is current stable target (MEDIUM confidence)
-- [Monaco Editor + Turbopack issue](https://github.com/vercel/next.js/issues/72613) — confirmed broken (HIGH confidence)
-- [Next.js 15 ssr:false discussion](https://github.com/vercel/next.js/discussions/72236) — must wrap in `"use client"` (HIGH confidence)
-- [Prisma blog — Prisma 7](https://www.prisma.io/blog/announcing-prisma-orm-7-0-0) — v7 exists, v6 stable baseline (MEDIUM confidence)
-- [ollama npm](https://www.npmjs.com/package/ollama) — v0.6.3 (HIGH confidence)
+- npm registry live queries (2026-03-28) — `@hocuspocus/server@3.4.4`, `y-monaco@0.1.6`, `monaco-editor@0.55.1`, `@monaco-editor/react@4.7.0`, `yjs@13.6.30`, `next-auth@5.0.0-beta.30`, `@auth/prisma-adapter@2.11.1`, `@xterm/xterm@6.0.0` — HIGH confidence
+- [@hocuspocus/server peer deps](https://github.com/ueberdosis/hocuspocus) — `yjs@^13.6.8`, `y-protocols@^1.0.6` — HIGH confidence
+- [@monaco-editor/react@4.7.0 peer deps](https://www.npmjs.com/package/@monaco-editor/react) — includes `react@^19.0.0` — HIGH confidence (verified via `npm view`)
+- [Hocuspocus SQLite docs](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite) — configuration options, default `:memory:` warning — HIGH confidence
+- [authjs.dev — Migrating to v5](https://authjs.dev/getting-started/migrating-to-v5) — `AUTH_*` prefix, file layout, adapter scope change — HIGH confidence
+- [authjs.dev — Environment Variables](https://authjs.dev/guides/environment-variables) — `AUTH_GITHUB_ID` auto-detection — HIGH confidence
+- [y-monaco README](https://github.com/yjs/y-monaco/blob/master/README.md) — `MonacoBinding` constructor, awareness CSS classes — HIGH confidence
+- [Monaco + Turbopack issue](https://github.com/vercel/next.js/issues/72613) — confirmed broken with Turbopack — HIGH confidence
+- [WebSearch: next-auth v5 + Next.js 15/16 App Router patterns (2026)](https://codevoweb.com/how-to-set-up-next-js-15-with-nextauth-v5/) — MEDIUM confidence (multiple sources agree)
 
 ---
-*Stack research for: iTECify real-time collaborative coding sandbox*
+*Stack research for: iTECify v1.1 — Collaborative Editor Core (Hocuspocus + Monaco + NextAuth v5)*
 *Researched: 2026-03-28*

@@ -7,10 +7,19 @@
     "dev:express": "tsx watch src/express.ts"
   },
   "dependencies": {
-    "@itecify/shared": "*"
+    "@hocuspocus/extension-sqlite": "^3.4.4",
+    "@hocuspocus/server": "^3.4.4",
+    "@itecify/shared": "*",
+    "@prisma/adapter-pg": "^7.6.0",
+    "dotenv": "^17.3.1",
+    "jose": "^6.2.2",
+    "pg": "^8.20.0"
   },
   "devDependencies": {
-    "typescript": "^6.0.2",
-    "@types/node": "^25.5.0"
+    "@prisma/config": "^7.6.0",
+    "@types/node": "^25.5.0",
+    "prisma": "^7.6.0",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.2"
   }
 }

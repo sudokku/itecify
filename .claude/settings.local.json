@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node \"C:/Users/tudor/.claude/get-shit-done/bin/gsd-tools.cjs\" commit \"docs: start milestone v1.1 Collaborative Editor Core\" --files .planning/PROJECT.md .planning/STATE.md)",
+      "WebSearch",
+      "WebFetch(domain:www.npmjs.com)",
+      "WebFetch(domain:tiptap.dev)",
+      "Bash(npm view:*)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:authjs.dev)",
+      "Bash(node \"C:/Users/tudor/.claude/get-shit-done/bin/gsd-tools.cjs\" commit \"docs: complete project research\" --files .planning/research/)",
+      "Bash(node \"C:/Users/tudor/.claude/get-shit-done/bin/gsd-tools.cjs\" commit \"docs: define milestone v1.1 requirements \\(28 reqs\\)\" --files .planning/REQUIREMENTS.md)",
+      "Bash(node \"C:/Users/tudor/.claude/get-shit-done/bin/gsd-tools.cjs\" commit \"docs: create milestone v1.1 roadmap \\(4 phases, 28 requirements\\)\" --files .planning/ROADMAP.md .planning/STATE.md .planning/REQUIREMENTS.md)"
+    ]
+  }
+}
