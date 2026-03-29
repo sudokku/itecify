@@ -1,16 +1,18 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { toast } from 'sonner'
 import * as Y from 'yjs'
 import { YDOC_KEYS, type FileNode } from '@itecify/shared'
 import { useYjsProvider } from '@/lib/editor/useYjsProvider'
 import { useMonacoTabs } from '@/lib/editor/useMonacoTabs'
-import { useFileTree } from '@/lib/editor/useFileTree'
+import { useFileTree, getDescendantIds } from '@/lib/editor/useFileTree'
 import { getColorForIndex } from '@/lib/editor/colors'
-import { Button } from '@/components/ui/button'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import Link from 'next/link'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Home, Link as LinkIcon, ChevronLeft, ChevronRight } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { EditorCursorStyles } from './EditorCursorStyles'
 import CollaborativeEditor from './CollaborativeEditor'
 import { FileTree } from './FileTree'
@@ -54,6 +56,7 @@ export default function EditorShell({ projectId }: EditorShellProps) {
     openTab,
     closeTab,
     closeTabByPath,
+    renameTab,
     viewStateCache,
     getOrCreateModel,
   } = useMonacoTabs()
@@ -62,21 +65,36 @@ export default function EditorShell({ projectId }: EditorShellProps) {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
-  // Handle files deleted by a peer — auto-close their tabs with toast
+  // Track node IDs deleted locally so the observer doesn't toast for them
+  const localDeletesRef = useRef<Set<string>>(new Set())
+
+  // Handle files deleted or renamed by any peer — update or close tabs accordingly
   useEffect(() => {
     const yFileTree = ydoc.getArray<FileNode>(YDOC_KEYS.FILE_TREE)
     const handler = () => {
-      const currentPaths = new Set(yFileTree.toArray().map(n => n.path))
+      const currentNodes = yFileTree.toArray()
+      const nodeById = new Map(currentNodes.map(n => [n.id, n]))
       for (const tab of openTabs) {
-        if (!currentPaths.has(tab.filePath)) {
+        const node = nodeById.get(tab.nodeId)
+        if (node) {
+          // Node still exists — check if path changed (rename)
+          if (node.path !== tab.filePath) {
+            renameTab(tab.nodeId, node.path, node.name)
+          }
+        } else {
+          // Node gone — close tab, but only toast for remote deletions
           closeTabByPath(tab.filePath)
-          toast.info(`${tab.fileName} was deleted by another user`)
+          if (localDeletesRef.current.has(tab.nodeId)) {
+            localDeletesRef.current.delete(tab.nodeId)
+          } else {
+            toast.info(`${tab.fileName} was deleted by another user`)
+          }
         }
       }
     }
     yFileTree.observe(handler)
     return () => yFileTree.unobserve(handler)
-  }, [ydoc, openTabs, closeTabByPath])
+  }, [ydoc, openTabs, closeTabByPath, renameTab])
 
   const awareness = provider?.awareness ?? null
 
@@ -85,6 +103,14 @@ export default function EditorShell({ projectId }: EditorShellProps) {
       {/* Top Bar */}
       <div className="h-12 flex items-center justify-between px-4 bg-card border-b border-border shrink-0">
         <div className="flex items-center gap-2">
+          {/* Home button */}
+          <Link
+            href="/dashboard"
+            aria-label="Back to dashboard"
+            className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'h-8 w-8')}
+          >
+            <Home className="h-4 w-4" />
+          </Link>
           {/* Sidebar toggle */}
           <Button
             variant="ghost"
@@ -113,6 +139,17 @@ export default function EditorShell({ projectId }: EditorShellProps) {
               currentUserName={session?.user?.name ?? 'Anonymous'}
             />
           )}
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Copy editor link"
+            onClick={() => {
+              navigator.clipboard.writeText(window.location.href)
+              toast.success('Link copied')
+            }}
+          >
+            <LinkIcon className="h-4 w-4" />
+          </Button>
         </div>
       </div>
 
@@ -131,8 +168,14 @@ export default function EditorShell({ projectId }: EditorShellProps) {
             onAddFile={addFile}
             onRenameFile={renameFile}
             onDeleteFile={id => {
+              // Mark all open tabs for this node + descendants as local deletes
+              const idsToDelete = new Set([id, ...getDescendantIds(id, nodes)])
+              for (const tab of openTabs) {
+                if (idsToDelete.has(tab.nodeId)) {
+                  localDeletesRef.current.add(tab.nodeId)
+                }
+              }
               const result = deleteFile(id)
-              result.deletedPaths.forEach(p => closeTabByPath(p))
               return result
             }}
             onDuplicateFile={duplicateFile}
@@ -147,7 +190,7 @@ export default function EditorShell({ projectId }: EditorShellProps) {
             onSelectTab={setActiveFilePath}
             onCloseTab={closeTab}
           />
-          <div className="flex-1 overflow-hidden">
+          <div className="flex-1 overflow-hidden relative">
             {awareness ? (
               <>
                 <EditorCursorStyles awareness={awareness} />
