@@ -1,365 +1,413 @@
-# Stack Research
+# Technology Stack
 
-**Domain:** Real-time collaborative AI-powered coding sandbox (v1.1 — Collaborative Editor Core)
-**Researched:** 2026-03-28
-**Confidence:** HIGH (all versions verified against live npm registry)
+**Project:** iTECify v1.2 — AI Peer Integration
+**Researched:** 2026-03-29
+**Confidence:** HIGH (all versions verified against live npm registry and official docs)
 
 ---
 
 ## Scope of This Document
 
-This file covers NEW packages needed for milestone v1.1. It does not re-document the existing monorepo
-scaffold (npm workspaces, Next.js 15/16, Prisma, PostgreSQL, docker-compose) which was validated in Phase 01.
+This file covers ONLY the NEW packages required for milestone v1.2. It does not re-document the
+validated baseline stack from v1.1 (Next.js 16, Hocuspocus, Monaco, y-monaco, @hocuspocus/provider,
+xterm, NextAuth, Prisma, Docker, Socket.io). Those are already installed and working.
 
-**Actual installed baseline (from package.json inspection):**
-- `next@16.2.1`, `react@19.2.4`, `react-dom@19.2.4` — already installed
-- `tailwindcss@^4`, `@tailwindcss/postcss@^4`, `shadcn@^4.1.1` — already installed
-- `typescript@^6.0.2`, `tsx@^4.21.0`, `concurrently@^9.2.1` — already installed
-- `@base-ui/react@^1.3.0`, `lucide-react@^1.7.0` — already installed
-- `@itecify/shared@*` — workspace package, already wired
+**Existing baseline already installed (do not reinstall):**
+
+| Workspace | Already-installed packages relevant to AI work |
+|-----------|-----------------------------------------------|
+| `apps/server` | `socket.io@^4.8.3`, `express@^5.2.1`, `@hocuspocus/server@^3.4.4`, `yjs` (hoisted), `y-protocols@^1.0.7` |
+| `apps/web` | `yjs@^13.6.30`, `@hocuspocus/provider@^3.4.4`, `y-protocols@^1.0.7`, `socket.io-client@^4.8.3` |
+| `packages/ai-peer` | `@itecify/shared@*` only — empty shell, all AI deps go here |
+
+**Key constraint from v1.1 research (still applies):** `yjs` must remain a singleton enforced by
+root `overrides.yjs`. The AI peer adds a second in-process Y.js client; any version mismatch will
+cause silent CRDT desync between the human editor and AI suggestions map.
 
 ---
 
-## Critical Version Compatibility Warning
+## Model ID Correction
 
-The Y.js ecosystem manages a single shared `Y.Doc` instance across multiple packages. If `yjs` is
-duplicated in `node_modules` (different versions hoisted to different locations), CRDT merges silently
-fail — cursors stop syncing, awareness breaks, document state diverges. Enforce a single version
-at the monorepo root:
+PROJECT.md references `claude-sonnet-4-20250514`. That model now appears in the **Legacy models**
+section of the Anthropic docs (still usable, not deprecated). The **current recommended** model
+is `claude-sonnet-4-6` (no snapshot suffix — it is the alias). Both IDs work; the AI service
+layer should default to `claude-sonnet-4-6` and accept the legacy ID as a fallback for callers
+that still pass the old string.
 
-```json
-// root package.json — add this
-{
-  "overrides": {
-    "yjs": "^13.6.30"
-  }
+**Implication for `ai-types.ts`:** The `AIModel` type must be extended to include
+`claude-sonnet-4-6` (and optionally `claude-sonnet-4-20250514` as a legacy alias).
+
+---
+
+## New Packages Required for v1.2
+
+### 1. Claude API Streaming — `packages/ai-peer` and `apps/server`
+
+| Package | Version | Purpose | Why |
+|---------|---------|---------|-----|
+| `@anthropic-ai/sdk` | `^0.80.0` | Anthropic Claude HTTP client with streaming | Official Anthropic SDK; ships its own TypeScript declarations; no `@types/` package needed. `messages.stream()` returns a `MessageStream` helper with event-based API (`.on('text', ...)`) and `await stream.finalMessage()`. |
+
+**Installation target:** `packages/ai-peer` (the AI service layer lives here; `apps/server` imports
+`@itecify/ai-peer` as a workspace dep, so the SDK is transitively available).
+
+**Streaming API surface (verified from helpers.md, HIGH confidence):**
+
+```typescript
+import Anthropic from '@anthropic-ai/sdk'
+
+const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
+
+// Event-driven stream — recommended for AI peer suggestion generation
+const stream = client.messages.stream({
+  model: 'claude-sonnet-4-6',
+  max_tokens: 1024,
+  messages: [{ role: 'user', content: prompt }],
+})
+
+// Delta-by-delta text — pipe into SSE or collect
+stream.on('text', (delta: string, snapshot: string) => { /* ... */ })
+
+// Await the complete message when done
+const message = await stream.finalMessage()
+
+// Abort mid-stream (e.g., on client disconnect)
+stream.abort()
+```
+
+Alternatively, use the `AsyncIterable` path (lower memory overhead, no event listener boilerplate):
+
+```typescript
+const stream = await client.messages.create({
+  model: 'claude-sonnet-4-6',
+  max_tokens: 1024,
+  stream: true,
+  messages: [{ role: 'user', content: prompt }],
+})
+for await (const chunk of stream) {
+  if (chunk.type === 'content_block_delta') { /* chunk.delta.text */ }
 }
 ```
 
-**Do NOT use `@hocuspocus/server@4.0.0-rc.0`.** The RC requires `@y/y` — the unreleased rebranded
-yjs package — which is incompatible with the entire stable ecosystem (`y-monaco`, `y-websocket`,
-`@hocuspocus/provider`). Stick with `3.4.4`.
+Use `messages.stream()` when you need `finalMessage()` or abort support. Use `create({ stream: true })`
+when you are forwarding raw chunks to SSE without accumulation.
 
 ---
 
-## New Packages Required for v1.1
-
-### Hocuspocus Collaboration Server (`apps/server`)
+### 2. Server-Side Y.js Peer (ws polyfill) — `packages/ai-peer`
 
 | Package | Version | Purpose | Why |
 |---------|---------|---------|-----|
-| `@hocuspocus/server` | `^3.4.4` | Y.js WebSocket collaboration backend on port 3001 | Built-in auth hooks, extension system, persistence — far more capable than bare `y-websocket-server`; 3.x is latest stable line |
-| `@hocuspocus/extension-sqlite` | `^3.4.4` | Persist Y.doc binary state to SQLite | Zero extra infrastructure; SQLite stores raw Y.doc `Uint8Array` and reconstructs on reconnect; use `@hocuspocus/extension-database` + Postgres only if deploying to ephemeral filesystems |
-| `yjs` | `^13.6.30` | CRDT shared types (Y.Doc, Y.Map, Y.Array, Y.Text) | Peer dep for both `@hocuspocus/server` (`^13.6.8`) and `y-monaco` (`^13.3.1`); 13.6.30 is latest satisfying both ranges |
-| `y-protocols` | `^1.0.7` | Y.js binary protocol (awareness, sync) | Peer dep of `@hocuspocus/server`; install explicitly to avoid hoisting conflicts |
+| `y-websocket` | `^3.0.0` | WebsocketProvider client for Node.js AI peer | The AI peer must connect to Hocuspocus (port 3001) as a Y.js client, write into `ai-suggestions` Y.Map, and set awareness state. `@hocuspocus/provider` (already in apps/web) is a browser-only package. `y-websocket@3.0.0` WebsocketProvider + ws polyfill is the correct server-side client. |
+| `ws` | `^8.18.0` | WebSocket client/server for Node.js | ws polyfill required because `WebsocketProvider` expects a browser `WebSocket` global; in Node.js you pass `{ WebSocketPolyfill: ws }`. ws@8.x is the current major with Node 22 support. |
+| `@types/ws` | `^8.18.1` | TypeScript declarations for ws | ws does not ship its own declarations; `@types/ws@8.18.1` matches the ws@8.x API surface. |
 
-### Monaco Editor + Y.js Client (`apps/web`)
+**IMPORTANT — y-websocket v3 breaking change:** v3.0.0 removed the bundled server (now in a
+separate `y-websocket-server` repo). The **client** (`WebsocketProvider`) is unchanged. The AI peer
+only needs the client to connect to the existing Hocuspocus server on port 3001. No server-side
+y-websocket scaffolding is needed.
+
+**Do NOT use `@hocuspocus/provider` for the server-side peer.** That package is designed for
+browser environments and imports browser globals. Use `y-websocket` with the `ws` polyfill.
+
+**Server-side WebsocketProvider pattern (HIGH confidence, verified from y-websocket README):**
+
+```typescript
+import * as Y from 'yjs'
+import { WebsocketProvider } from 'y-websocket'
+import WebSocket from 'ws'
+import { Awareness } from 'y-protocols/awareness'
+import { AI_PEER, YDOC_KEYS } from '@itecify/shared'
+
+const doc = new Y.Doc()
+
+const provider = new WebsocketProvider(
+  'ws://localhost:3001',
+  roomName,        // project ID — matches the Hocuspocus document name
+  doc,
+  {
+    WebSocketPolyfill: WebSocket,
+    // Hocuspocus expects a token query param for auth
+    params: { token: internalServiceToken },
+  }
+)
+
+// Set AI peer awareness state (shows up as a colored participant)
+provider.awareness.setLocalState({
+  user: {
+    name: AI_PEER.NAME,     // 'iTECify AI'
+    color: AI_PEER.COLOR,   // '#8b5cf6'
+    isAI: true,
+  },
+})
+
+// Write a suggestion into the shared Y.Map
+const suggestions = doc.getMap<AISuggestion>(YDOC_KEYS.AI_SUGGESTIONS)
+suggestions.set(suggestionId, { id: suggestionId, code, model, ... })
+```
+
+`y-protocols` is already installed in `apps/server` (peer dep of `@hocuspocus/server`). It does
+NOT need to be reinstalled in `packages/ai-peer` — npm workspace hoisting will resolve it from
+`node_modules/y-protocols`. However, explicitly listing it as a peer dep in `packages/ai-peer`'s
+`package.json` is recommended for clarity.
+
+---
+
+### 3. Ollama NDJSON Streaming Client — `packages/ai-peer`
 
 | Package | Version | Purpose | Why |
 |---------|---------|---------|-----|
-| `@monaco-editor/react` | `^4.7.0` | Monaco React wrapper with SSR-safe lazy loading | v4.7.0 is the first stable release with React 19 peer dep support (verified: peer dep includes `^19.0.0`); earlier 4.6.x only supports React 18 |
-| `monaco-editor` | `^0.55.1` | Core VS Code editor engine | Peer dep of `@monaco-editor/react` (requires `>= 0.25.0 < 1`); 0.55.1 is the latest stable; includes syntax highlighting for 50+ languages |
-| `y-monaco` | `^0.1.6` | Bind Y.Text to Monaco `ITextModel` | `MonacoBinding` class wires CRDT updates to Monaco's model mutations and renders remote cursors via `Awareness`; handles undo/redo manager correctly (custom UndoManager prevents local undo of remote changes) |
-| `@hocuspocus/provider` | `^3.4.4` | Y.js WebSocket client for Hocuspocus | Use this instead of bare `y-websocket` when the server is Hocuspocus — it speaks the Hocuspocus auth handshake, handles reconnection with exponential backoff, and exposes `awareness` for presence |
-| `yjs` | `^13.6.30` | Same CRDT instance as server | Must match server-side version; enforced by the root `overrides` entry |
+| `ollama` | `^0.6.3` | Official Ollama JavaScript client with streaming | Ships TypeScript types; `generate()` and `chat()` both support `stream: true` → `AsyncGenerator`; handles the NDJSON chunked response parsing internally; no need to write raw `fetch` + NDJSON parser. |
 
-### Authentication (`apps/web`)
+**Streaming pattern (HIGH confidence, verified from ollama-js README):**
+
+```typescript
+import { Ollama } from 'ollama'
+
+const ollama = new Ollama({ host: process.env.OLLAMA_HOST ?? 'http://localhost:11434' })
+
+// AsyncGenerator — yields one chunk per NDJSON line
+const stream = await ollama.generate({
+  model: 'codellama',
+  prompt: userPrompt,
+  stream: true,
+})
+
+for await (const chunk of stream) {
+  process.stdout.write(chunk.response)
+  if (chunk.done) break
+}
+```
+
+**Why not raw fetch + NDJSON?** The manual approach requires splitting `response.body` by newlines,
+JSON-parsing each line, and handling partial buffer flushes. `ollama` does this correctly; no point
+reimplementing it. `ollama-node`, `@langchain/ollama`, and `ai-sdk-ollama` are alternative wrappers
+but add unnecessary abstraction layers for this use case.
+
+---
+
+### 4. SSE from Express — `apps/server` (no new packages)
+
+No new packages are needed. SSE is implemented with Express's built-in `res.write()` and
+`res.flushHeaders()`. The project already uses `express@^5.2.1`.
+
+**SSE pattern (no new deps, HIGH confidence):**
+
+```typescript
+// POST /api/ai/stream — client opens an EventSource to this route
+app.get('/api/ai/stream', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream')
+  res.setHeader('Cache-Control', 'no-cache')
+  res.setHeader('Connection', 'keep-alive')
+  res.flushHeaders()    // send headers before first write
+
+  // Feed Claude stream into SSE
+  const stream = client.messages.stream({ ... })
+  stream.on('text', (delta) => {
+    res.write(`data: ${JSON.stringify({ delta })}\n\n`)
+  })
+  stream.on('end', () => {
+    res.write('data: [DONE]\n\n')
+    res.end()
+  })
+
+  // Cleanup on client disconnect
+  req.on('close', () => stream.abort())
+})
+```
+
+**Note on `res.flush()` vs `res.flushHeaders()`:** `res.flush()` is deprecated in Node.js core
+(OutgoingMessage.flush deprecation). `res.flushHeaders()` sends buffered headers. If the server uses
+`compression` middleware, call `res.flush()` after each `res.write()` call to push compressed chunks
+immediately — but this project does not use `compression`, so `res.flush()` is not needed.
+
+**Socket.io alternative:** The project already has Socket.io on port 3002. For chat streaming,
+emitting `ai:token` events via Socket.io is a valid alternative to SSE. SSE is preferred for the
+suggestion generation endpoint because the client can use native `EventSource` without the Socket.io
+client overhead. Socket.io events remain appropriate for AI peer awareness notifications and
+`ai:suggestion:added` broadcasts to all room members.
+
+---
+
+### 5. Zustand Chat State — `apps/web`
 
 | Package | Version | Purpose | Why |
 |---------|---------|---------|-----|
-| `next-auth` | `5.0.0-beta.30` (install as `@beta`) | Auth.js v5 — GitHub OAuth, JWT sessions, middleware | v5 is required for Next.js App Router; v4 requires `getServerSession(authOptions)` in every Server Component, which is incompatible with the new RSC model; v5 uses `await auth()` with zero boilerplate |
-| `@auth/prisma-adapter` | `^2.11.1` | Persist sessions and accounts to Prisma/PostgreSQL | v5 changed adapter scope: `@next-auth/prisma-adapter` is deprecated; this is the replacement; supports Prisma 6.x |
+| `zustand` | `^5.0.0` | Chat message store for ChatSidebar | Zustand 5 is fully compatible with React 19.2 (peer dep satisfied; concurrent rendering safe). Zero-boilerplate store; no Provider wrapper needed in App Router. Minimises re-renders: only components subscribed to changed slices re-render. |
 
-### Terminal Placeholder (`apps/web`)
+**React 19 compatibility:** Zustand 5.0.x resolves the peer dependency conflicts that affected
+earlier 4.5.x releases with React 19 RC. Current stable is `5.0.12` (HIGH confidence, verified
+2026-03-29).
 
-| Package | Version | Purpose | Why |
-|---------|---------|---------|-----|
-| `@xterm/xterm` | `^6.0.0` | Terminal emulator in browser | The unscoped `xterm` package is deprecated (last update 2023); `@xterm/xterm` is the official scoped successor; v6 is the current major |
-| `@xterm/addon-fit` | `^0.10.0` | Resize terminal canvas to container | Required companion; terminal without fit breaks on window resize |
+**Chat store pattern (with TypeScript, no `immer` middleware needed for this use case):**
+
+```typescript
+// apps/web/src/stores/chatStore.ts
+import { create } from 'zustand'
+
+interface ChatMessage {
+  id: string
+  role: 'user' | 'ai'
+  content: string
+  model: string
+  timestamp: number
+  streaming?: boolean
+}
+
+interface ChatStore {
+  messages: ChatMessage[]
+  isStreaming: boolean
+  addMessage: (msg: ChatMessage) => void
+  appendToken: (id: string, token: string) => void
+  setStreaming: (v: boolean) => void
+  clear: () => void
+}
+
+export const useChatStore = create<ChatStore>((set) => ({
+  messages: [],
+  isStreaming: false,
+  addMessage: (msg) => set((s) => ({ messages: [...s.messages, msg] })),
+  appendToken: (id, token) =>
+    set((s) => ({
+      messages: s.messages.map((m) =>
+        m.id === id ? { ...m, content: m.content + token } : m
+      ),
+    })),
+  setStreaming: (v) => set({ isStreaming: v }),
+  clear: () => set({ messages: [], isStreaming: false }),
+}))
+```
+
+`subscribeWithSelector` middleware is not needed for this use case. Add it only if a component
+needs to react to a specific message ID changing without re-rendering on every token append.
 
 ---
 
 ## Installation Commands by Workspace
 
-### `apps/server` — Hocuspocus backend
+### `packages/ai-peer` — core AI logic
 
 ```bash
-cd apps/server
-npm install @hocuspocus/server@^3.4.4 \
-            @hocuspocus/extension-sqlite@^3.4.4 \
-            yjs@^13.6.30 \
-            y-protocols@^1.0.7
-npm install -D @types/node@^25
+cd packages/ai-peer
+npm install @anthropic-ai/sdk@^0.80.0 \
+            y-websocket@^3.0.0 \
+            ws@^8.18.0 \
+            ollama@^0.6.3
+npm install -D @types/ws@^8.18.1 \
+               typescript@^6.0.2
 ```
 
-The `tsx` runner is already installed at the root. No additional dev server tooling needed.
-
-### `apps/web` — Monaco + Y.js + Auth
-
-```bash
-cd apps/web
-# Editor + collaboration
-npm install @monaco-editor/react@^4.7.0 \
-            monaco-editor@^0.55.1 \
-            y-monaco@^0.1.6 \
-            @hocuspocus/provider@^3.4.4 \
-            yjs@^13.6.30
-
-# Authentication
-npm install next-auth@beta \
-            @auth/prisma-adapter@^2.11.1
-
-# Terminal placeholder (Dev 2 hooks in later)
-npm install @xterm/xterm@^6.0.0 \
-            @xterm/addon-fit@^0.10.0
-```
-
-### Root `package.json` — enforce yjs singleton
+After install, also add `yjs` and `y-protocols` as **peer deps** (not production deps) in
+`packages/ai-peer/package.json` to document the requirement clearly — they will be resolved from
+the monorepo root by workspace hoisting:
 
 ```json
 {
-  "overrides": {
-    "yjs": "^13.6.30"
+  "peerDependencies": {
+    "yjs": "^13.6.30",
+    "y-protocols": "^1.0.7"
   }
 }
 ```
 
-After adding the override, run `npm install` from the root to rebuild the lockfile.
+### `apps/web` — chat UI
+
+```bash
+cd apps/web
+npm install zustand@^5.0.0
+```
+
+### `apps/server` — no new runtime packages
+
+No new runtime packages needed. The server imports `@itecify/ai-peer` as a workspace dep
+(`"@itecify/ai-peer": "*"`). The `@anthropic-ai/sdk`, `y-websocket`, `ws`, and `ollama` packages
+are resolved from `packages/ai-peer/node_modules` or the hoisted root.
+
+Add `@itecify/ai-peer` to `apps/server`'s dependencies:
+
+```bash
+# In apps/server/package.json — add to dependencies:
+"@itecify/ai-peer": "*"
+```
 
 ---
 
 ## Version Compatibility Matrix
 
-| Package | Version | Peer Deps Met By | Notes |
-|---------|---------|-----------------|-------|
-| `@hocuspocus/server@3.4.4` | stable | `yjs@^13.6.8`, `y-protocols@^1.0.6` | Latest stable; 3.4.4 verified on npm 2026-03-28 |
-| `@hocuspocus/extension-sqlite@3.4.4` | stable | same as server | Uses `sqlite3@^5.1.7` internally (native binding); node-gyp required if no prebuilt binary for your platform |
-| `@hocuspocus/provider@3.4.4` | stable | `yjs` (peer, no constraint declared) | Must use with Hocuspocus server, not a generic `y-websocket-server` |
-| `y-monaco@0.1.6` | stable | `yjs@^13.3.1`, `monaco-editor@>=0.20.0` | Last release was July 2024; stable, no active churn |
-| `@monaco-editor/react@4.7.0` | stable | `react@^19.0.0`, `monaco-editor@>=0.25.0 <1` | v4.7.0 is the first stable to include React 19 in peer deps (verified) |
-| `monaco-editor@0.55.1` | stable | — | 0.55.1 is within `>=0.25.0 <1` required by `@monaco-editor/react` |
-| `next-auth@5.0.0-beta.30` | beta | `next@>=14.0` | Beta tag on npm but production-grade; `beta.30` is latest as of 2026-03-28 |
-| `@auth/prisma-adapter@2.11.1` | stable | `@prisma/client@>=2.26.0` | v2.x supports Prisma 6; do NOT use `@next-auth/prisma-adapter` (deprecated v4 package) |
-| `@xterm/xterm@6.0.0` | stable | — | Unscoped `xterm` is deprecated; always use scoped `@xterm/xterm` |
-| `yjs@13.6.30` | stable | — | Latest satisfying all three range constraints: `^13.6.8` (hocuspocus), `^13.3.1` (y-monaco), `^13.5.6` (y-websocket) |
-
----
-
-## Configuration Details
-
-### 1. Monaco Editor — SSR Disable Pattern (Next.js 16 App Router)
-
-Monaco cannot run server-side (no DOM). In the App Router every `dynamic()` call must be inside a
-`"use client"` boundary. Two-file split is the standard pattern:
-
-```tsx
-// apps/web/src/components/editor/EditorLoader.tsx
-"use client";
-import dynamic from "next/dynamic";
-
-const CollabEditor = dynamic(
-  () => import("./CollabEditorInner"),
-  { ssr: false, loading: () => <div className="flex-1 bg-zinc-900" /> }
-);
-
-export default CollabEditor;
-```
-
-```tsx
-// apps/web/src/components/editor/CollabEditorInner.tsx
-"use client";
-import Editor from "@monaco-editor/react";
-import { MonacoBinding } from "y-monaco";
-import { HocuspocusProvider } from "@hocuspocus/provider";
-import * as Y from "yjs";
-// ... MonacoBinding wiring here
-```
-
-**Turbopack is confirmed broken with Monaco** (tracked: vercel/next.js#72613). Always run
-`next dev` without `--turbopack`. Do not add `"dev": "next dev --turbopack"` to the web scripts.
-
-### 2. MonacoBinding + Awareness (Colored Cursors)
-
-`MonacoBinding` constructor signature:
-
-```ts
-new MonacoBinding(
-  yText: Y.Text,                            // Y.Map<Y.Text>.get(currentFile)
-  model: monaco.editor.ITextModel,          // editor.getModel()
-  editors: Set<monaco.editor.IStandaloneCodeEditor>,
-  awareness: Awareness                       // provider.awareness
-)
-```
-
-Remote cursor styling is done via injected CSS classes. `y-monaco` creates
-`.yRemoteSelection` and `.yRemoteSelectionHead` elements per client. To color
-by user, listen to `awareness.on("update", () => {...})` and inject
-`<style>` rules targeting `.yRemoteSelection-{clientID}` with the user's color.
-The user's color is stored in awareness state: `provider.setAwarenessField("user", { name, color })`.
-
-### 3. Hocuspocus Server Setup with SQLite
-
-```ts
-// apps/server/src/hocuspocus.ts
-import { Server } from "@hocuspocus/server";
-import { SQLite } from "@hocuspocus/extension-sqlite";
-
-const server = Server.configure({
-  port: Number(process.env.HOCUSPOCUS_PORT ?? 3001),
-  extensions: [
-    new SQLite({
-      database: "collab.sqlite",  // MUST specify a path — default is :memory: (wiped on restart)
-    }),
-  ],
-  async onAuthenticate({ token }) {
-    // Validate JWT from connection query param: ws://localhost:3001?token=JWT
-    // Throw to reject the connection
-  },
-  async onConnect({ documentName, context }) {
-    // documentName = project ID (used as the Y.doc name)
-  },
-});
-
-server.listen();
-```
-
-The `@hocuspocus/extension-sqlite` extension uses `sqlite3` internally (not `better-sqlite3`).
-`sqlite3` requires a native binding compiled with node-gyp. On Linux (Docker) this is automatic.
-On Windows, ensure `windows-build-tools` or VS Build Tools are installed, or the postinstall
-script will fail silently and load will error at runtime.
-
-### 4. HocuspocusProvider Client Setup
-
-```ts
-// In CollabEditorInner.tsx (client component)
-import { HocuspocusProvider } from "@hocuspocus/provider";
-import * as Y from "yjs";
-import { YDOC_KEYS } from "@itecify/shared";
-
-const doc = new Y.Doc();
-const provider = new HocuspocusProvider({
-  url: "ws://localhost:3001",
-  name: projectId,           // Y.doc name = project ID
-  document: doc,
-  token: session?.accessToken,   // JWT from NextAuth session
-});
-
-// Get the current file's Y.Text
-const fileText = doc.getText(`${YDOC_KEYS.FILES}/${currentFilePath}`);
-// Or use Y.Map<Y.Text> as defined in yjs-schema.ts
-const filesMap = doc.getMap<Y.Text>(YDOC_KEYS.FILES);
-```
-
-### 5. NextAuth.js v5 File Layout
-
-v5 consolidates auth into a single root file. v4 patterns (pages/api/auth) do NOT work.
-
-```
-apps/web/
-├── auth.ts                              # central config — exports { auth, handlers, signIn, signOut }
-├── middleware.ts                        # export { auth as middleware } from "@/auth"
-└── src/app/
-    └── api/
-        └── auth/
-            └── [...nextauth]/
-                └── route.ts             # export { GET, POST } from "@/auth"
-```
-
-**Environment variables (add to `.env.local` and `.env.example`):**
-
-```bash
-# v5 — AUTH_ prefix replaces NEXTAUTH_ prefix
-AUTH_SECRET="generate with: npx auth secret"    # required; encrypts JWT
-AUTH_GITHUB_ID="..."                             # GitHub OAuth App Client ID
-AUTH_GITHUB_SECRET="..."                         # GitHub OAuth App Client Secret
-# AUTH_URL is auto-detected in development; set explicitly in production
-```
-
-**Session access in Server Components:**
-
-```ts
-import { auth } from "@/auth";             // v5 pattern
-const session = await auth();              // no args; reads cookie automatically
-```
-
-**Middleware for protected routes:**
-
-```ts
-// middleware.ts
-export { auth as middleware } from "@/auth";
-export const config = {
-  matcher: ["/editor/:path*", "/dashboard/:path*"],
-};
-```
-
-### 6. xterm.js Terminal Placeholder
-
-The terminal panel is a placeholder in v1.1 (Dev 2 wires the real terminal later).
-Install the package but render a non-functional shell UI:
-
-```tsx
-// apps/web/src/components/terminal/TerminalPanel.tsx
-"use client";
-// Import @xterm/xterm only inside useEffect — SSR-safe
-import { useEffect, useRef } from "react";
-
-export function TerminalPanel() {
-  const containerRef = useRef<HTMLDivElement>(null);
-  // Terminal instantiation goes here in v1.2 (Dev 2 scope)
-  return (
-    <div ref={containerRef} className="h-full bg-zinc-950 p-2 font-mono text-sm text-zinc-400">
-      Terminal — coming in next milestone
-    </div>
-  );
-}
-```
-
-No active `Terminal` instance needed for v1.1. Having `@xterm/xterm` installed prevents
-Dev 2 from needing a dependency bump PR.
+| Package | Version | Satisfies Peer Deps | Notes |
+|---------|---------|---------------------|-------|
+| `@anthropic-ai/sdk@0.80.0` | current stable | No peer deps | Ships own TS declarations; no `@types/` needed |
+| `y-websocket@3.0.0` | current stable | `yjs` (any, satisfied by hoisted `^13.6.30`) | v3 removes bundled server; client unchanged; ws polyfill still works |
+| `ws@8.18.0` | current stable | Node.js `>=8.3.0` — satisfied by Node 22 | Used only as `WebSocketPolyfill`, not as a server |
+| `@types/ws@8.18.1` | current | dev dep | Matches `ws@8.x` API; last published Apr 2025 |
+| `ollama@0.6.3` | current stable | No peer deps | Official JS client; ships TS types |
+| `zustand@5.0.0` | current stable | `react@>=18.0.0` — satisfied by `react@19.2.4` | v5.0.12 is latest; `^5.0.0` resolves to it |
+| `@anthropic-ai/sdk@0.80.0` — model string | — | — | Use `claude-sonnet-4-6` (current); `claude-sonnet-4-20250514` still works (legacy, not deprecated) |
 
 ---
 
 ## Alternatives Considered
 
-| Recommended | Alternative | Why Not |
-|-------------|-------------|---------|
-| `@hocuspocus/provider` | `y-websocket` client | `y-websocket` WebSocketProvider does not speak the Hocuspocus auth handshake; auth tokens are ignored; use `HocuspocusProvider` when server is Hocuspocus |
-| `@hocuspocus/extension-sqlite` | `@hocuspocus/extension-database` + pg | Postgres is overkill for Y.doc binary blobs; SQLite is zero-config and sufficient; switch to extension-database only if deploying to ephemeral filesystems |
-| `next-auth@beta` (v5) | `next-auth@4.x` | v4 has no first-class App Router support; requires `getServerSession(authOptions)` in every Server Component and `NEXTAUTH_` env prefix; v5 fixes both |
-| `@auth/prisma-adapter` | `@next-auth/prisma-adapter` | The v4-era package is unmaintained and incompatible with v5 session model |
-| `@xterm/xterm@6` | `xterm` (unscoped) | `xterm` (unscoped) is deprecated since 2023; `@xterm/xterm` is the official successor with active maintenance |
-| `@monaco-editor/react@4.7.0` | `react-monaco-editor` | `react-monaco-editor` requires webpack config rewiring which is incompatible with Next.js without ejecting; `@monaco-editor/react` uses AMD loader, no webpack changes needed |
+| Category | Recommended | Alternative | Why Not |
+|----------|-------------|-------------|---------|
+| Claude streaming | `@anthropic-ai/sdk` messages.stream | Vercel AI SDK (`@ai-sdk/anthropic`) | Vercel AI SDK is an abstraction layer optimised for Next.js route handlers; the AI peer runs in `packages/ai-peer` (Node.js, not a Next.js route), so the extra abstraction buys nothing and adds a dep |
+| Ollama client | `ollama` (official) | Raw `fetch` + NDJSON parser | Manual NDJSON parsing is error-prone on partial flushes; official client handles it |
+| Ollama client | `ollama` (official) | `@langchain/ollama` | LangChain adds ~500KB of abstraction; overkill for a single provider |
+| Server-side Y.js peer | `y-websocket` + `ws` | Custom WebSocket + y-protocols sync | Custom sync requires implementing the y-websocket protocol state machine (SyncStep1/SyncStep2/awareness update binary messages); y-websocket does this correctly |
+| Server-side Y.js peer | `y-websocket` | `@hocuspocus/provider` | `@hocuspocus/provider` imports browser globals (`window`, `BroadcastChannel`); breaks in Node.js process |
+| SSE transport | Native `res.write` | `express-sse` or `sse-express` packages | Zero benefit over native; Express 5 built-in streaming is sufficient |
+| Chat state | `zustand` | React Context + useReducer | Context causes full subtree re-renders on every token append during streaming; Zustand only re-renders subscribed components |
+| Chat state | `zustand` | Jotai / Recoil | Zustand 5 is simpler for a linear message list; Jotai shines for fine-grained atom graphs which chat state doesn't need |
 
 ---
 
-## What NOT to Use
+## What NOT to Add
 
 | Avoid | Why | Use Instead |
 |-------|-----|-------------|
-| `@hocuspocus/server@4.0.0-rc.0` | RC; requires `@y/y` (unreleased rebranded yjs); breaks `y-monaco` and `y-websocket` | `@hocuspocus/server@^3.4.4` |
-| `y-websocket@4.0.0-rc.2` (`syncstatus` tag) | RC; requires `@y/y` | `y-websocket@^3.0.0` if needed as a standalone client (but prefer `@hocuspocus/provider` for this project) |
-| `@next-auth/prisma-adapter` | Deprecated v4 package; not published for v5 | `@auth/prisma-adapter@^2` |
-| `next-auth@latest` (without `@beta`) | Resolves to v4.24.13 which is App Router-incompatible | `next-auth@beta` |
-| `xterm` (unscoped npm package) | Deprecated; last update 2023; broken with React 18+ | `@xterm/xterm@^6` |
-| `next dev --turbopack` | Monaco Editor breaks with Turbopack (open issue vercel/next.js#72613) | `next dev` (webpack mode) |
-| `@types/socket.io` | Socket.io v3+ ships its own declarations | Remove if present; do not add |
-| `react-monaco-editor` | Requires webpack config injection; incompatible with Next.js without ejecting | `@monaco-editor/react` |
-| Duplicate `yjs` versions across workspaces | CRDT merges silently fail; cursors desync; document diverges | Use root `overrides.yjs` to enforce single version |
+| `@hocuspocus/provider` in `packages/ai-peer` | Browser-only package; breaks in Node.js AI peer process | `y-websocket@^3.0.0` + `ws` polyfill |
+| `y-websocket@4.0.0-rc.*` (`syncstatus` tag) | RC requires `@y/y` (unreleased); breaks rest of yjs ecosystem | `y-websocket@^3.0.0` |
+| `@ai-sdk/anthropic` | Abstraction over the Anthropic SDK designed for edge functions; adds unnecessary complexity inside `packages/ai-peer` | `@anthropic-ai/sdk` directly |
+| `ollama-node` | Third-party, not the official library; less maintained | `ollama` (official, published by the Ollama org) |
+| Duplicate `yjs` install in `packages/ai-peer` | Creates a second Y.js instance in the process; breaks CRDT merge with the human editor's doc | Declare as peerDependency; let root overrides enforce the singleton |
+| `react-query` or `swr` for chat messages | Chat is a push model (SSE / Socket.io); query libraries are pull-oriented (polling/invalidation) | `zustand` store updated by EventSource/Socket.io listener |
+| `immer` middleware in chat store | Overkill for a flat message array; immer overhead on every token append during streaming | Plain `set()` with spread |
+
+---
+
+## Environment Variables (new for v1.2)
+
+Add to `.env.example` and `.env.local`:
+
+```bash
+# Claude API (required for primary AI provider)
+ANTHROPIC_API_KEY="sk-ant-..."
+
+# Ollama (optional fallback; default assumes local dev)
+OLLAMA_HOST="http://localhost:11434"
+OLLAMA_MODEL="codellama"          # or any installed model
+
+# Internal service token for AI peer → Hocuspocus auth
+# Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+AI_PEER_SECRET="..."
+```
 
 ---
 
 ## Sources
 
-- npm registry live queries (2026-03-28) — `@hocuspocus/server@3.4.4`, `y-monaco@0.1.6`, `monaco-editor@0.55.1`, `@monaco-editor/react@4.7.0`, `yjs@13.6.30`, `next-auth@5.0.0-beta.30`, `@auth/prisma-adapter@2.11.1`, `@xterm/xterm@6.0.0` — HIGH confidence
-- [@hocuspocus/server peer deps](https://github.com/ueberdosis/hocuspocus) — `yjs@^13.6.8`, `y-protocols@^1.0.6` — HIGH confidence
-- [@monaco-editor/react@4.7.0 peer deps](https://www.npmjs.com/package/@monaco-editor/react) — includes `react@^19.0.0` — HIGH confidence (verified via `npm view`)
-- [Hocuspocus SQLite docs](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite) — configuration options, default `:memory:` warning — HIGH confidence
-- [authjs.dev — Migrating to v5](https://authjs.dev/getting-started/migrating-to-v5) — `AUTH_*` prefix, file layout, adapter scope change — HIGH confidence
-- [authjs.dev — Environment Variables](https://authjs.dev/guides/environment-variables) — `AUTH_GITHUB_ID` auto-detection — HIGH confidence
-- [y-monaco README](https://github.com/yjs/y-monaco/blob/master/README.md) — `MonacoBinding` constructor, awareness CSS classes — HIGH confidence
-- [Monaco + Turbopack issue](https://github.com/vercel/next.js/issues/72613) — confirmed broken with Turbopack — HIGH confidence
-- [WebSearch: next-auth v5 + Next.js 15/16 App Router patterns (2026)](https://codevoweb.com/how-to-set-up-next-js-15-with-nextauth-v5/) — MEDIUM confidence (multiple sources agree)
+- [@anthropic-ai/sdk package.json on GitHub](https://github.com/anthropics/anthropic-sdk-typescript/blob/main/package.json) — version 0.80.0 — HIGH confidence
+- [anthropic-sdk-typescript helpers.md](https://github.com/anthropics/anthropic-sdk-typescript/blob/main/helpers.md) — MessageStream API, events, abort — HIGH confidence
+- [Anthropic Models Overview](https://platform.claude.com/docs/en/about-claude/models/overview) — `claude-sonnet-4-6` as current recommended; `claude-sonnet-4-20250514` as legacy — HIGH confidence (official docs, 2026-03-29)
+- [y-websocket GitHub README](https://github.com/yjs/y-websocket/blob/master/README.md) — v3.0.0 current stable, ws polyfill usage, awareness API — HIGH confidence
+- [y-websocket releases](https://github.com/yjs/y-websocket/releases) — v3.0.0 released April 2, 2025; v4 RC exists but unstable — HIGH confidence
+- [ws npm package](https://www.npmjs.com/package/ws) — v8.20.0 latest (^8.18.0 range safe) — MEDIUM confidence (WebSearch, npm registry)
+- [@types/ws](https://www.npmjs.com/package/@types/ws) — v8.18.1 latest, April 2025 — MEDIUM confidence (WebSearch)
+- [ollama-js GitHub releases](https://github.com/ollama/ollama-js/releases) — v0.6.3 latest stable — HIGH confidence
+- [ollama-js streaming docs](https://deepwiki.com/ollama/ollama-js/2.2-streaming-responses) — AsyncGenerator pattern, stream: true — MEDIUM confidence
+- [zustand npm](https://www.npmjs.com/package/zustand) — v5.0.12 latest, React 19 compatible — HIGH confidence (WebSearch, multiple sources)
+- [Mastering JS — Express SSE](https://masteringjs.io/tutorials/express/server-sent-events) — res.flushHeaders() + res.write() pattern — MEDIUM confidence (verified against MDN SSE spec)
 
 ---
-*Stack research for: iTECify v1.1 — Collaborative Editor Core (Hocuspocus + Monaco + NextAuth v5)*
-*Researched: 2026-03-28*
+
+*Stack research for: iTECify v1.2 — AI Peer Integration (Claude streaming, y-websocket peer, Ollama, SSE, Zustand)*
+*Researched: 2026-03-29*

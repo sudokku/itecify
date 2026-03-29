@@ -1,593 +1,521 @@
-# Architecture Research
+# Architecture Patterns
 
-**Domain:** Real-time collaborative code editor — milestone v1.1 integration (Hocuspocus + Monaco + Auth.js v5)
-**Researched:** 2026-03-28
-**Confidence:** HIGH (all critical integration points verified against official Hocuspocus, Auth.js, and y-monaco docs)
-
----
-
-## Context: What Already Exists vs What This Milestone Adds
-
-| Layer | Existing (Phase 01) | This Milestone Adds |
-|-------|---------------------|---------------------|
-| Port 3001 | Stub: bare `createServer().listen(3001)` | Full Hocuspocus Server with SQLite + JWT auth |
-| Port 3002 | Stub: bare `createServer().listen(3002)` | Unchanged — Dev 2 scope |
-| apps/web | Next.js 15, Tailwind, shadcn/ui shell | Auth.js v5, Monaco+Y.js editor, file tree, presence |
-| packages/shared | YDOC_KEYS, FileNode, AISuggestion, socket events, constants | Unchanged — read-only contracts |
-| PostgreSQL + Prisma | User, Project, Session models | Add Account model (OAuth requires it) |
+**Domain:** AI Peer Integration into existing two-server monorepo (iTECify v1.2)
+**Researched:** 2026-03-29
+**Confidence:** HIGH — based on direct codebase inspection and verified library documentation
 
 ---
 
-## System Overview
+## Context: What Already Exists (Non-Negotiable)
+
+Constraints inherited from Dev 1 and Dev 2. These files define the boundaries Dev 3 must respect.
+
+| File | Owner | Status | Touch? |
+|------|-------|--------|--------|
+| `apps/server/src/hocuspocus.ts` | Dev 1 | COMPLETE | NO |
+| `apps/server/src/express.ts` | Dev 2 | COMPLETE | YES — additive: two lines only |
+| `apps/server/src/sandbox-socket.ts` | Dev 2 | COMPLETE | NO |
+| `apps/web/src/components/editor/EditorShell.tsx` | Dev 1 | COMPLETE | YES — replace placeholder div only |
+| `apps/web/src/lib/editor/useYjsProvider.ts` | Dev 1 | COMPLETE | NO |
+| `packages/shared/src/ai-types.ts` | Shared | Active contract | YES — additive extension only |
+| `packages/shared/src/yjs-schema.ts` | Shared | Active contract | YES — additive extension only |
+| `packages/shared/src/socket-events.ts` | Shared | Active contract | NO — `ai:suggest` and `ai:status` already defined |
+| `packages/ai-peer/src/index.ts` | Dev 3 | Stub (empty export) | YES — implement |
+
+---
+
+## New vs Modified Files
+
+### New Files (Dev 3 creates from scratch)
 
 ```
-┌───────────────────────────────────────────────────────────────────────────┐
-│                        Browser (port 3000 — Next.js)                       │
-│                                                                             │
-│  ┌──────────────────────┐   ┌────────────────────────────────────────────┐ │
-│  │  Server Components   │   │  "use client" — CollaborativeEditor        │ │
-│  │                      │   │                                            │ │
-│  │  auth() → session    │   │  ┌─────────────┐  ┌─────────────────────┐ │ │
-│  │  middleware → guard  │   │  │ MonacoPane  │  │  FileTree sidebar   │ │ │
-│  │  dashboard           │   │  │ (dynamic,   │  │  Y.Array CRUD on    │ │ │
-│  │  editor/[id] layout  │   │  │  ssr:false) │  │  YDOC_KEYS.FILE_TREE│ │ │
-│  └──────────────────────┘   │  └──────┬──────┘  └─────────┬───────────┘ │ │
-│                              │  MonacoBinding          Y.Array ops        │ │
-│                              │         │                   │              │ │
-│                              │  ┌──────▼───────────────────▼────────────┐ │ │
-│                              │  │       Y.Doc (local CRDT)               │ │ │
-│                              │  │  files (Y.Map<Y.Text>)                 │ │ │
-│                              │  │  fileTree (Y.Array<FileNode>)          │ │ │
-│                              │  │  ai-suggestions (Y.Map) — placeholder  │ │ │
-│                              │  │  metadata (Y.Map)                      │ │ │
-│                              │  └────────────────┬───────────────────────┘ │ │
-│                              │                   │                          │ │
-│                              │  HocuspocusProvider({ token, name, doc })   │ │
-│                              │  token ← GET /api/auth/ws-token             │ │
-│                              │                   │                          │ │
-│                              │  PresenceBar      │                          │ │
-│                              │  reads awareness  │                          │ │
-│                              └───────────────────┼──────────────────────────┘ │
-└──────────────────────────────────────────────────┼──────────────────────────┘
-                                                    │ WS :3001
-                                      ┌─────────────▼──────────────┐
-                                      │  Hocuspocus Server          │
-                                      │  (apps/server port 3001)    │
-                                      │                              │
-                                      │  onAuthenticate(token)       │
-                                      │  → jwtVerify(AUTH_SECRET)    │
-                                      │  → return { user }           │
-                                      │                              │
-                                      │  onLoadDocument              │
-                                      │  → SQLite fetch              │
-                                      │  → seed Y.Doc if new doc     │
-                                      │                              │
-                                      │  onChange (debounced)        │
-                                      │  → SQLite store              │
-                                      │                              │
-                                      │  onAwarenessUpdate           │
-                                      │  → broadcast { name, color } │
-                                      └──────────────┬───────────────┘
-                                                     │
-                                             ┌───────▼───────┐
-                                             │  SQLite        │
-                                             │  db.sqlite     │
-                                             │  (Y.Doc state) │
-                                             └───────────────┘
+apps/server/src/ai/
+  service.ts              — AIService class (streaming generation, provider fallback)
+  providers/
+    claude.ts             — AnthropicProvider: wraps @anthropic-ai/sdk messages.stream()
+    ollama.ts             — OllamaProvider: wraps ollama npm package stream
+  peer-manager.ts         — PeerManager: lazy AIPeer lifecycle, one per project room
+  routes.ts               — Express Router mounted at /api/ai on port 3002
 
-Separate (UNCHANGED):
-  Port 3002  — Express+Socket.io stub (Dev 2 fills this)
-  Port 5432  — PostgreSQL via Prisma (User, Project, Account, Session)
+packages/ai-peer/src/
+  peer.ts                 — AIPeer class: server-side HocuspocusProvider Y.js peer
+
+apps/web/src/components/ai-panel/
+  SuggestionPanel.tsx     — Y.Map observer, accept/edit/reject suggestion cards
+  ChatSidebar.tsx         — streaming chat UI with Zustand store
+  ModelSelector.tsx       — provider availability display
+
+apps/web/src/lib/ai/
+  useAISuggestions.ts     — hook: observes Y.Map('ai-suggestions'), returns typed array
+  useAISocket.ts          — hook: manages ai:suggest emission, ai:status listener
+
+apps/server/test/
+  ai-test.html            — standalone test page served by Express at GET /ai-test
+```
+
+### Modified Files (additive changes only, no deletions)
+
+```
+apps/server/src/express.ts               — add one import + one app.use() line
+apps/web/src/components/editor/EditorShell.tsx
+                                         — replace "AI Peer (coming soon)" div with panel components
+packages/shared/src/ai-types.ts          — add 'claude-sonnet-4-20250514' to AIModel union
+packages/shared/src/yjs-schema.ts        — add optional explanation? and author? to AISuggestion
+packages/ai-peer/src/index.ts            — replace empty export with AIPeer re-export
+apps/server/package.json                 — add @anthropic-ai/sdk, ollama, ws, @types/ws
+packages/ai-peer/package.json            — add yjs, @hocuspocus/provider, ws, @types/ws
 ```
 
 ---
 
-## Component Responsibilities
+## System Architecture Diagram
 
-| Component | Status | Responsibility | Contract |
-|-----------|--------|----------------|----------|
-| `apps/server/src/hocuspocus.ts` | REPLACE stub | Full Hocuspocus Server: JWT auth, SQLite persistence, Y.Doc seeding | Imports `YDOC_KEYS` from `@itecify/shared`; verifies JWT signed with `AUTH_SECRET` |
-| `apps/server/src/express.ts` | UNCHANGED | Express stub — Dev 2 scope | Do not touch |
-| `apps/web/src/auth.ts` | NEW | Auth.js v5 config: GitHub OAuth, Prisma adapter, JWT strategy, jwt/session callbacks | Exports `auth`, `handlers`, `signIn`, `signOut` |
-| `apps/web/src/middleware.ts` | NEW | Route protection — unauthenticated → redirect `/login` | Wraps `auth` export; guards `/dashboard`, `/editor/*` |
-| `apps/web/src/app/api/auth/[...nextauth]/route.ts` | NEW | OAuth callback handler | Re-exports `handlers` from `auth.ts` |
-| `apps/web/src/app/api/auth/ws-token/route.ts` | NEW | Issues short-lived signed JWT for Hocuspocus | Reads `auth()` session, signs HS256 with `AUTH_SECRET` via `jose` |
-| `apps/web/src/components/editor/CollaborativeEditor.tsx` | NEW | HocuspocusProvider + Y.Doc glue; owns provider lifecycle | Fetches ws-token, creates provider, passes awareness + ydoc to children |
-| `apps/web/src/components/editor/MonacoPane.tsx` | NEW | Monaco editor + `y-monaco` MonacoBinding; awareness cursor rendering | `"use client"`, loaded via `dynamic(..., { ssr: false })` |
-| `apps/web/src/components/editor/PresenceBar.tsx` | NEW | Renders connected user avatars from awareness states | Listens to `awarenessUpdate` on provider; `"use client"` |
-| `apps/web/src/components/file-tree/FileTree.tsx` | NEW | File tree CRUD via `fileTree` Y.Array | Uses `YDOC_KEYS.FILE_TREE` and `FileNode` from `@itecify/shared`; `"use client"` |
-| `apps/web/src/app/editor/[id]/page.tsx` | REPLACE stub | Editor layout with placeholder panels for terminal (Dev 2) and AI (Dev 3) | Server Component; passes session user data to CollaborativeEditor |
-| `packages/shared/*` | UNCHANGED | Integration contracts (YDOC_KEYS, FileNode, constants) | Read-only this milestone |
+```
+Browser (port 3000 — Next.js)
+  EditorShell.tsx
+    |
+    +-- useYjsProvider()  ----ws:3001----> Hocuspocus (Dev 1, UNTOUCHED)
+    |     Y.Doc (shared)                  onAuthenticate: JWT verify
+    |                                     SQLite persistence
+    +-- useAISuggestions(ydoc)            |
+    |     Y.Map('ai-suggestions').observe |
+    |     returns AISuggestion[]          |
+    |                                     |
+    +-- SuggestionPanel                   |
+    |     renders suggestion cards        |
+    |     accept -> ydoc.transact()       |
+    |                                     |
+    +-- ChatSidebar                       |
+    |     ai:suggest emit -> Socket.io    |
+    |     ai:status listener              |
+    |                                     |
+    +-- ModelSelector                     |
+          GET /api/ai/status (REST)       |
+                                          |
+Socket.io (port 3002 — Express, Dev 2)    |
+  io.on('connection')                     |
+    sandbox:run / terminal:input  (UNTOUCHED)
+    ai:suggest -------> PeerManager       |
+                          |               |
+                          v               |
+                        AIService         |
+                        generate()        |
+                        AsyncGenerator    |
+                          |               |
+                          v               |
+                        AIPeer            |
+                        writeSuggestion() |
+                          |               |
+                    HocuspocusProvider ----ws:3001--> Hocuspocus
+                    (ws polyfill)         |            broadcasts CRDT update
+                                          |            to ALL peers including browser
+                                          |
+                                          +-- SQLite (Y.Doc state)
+```
 
 ---
 
-## Recommended Project Structure
+## Component Boundaries
 
-```
-apps/
-├── server/
-│   └── src/
-│       ├── hocuspocus.ts          # REPLACE — full Server config
-│       └── express.ts             # UNCHANGED — Dev 2
-│
-└── web/
-    └── src/
-        ├── auth.ts                # NEW — Auth.js v5 root config
-        ├── middleware.ts          # NEW — route protection
-        ├── app/
-        │   ├── api/
-        │   │   └── auth/
-        │   │       ├── [...nextauth]/
-        │   │       │   └── route.ts  # NEW — OAuth handlers
-        │   │       └── ws-token/
-        │   │           └── route.ts  # NEW — issues WS JWT for Hocuspocus
-        │   ├── (auth)/
-        │   │   ├── layout.tsx        # EXISTING stub — unchanged
-        │   │   └── login/
-        │   │       └── page.tsx      # NEW — GitHub OAuth sign-in
-        │   ├── (dashboard)/
-        │   │   ├── layout.tsx        # EXISTING stub — unchanged
-        │   │   └── dashboard/
-        │   │       └── page.tsx      # NEW — project list + create
-        │   └── editor/
-        │       └── [id]/
-        │           └── page.tsx      # REPLACE stub — full editor layout
-        └── components/
-            ├── ui/                   # EXISTING — shadcn components, unchanged
-            ├── editor/
-            │   ├── CollaborativeEditor.tsx  # NEW — provider glue
-            │   ├── MonacoPane.tsx           # NEW — monaco + y-monaco binding
-            │   └── PresenceBar.tsx          # NEW — awareness avatars
-            └── file-tree/
-                └── FileTree.tsx             # NEW — Y.Array CRUD sidebar
-```
-
-### Structure Rationale
-
-- **`auth.ts` at web root:** Auth.js v5 convention — all auth primitives (`auth`, `handlers`, `signIn`, `signOut`) exported from one file, consumed by middleware, server components, and API routes without duplicating config.
-- **`ws-token` API route:** Auth.js stores sessions as encrypted JWE cookies that Hocuspocus cannot decode. A dedicated server-side endpoint mints a plain HS256 JWT from the verified session, giving Hocuspocus a token it can verify without knowing Auth.js internals.
-- **`components/editor/` as isolated subtree:** Every component in this folder is `"use client"` and loaded with `ssr: false`. Keeping them isolated prevents accidental import of these components in Server Components, which would break SSR.
-- **`components/file-tree/` separate from `editor/`:** The file tree operates on `YDOC_KEYS.FILE_TREE` (Y.Array), while Monaco binds to `YDOC_KEYS.FILES` (Y.Map<Y.Text>). Separate component subtrees reflect separate Y.Doc concerns and make it easier for Dev 3 to add an AI panel without touching editor layout.
+| Component | Responsibility | Package | Communicates With |
+|-----------|---------------|---------|-------------------|
+| `AIService` | Streaming text generation; provider selection and fallback (Claude then Ollama then error) | `apps/server` | AnthropicProvider, OllamaProvider |
+| `AnthropicProvider` | Wraps `@anthropic-ai/sdk` `messages.stream()`, yields string chunks via AsyncGenerator | `apps/server` | Anthropic API (HTTPS) |
+| `OllamaProvider` | Wraps `ollama` npm package stream, same AsyncGenerator interface as AnthropicProvider | `apps/server` | Ollama HTTP API (local) |
+| `AIPeer` | Server-side Y.js peer; connects to Hocuspocus via `HocuspocusProviderWebsocket` + `ws` polyfill; writes to `ai-suggestions` Y.Map | `packages/ai-peer` | Hocuspocus port 3001 |
+| `PeerManager` | Lazy per-room AIPeer lifecycle map; `getOrCreate(projectId)`, `destroy(projectId)` | `apps/server` | AIPeer, AIService |
+| `routes.ts` | Express Router for `/api/ai/*` REST endpoints, `/ai-test` page, `ai:suggest` socket handler | `apps/server` | PeerManager, AIService |
+| `SuggestionPanel` | Observes `Y.Map('ai-suggestions')` independently; renders accept/edit/reject cards | `apps/web` | Y.Doc (via prop from EditorShell) |
+| `ChatSidebar` | Emits `ai:suggest` via Socket.io; observes `ai:status`; Zustand for local chat state | `apps/web` | Socket.io port 3002 |
+| `ModelSelector` | Fetches `/api/ai/status` (REST GET); displays provider availability badges | `apps/web` | Express port 3002 |
+| `useAISuggestions` | Custom hook wrapping `Y.Map('ai-suggestions').observe()`; returns typed `AISuggestion[]` | `apps/web` | Y.Doc passed as prop |
 
 ---
 
-## Architectural Patterns
+## Integration Point 1: AIPeer Connects to Hocuspocus
 
-### Pattern 1: WS Token Bridge (Auth.js → Hocuspocus)
+**Constraint:** AIPeer must connect to port 3001 from within the Node.js server process. No browser WebSocket is available. Hocuspocus's `onAuthenticate` hook requires a valid JWT signed with `AUTH_SECRET`.
 
-**What:** Auth.js v5 stores the session as an encrypted JWE cookie (not a raw JWT). Hocuspocus `onAuthenticate` receives a `token` string and must verify it. A Next.js Route Handler (`/api/auth/ws-token`) reads the Auth.js session server-side via `auth()`, then mints a short-lived HS256 JWT signed with `AUTH_SECRET` using `jose`. The client fetches this token before opening the WebSocket connection.
-
-**When to use:** Any time a non-Next.js WebSocket backend needs to verify user identity established by Auth.js.
-
-**Trade-offs:** One extra HTTP round-trip before WebSocket opens (typically 50–100ms). Token is short-lived (10 min) — must refresh on reconnect. The Hocuspocus server only needs to know `AUTH_SECRET`, not Auth.js internals.
-
-**Example:**
-```typescript
-// apps/web/src/app/api/auth/ws-token/route.ts
-import { auth } from "@/auth"
-import { SignJWT } from "jose"
-import { NextResponse } from "next/server"
-
-export async function GET() {
-  const session = await auth()
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
-  const token = await new SignJWT({
-    sub: session.user.id,
-    name: session.user.name,
-    color: session.user.color ?? "#6366f1",
-  })
-    .setProtectedHeader({ alg: "HS256" })
-    .setExpirationTime("10m")
-    .sign(new TextEncoder().encode(process.env.AUTH_SECRET!))
-
-  return NextResponse.json({ token })
-}
-```
+**The `HocuspocusProviderWebsocket` pattern (v2+):** The `@hocuspocus/provider` API changed in v2. The old `WebsocketPolyfill` option on `HocuspocusProvider` no longer exists. The correct pattern uses a separate `HocuspocusProviderWebsocket` instance passed via `websocketProvider`:
 
 ```typescript
-// apps/web/src/components/editor/CollaborativeEditor.tsx — "use client"
-const { token } = await fetch("/api/auth/ws-token").then(r => r.json())
-const provider = new HocuspocusProvider({
-  url: `ws://localhost:${PORTS.HOCUSPOCUS}`,
-  name: projectId,
-  document: ydoc,
-  token,
-})
-```
+// packages/ai-peer/src/peer.ts
+import * as Y from 'yjs'
+import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider'
+import WebSocket from 'ws'
+import { YDOC_KEYS, AI_PEER } from '@itecify/shared'
+import type { AISuggestion } from '@itecify/shared'
 
-```typescript
-// apps/server/src/hocuspocus.ts — onAuthenticate
-import { jwtVerify } from "jose"
+export class AIPeer {
+  private ydoc: Y.Doc
+  private provider: HocuspocusProvider
+  private socket: HocuspocusProviderWebsocket
 
-async onAuthenticate(data) {
-  const { payload } = await jwtVerify(
-    data.token,
-    new TextEncoder().encode(process.env.AUTH_SECRET!)
-  )
-  return { user: { id: payload.sub, name: payload.name, color: payload.color } }
-}
-```
+  constructor(projectId: string, token: string, hocuspocusUrl: string) {
+    this.ydoc = new Y.Doc()
 
-### Pattern 2: Y.Doc Seeding in onLoadDocument
+    this.socket = new HocuspocusProviderWebsocket({
+      url: hocuspocusUrl,           // 'ws://localhost:3001'
+      WebSocketPolyfill: WebSocket, // Node.js ws polyfill
+    })
 
-**What:** When Hocuspocus loads a document for the first time (nothing stored in SQLite), `onLoadDocument` must seed the Y.Doc with the default structure defined by `YDOC_KEYS`. Without seeding, `files` Y.Map and `fileTree` Y.Array do not exist as typed structures, causing the MonacoBinding and FileTree components to fail silently.
+    this.provider = new HocuspocusProvider({
+      websocketProvider: this.socket,
+      name: projectId,
+      document: this.ydoc,
+      token,                        // service JWT signed with AUTH_SECRET
+    })
 
-**When to use:** First connection to any project document. The SQLite extension populates `data.document` automatically when a stored state exists; seeding only runs when the doc is new.
-
-**Trade-offs:** Seed logic lives on the server, not the client. Both sides must agree on the default structure — use `YDOC_KEYS` from `@itecify/shared` as the single source of truth.
-
-**Example:**
-```typescript
-// apps/server/src/hocuspocus.ts — onLoadDocument
-import * as Y from "yjs"
-import { YDOC_KEYS } from "@itecify/shared"
-
-async onLoadDocument(data) {
-  // SQLite extension already populated data.document if stored state exists.
-  // Check if this is a brand-new document and seed if so.
-  const metadata = data.document.getMap(YDOC_KEYS.METADATA)
-  if (!metadata.has("createdAt")) {
-    data.document.transact(() => {
-      metadata.set("createdAt", Date.now())
-      metadata.set("projectId", data.documentName)
-      // files and fileTree start empty — UI handles the empty state
-      data.document.getMap(YDOC_KEYS.FILES)           // ensure key exists
-      data.document.getArray(YDOC_KEYS.FILE_TREE)     // ensure key exists
+    this.provider.setAwarenessField('user', {
+      name: AI_PEER.NAME,           // 'iTECify AI'
+      color: AI_PEER.COLOR,         // '#8b5cf6'
+      isAI: true,
     })
   }
-  return data.document
+
+  writeSuggestion(suggestion: AISuggestion): void {
+    this.ydoc.transact(() => {
+      const map = this.ydoc.getMap<AISuggestion>(YDOC_KEYS.AI_SUGGESTIONS)
+      map.set(suggestion.id, suggestion)
+    })
+  }
+
+  destroy(): void {
+    this.provider.awareness?.setLocalState(null)
+    this.provider.destroy()
+    this.socket.destroy()
+    this.ydoc.destroy()
+  }
 }
 ```
 
-### Pattern 3: MonacoBinding with Awareness
+**Why this does not touch hocuspocus.ts:** AIPeer is a pure client. It authenticates through the existing `onAuthenticate` JWT hook without any server-side changes. The AI peer appears as a standard authenticated connection with awareness metadata that identifies it as non-human (`isAI: true`).
 
-**What:** `y-monaco` `MonacoBinding` takes a `Y.Text` from the `files` Y.Map, a Monaco `ITextModel`, the set of active Monaco editor instances, and `provider.awareness`. The binding handles bidirectional sync between the Monaco model and the Y.Text, and renders remote cursors as Monaco decorations when awareness is provided.
+**Token for AIPeer:** `PeerManager` generates a JWT signed with `AUTH_SECRET` (loaded from process.env) using `jose`. The sub claim is a fixed sentinel such as `ai-service`. This mirrors the existing `/api/auth/ws-token` pattern from Dev 1. The token can be long-lived (24h) since it is a server-side service identity, not a user session.
 
-**When to use:** Each time a file tab is opened or switched. A new binding is created per (file, editor) pair. The old binding must be destroyed before creating a new one.
+---
 
-**Trade-offs:** Binding lifecycle must be managed carefully with React's `useEffect` cleanup. Monaco itself must be loaded with `dynamic(..., { ssr: false })` — it references `window` and Web Workers which do not exist in Node.js.
+## Integration Point 2: AI Routes Mount on Express (Port 3002)
 
-**Example:**
+**Constraint:** `apps/server/src/express.ts` belongs to Dev 2 and must not be restructured. Changes must be minimal, additive, and non-conflicting with the existing `registerSandboxSocket` call and pool/docker setup.
+
+**The two-line change to express.ts:**
+
 ```typescript
-// apps/web/src/components/editor/MonacoPane.tsx — "use client"
-import { MonacoBinding } from "y-monaco"
-import { YDOC_KEYS } from "@itecify/shared"
-import * as Y from "yjs"
+// After existing imports at top of file:
+import { createAIRouter } from './ai/routes'
 
-useEffect(() => {
-  if (!editor || !ydoc || !awareness || !activeFile) return
-
-  const filesMap = ydoc.getMap<Y.Text>(YDOC_KEYS.FILES)
-  if (!filesMap.has(activeFile)) {
-    ydoc.transact(() => filesMap.set(activeFile, new Y.Text()))
-  }
-  const yText = filesMap.get(activeFile)!
-
-  const model = monaco.editor.createModel(yText.toString(), detectLanguage(activeFile))
-  editor.setModel(model)
-
-  const binding = new MonacoBinding(yText, model, new Set([editor]), awareness)
-
-  return () => {
-    binding.destroy()
-    model.dispose()
-  }
-}, [editor, ydoc, awareness, activeFile])
+// After existing app.get('/api/health', ...) line:
+app.use('/api/ai', createAIRouter(io, peerManager))
 ```
 
-### Pattern 4: Awareness for Presence and Cursors
+The `createAIRouter(io, peerManager)` factory pattern directly mirrors `registerSandboxSocket(io, pool, docker)`. It receives the already-created `io` Server instance by injection — no globals, no module-level state.
 
-**What:** Hocuspocus's HocuspocusProvider bundles the y-protocols Awareness instance. Setting `awareness.setLocalStateField("user", { name, color })` broadcasts that data to all connected peers. `MonacoBinding` reads the same awareness instance to render remote cursor decorations. `PresenceBar` subscribes to `awarenessUpdate` to render the list of connected user avatars.
+The `PeerManager` instance is created in `express.ts` before the call, alongside the existing `pool` and `docker` instantiation:
 
-**When to use:** Immediately after the HocuspocusProvider connects, set the current user's awareness field. The same provider instance is passed as a prop to both `MonacoPane` and `PresenceBar`.
-
-**Example:**
 ```typescript
-// apps/web/src/components/editor/CollaborativeEditor.tsx — "use client"
-provider.on("connect", () => {
-  provider.setAwarenessField("user", {
-    name: session.user.name,
-    color: session.user.color ?? "#6366f1",
-  })
-})
-
-// Pass to children:
-<PresenceBar awareness={provider.awareness} />
-<MonacoPane ydoc={ydoc} awareness={provider.awareness} activeFile={activeFile} />
+// In express.ts, alongside existing: const docker = new Docker() / const pool = new ContainerPool(docker)
+import { PeerManager } from './ai/peer-manager'
+const peerManager = new PeerManager()
 ```
 
-```typescript
-// apps/web/src/components/editor/PresenceBar.tsx — "use client"
-useEffect(() => {
-  const handler = () => {
-    const states = Array.from(provider.awareness.getStates().values())
-    setUsers(states.map(s => s.user).filter(Boolean))
-  }
-  provider.awareness.on("update", handler)
-  return () => provider.awareness.off("update", handler)
-}, [provider.awareness])
+This means express.ts gains three additive lines total (one import, one instantiation, one router mount), all before the existing error middleware.
+
+**Route surface on port 3002:**
+
+```
+GET  /api/ai/status     -> { claude: 'available'|'unavailable', ollama: 'available'|'unavailable' }
+POST /api/ai/suggest    -> { projectId, context } -> triggers PeerManager.handleSuggest()
+GET  /ai-test           -> serves static ai-test.html for standalone testing
 ```
 
-### Pattern 5: File Tree via Y.Array Transactions
+**Socket.io `ai:suggest` handler:** Registered inside `createAIRouter` (or a companion `registerAISocket(io, peerManager)` called from within it). The `ai:suggest` event is already declared in `ClientToServerEvents` and `ai:status` in `ServerToClientEvents` — both confirmed in `packages/shared/src/socket-events.ts`. No contract changes required.
 
-**What:** The file tree is a flat `Y.Array<FileNode>` keyed by `YDOC_KEYS.FILE_TREE`. Hierarchy is expressed via `parentId` on each `FileNode`. All multi-step CRUD operations (create file + add to tree, rename + update path) must be wrapped in a single `ydoc.transact()` call to guarantee atomic delivery to peers.
+---
 
-**When to use:** Every file/folder create, rename, delete, or move operation.
+## Integration Point 3: Frontend Observes Y.Map Independently of Monaco
 
-**Trade-offs:** Iteration is O(n) for lookup by id. Acceptable at project file-tree scale (< 200 nodes typically). If scale becomes a concern, migrate to `Y.Map<FileNode>` keyed by id — but that is a contracts change requiring all three devs to update.
+**Constraint:** `CollaborativeEditor` uses `y-monaco` bound to `Y.Map('files')`. The AI panel must read `Y.Map('ai-suggestions')` without coupling to Monaco internals and without triggering Monaco re-renders.
 
-**Example:**
+**Solution:** `useAISuggestions(ydoc)` is a standalone hook that observes the `ai-suggestions` map independently. This is structurally identical to how `EditorShell.tsx` lines 107-129 already observe `Y.Array('fileTree')` for file tab management. Same pattern, different key.
+
 ```typescript
-// apps/web/src/components/file-tree/FileTree.tsx — "use client"
-import { YDOC_KEYS } from "@itecify/shared"
-import type { FileNode } from "@itecify/shared"
+// apps/web/src/lib/ai/useAISuggestions.ts
+import { useEffect, useState } from 'react'
+import * as Y from 'yjs'
+import { YDOC_KEYS } from '@itecify/shared'
+import type { AISuggestion } from '@itecify/shared'
 
-function addFile(ydoc: Y.Doc, name: string, parentId: string | null) {
+export function useAISuggestions(ydoc: Y.Doc): AISuggestion[] {
+  const [suggestions, setSuggestions] = useState<AISuggestion[]>([])
+
+  useEffect(() => {
+    const yMap = ydoc.getMap<AISuggestion>(YDOC_KEYS.AI_SUGGESTIONS)
+
+    const handler = () => {
+      setSuggestions(Array.from(yMap.values()))
+    }
+
+    yMap.observe(handler)
+    handler() // seed initial state on mount
+
+    return () => yMap.unobserve(handler)
+  }, [ydoc])
+
+  return suggestions
+}
+```
+
+Monaco is unaffected because it only binds to `Y.Text` instances inside `Y.Map('files')`. The observer on `Y.Map('ai-suggestions')` never touches Monaco models, ITextModel instances, or awareness decorations.
+
+**EditorShell placeholder replacement:** The `div` at lines 254-259 of `EditorShell.tsx` (labeled `"AI Peer (coming soon)"`) is replaced with the composed AI panel. The `ydoc` and `socket` references already exist in scope — they are passed as props to the new components. No new state or hooks are needed at the EditorShell level.
+
+---
+
+## Integration Point 4: Y.doc.transact() for Safe Accept Flow
+
+**Problem:** Accepting a suggestion requires two atomic writes: (1) update the `Y.Text` for the affected file in `Y.Map('files')`, and (2) mark the suggestion status as `'accepted'` in `Y.Map('ai-suggestions')`. Without wrapping both in `ydoc.transact()`, other peers observe two separate CRDT updates and may see an intermediate state.
+
+**Pattern:**
+
+```typescript
+// Inside SuggestionPanel — accept handler
+function acceptSuggestion(suggestion: AISuggestion, ydoc: Y.Doc): void {
   ydoc.transact(() => {
-    const fileTree = ydoc.getArray<FileNode>(YDOC_KEYS.FILE_TREE)
-    fileTree.push([{
-      id: crypto.randomUUID(),
-      name,
-      type: "file",
-      parentId,
-      path: buildPath(ydoc, parentId, name),
-    }])
-  })
+    // 1. Apply code change to the target file's Y.Text
+    const filesMap = ydoc.getMap<Y.Text>(YDOC_KEYS.FILES)
+    const ytext = filesMap.get(suggestion.file)
+    if (ytext) {
+      const currentContent = ytext.toString()
+      const lines = currentContent.split('\n')
+      const before = lines.slice(0, suggestion.lineStart).join('\n')
+      const after = lines.slice(suggestion.lineEnd + 1).join('\n')
+      const newContent = [before, suggestion.code, after].filter(Boolean).join('\n')
+      // Replace entire content atomically within the transaction
+      ytext.delete(0, ytext.length)
+      ytext.insert(0, newContent)
+    }
+
+    // 2. Mark suggestion as accepted in Y.Map('ai-suggestions')
+    const suggestionsMap = ydoc.getMap<AISuggestion>(YDOC_KEYS.AI_SUGGESTIONS)
+    const existing = suggestionsMap.get(suggestion.id)
+    if (existing) {
+      suggestionsMap.set(suggestion.id, { ...existing, status: 'accepted' })
+    }
+  }, 'ai-accept') // origin tag allows observers to filter if needed
 }
 ```
 
----
+`ydoc.transact()` ensures Hocuspocus broadcasts the entire operation as one CRDT update message. All peers apply it atomically. Monaco's y-monaco binding automatically updates the editor model when `Y.Text` changes inside the transaction — no manual refresh needed.
 
-## Data Flow
-
-### Auth + WebSocket Connection Flow
-
-```
-User navigates to /editor/[id]
-    ↓
-middleware.ts: auth() → no session? → redirect /login
-    ↓ (authenticated)
-Server Component (editor/[id]/page.tsx): renders layout, passes user to CollaborativeEditor
-    ↓
-CollaborativeEditor mounts (client)
-    ↓
-GET /api/auth/ws-token → auth() verifies session → signs HS256 JWT → { token }
-    ↓
-new HocuspocusProvider({ url: ws://localhost:3001, name: projectId, document: ydoc, token })
-    ↓
-Hocuspocus onAuthenticate: jwtVerify(token, AUTH_SECRET) → { user }
-    ↓
-Hocuspocus onLoadDocument: SQLite fetch OR seed → return Y.Doc
-    ↓
-Y.js sync handshake (SyncStep1 + SyncStep2) — Y.Doc consistent with server
-    ↓
-provider.setAwarenessField("user", { name, color })
-    ↓
-MonacoBinding(yText, model, editors, awareness) — editor ready
-    ↓
-PresenceBar renders connected users from awareness.getStates()
-```
-
-### Collaborative Edit Flow
-
-```
-User types in Monaco
-    ↓
-MonacoBinding → Y.Text mutation (local CRDT)
-    ↓
-HocuspocusProvider encodes Y.js update (binary) → WS :3001
-    ↓
-Hocuspocus broadcasts binary update to all other connected clients
-    ↓
-Peer clients: Y.Text updated → MonacoBinding rerenders Monaco model
-    ↓
-Hocuspocus onChange (debounced ~2s) → SQLite store
-```
-
-### File Tree CRUD Flow
-
-```
-User clicks "New File" in FileTree sidebar
-    ↓
-ydoc.transact(() => fileTree.push([newFileNode]))
-    ↓
-Y.Array update propagated via HocuspocusProvider to all peers
-    ↓
-All peers: Y.Array observeDeep fires → React state update → tree rerenders
-    ↓
-Hocuspocus onChange → document (including updated fileTree) saved to SQLite
-```
-
-### Cursor Awareness Flow
-
-```
-User moves cursor in Monaco
-    ↓
-MonacoBinding updates awareness state: { cursor: { index, length } }
-    ↓
-HocuspocusProvider sends awareness update (y-protocols type 1 frame) → :3001
-    ↓
-Hocuspocus broadcasts awareness to all other connected clients
-    ↓
-Other clients' MonacoBinding renders remote cursor decorations
-    ↓
-PresenceBar updates connected user list (same awarenessUpdate event)
-```
+**Reject flow is simpler:** Only update the suggestion status — no file write. Still wrap in `transact()` for consistency.
 
 ---
 
-## Integration Points: New vs Modified
+## Data Flow Paths
 
-### What Is New (created from scratch)
+### Path A: AI Suggestion Generation (Socket-triggered)
 
-| File | Notes |
-|------|-------|
-| `apps/web/src/auth.ts` | Auth.js v5 root config |
-| `apps/web/src/middleware.ts` | Route guard |
-| `apps/web/src/app/api/auth/[...nextauth]/route.ts` | OAuth callback |
-| `apps/web/src/app/api/auth/ws-token/route.ts` | WS token bridge |
-| `apps/web/src/app/(auth)/login/page.tsx` | Login page |
-| `apps/web/src/app/(dashboard)/dashboard/page.tsx` | Project dashboard |
-| `apps/web/src/components/editor/CollaborativeEditor.tsx` | Provider + Y.Doc glue |
-| `apps/web/src/components/editor/MonacoPane.tsx` | Monaco + binding |
-| `apps/web/src/components/editor/PresenceBar.tsx` | Awareness avatars |
-| `apps/web/src/components/file-tree/FileTree.tsx` | Y.Array CRUD |
-
-### What Is Replaced (stub → real implementation)
-
-| File | What Changes |
-|------|--------------|
-| `apps/server/src/hocuspocus.ts` | Replace bare HTTP server with full `@hocuspocus/server` Server config |
-| `apps/web/src/app/editor/[id]/page.tsx` | Replace placeholder div with real editor layout using CollaborativeEditor |
-
-### What Is Extended (existing, modified)
-
-| File | What Changes |
-|------|--------------|
-| `apps/server/prisma/schema.prisma` | Add `Account` model required by Auth.js Prisma adapter for OAuth |
-| `apps/web/package.json` | Add `next-auth`, `@auth/prisma-adapter`, `@hocuspocus/provider`, `y-monaco`, `@monaco-editor/react`, `yjs`, `jose` |
-| `apps/server/package.json` | Add `@hocuspocus/server`, `@hocuspocus/extension-sqlite`, `jose`, `yjs` |
-
-### What Is Unchanged
-
-| Component | Reason |
-|-----------|--------|
-| `apps/server/src/express.ts` | Dev 2 scope — not touched this milestone |
-| `packages/shared/src/*` | Contracts are locked; consumed as-is by this milestone |
-| `docker-compose.yml` | PostgreSQL service unchanged; may add `db.sqlite` volume mount |
-
----
-
-## Anti-Patterns
-
-### Anti-Pattern 1: Mixing Protocols on Port 3001
-
-**What people do:** Add an Express HTTP handler or Socket.io listener on the same HTTP server that Hocuspocus uses.
-
-**Why it's wrong:** Hocuspocus uses binary Y.js WebSocket frames (y-protocols sync/awareness types). Socket.io intercepts the HTTP upgrade event and wraps connections with Engine.IO framing. When a HocuspocusProvider connects, Socket.io's upgrade handler fires first and corrupts the connection. The two protocols are binary-incompatible — there is no transparent mux layer.
-
-**Do this instead:** Port 3001 is exclusively Hocuspocus. All other server events go to port 3002. This is a hard architectural constraint, not a preference.
-
-### Anti-Pattern 2: Rendering Monaco Server-Side
-
-**What people do:** Import `@monaco-editor/react` directly in a Server Component, or forget `{ ssr: false }` in the dynamic import.
-
-**Why it's wrong:** Monaco references `window`, `navigator`, and Web Worker APIs which do not exist in Node.js. The Next.js build will fail or produce `ReferenceError: window is not defined` at runtime.
-
-**Do this instead:**
-```typescript
-const MonacoPane = dynamic(
-  () => import("@/components/editor/MonacoPane"),
-  { ssr: false }
-)
 ```
-Every component that imports `y-monaco`, `@monaco-editor/react`, or `@hocuspocus/provider` must be a `"use client"` component loaded with `dynamic + ssr: false`.
+Browser: ChatSidebar emits ai:suggest(projectId, context) via Socket.io to port 3002
+  Server routes.ts: ai:suggest handler fires
+  Server: io.to('project:' + projectId).emit('ai:status', 'thinking')
+  Server: peerManager.getOrCreate(projectId) -> AIPeer (connects to port 3001 if new room)
+  Server: aiService.generate(context) -> AnthropicProvider.stream() [AsyncGenerator]
+  Server: io.to(...).emit('ai:status', 'streaming') as first chunk arrives
+  Server: accumulate streamed chunks into suggestion object
+  Server: AIPeer.writeSuggestion(suggestion) on stream completion
+    AIPeer: ydoc.transact(() => { suggestionsMap.set(id, suggestion) })
+    AIPeer: Y.js update propagated to Hocuspocus on port 3001
+  Hocuspocus: broadcasts CRDT update to ALL connected peers including browser
+  Browser: useAISuggestions() observer fires -> React re-render -> SuggestionPanel shows card
+  Server: io.to(...).emit('ai:status', 'done')
+```
 
-### Anti-Pattern 3: Passing Auth.js Internal JWE to Hocuspocus
+### Path B: User Accepts Suggestion
 
-**What people do:** Try to read the Auth.js `session-token` cookie value directly and pass it as the Hocuspocus `token` parameter.
+```
+Browser: User clicks "Accept" on suggestion card in SuggestionPanel
+  Browser: acceptSuggestion(suggestion, ydoc) called
+  Browser: ydoc.transact() writes to Y.Text(suggestion.file) and Y.Map('ai-suggestions')
+  Browser: HocuspocusProvider on port 3001 propagates CRDT update
+  Hocuspocus: broadcasts to all peers including AIPeer on server
+  Browser (Monaco): y-monaco binding auto-updates editor model — no manual refresh needed
+  Browser: useAISuggestions() observer fires -> card updates to 'accepted' state
+```
 
-**Why it's wrong:** Auth.js v5 session tokens are JWE (JSON Web Encryption) — encrypted with a key only Auth.js knows. Hocuspocus cannot decode them with `jwtVerify` — it will receive a decryption error. Even if the encryption were bypassed, the JWE payload shape is Auth.js-internal and subject to change.
+### Path C: Provider Status Check (REST)
 
-**Do this instead:** Use the WS Token Bridge pattern. The `/api/auth/ws-token` route reads the session server-side via `auth()`, then mints a fresh HS256 JWT with `jose`. Both Next.js (issuer) and Hocuspocus (verifier) share only `AUTH_SECRET` — no Auth.js internals cross the boundary.
-
-### Anti-Pattern 4: Mutating Y.Doc Outside Transactions for Multi-Step Operations
-
-**What people do:** Call `fileTree.push([newNode])` and then `filesMap.set(filename, new Y.Text())` in separate statements without `ydoc.transact()`.
-
-**Why it's wrong:** Peers receive two separate binary updates. If the connection drops between them, the document ends up in a partial state — a file node in the tree with no corresponding Y.Text, or a Y.Text with no file tree entry. CRDT convergence guarantees eventual consistency within a transaction, not across separate updates.
-
-**Do this instead:** Wrap all related Y.Doc mutations in a single `ydoc.transact(() => { ... })`. The entire transaction is sent as one atomic update to all peers.
-
-### Anti-Pattern 5: Creating MonacoBinding Without Cleanup
-
-**What people do:** Create a new `MonacoBinding` on each file switch without calling `.destroy()` on the previous binding.
-
-**Why it's wrong:** The old binding continues listening to Y.Text changes and pushes updates to the disposed Monaco model. This causes memory leaks, phantom cursor positions, and stale event listeners that are difficult to debug.
-
-**Do this instead:** Always return a cleanup function from the `useEffect` that calls `binding.destroy()` and `model.dispose()` before creating a new binding.
+```
+Browser: ModelSelector component mounts
+  Browser: fetch('/api/ai/status') -> GET port 3002
+  Server routes.ts: checks AIService provider health (Anthropic API key present + reachable, Ollama port open)
+  Server: responds { claude: 'available', ollama: 'unavailable' }
+  Browser: ModelSelector renders provider availability badges
+```
 
 ---
 
 ## Build Order
 
-Dependencies drive this order. Each step unblocks the next.
+The order below reflects hard compilation and runtime dependencies. Each step must be complete before the next begins.
 
+### Step 1 — Shared Contract Extensions (packages/shared)
+
+Extend `ai-types.ts` and `yjs-schema.ts` first. All server and frontend components import from `@itecify/shared`.
+
+- Add `'claude-sonnet-4-20250514'` to `AIModel` union in `ai-types.ts`
+- Add `explanation?: string` and `author?: string` to `AISuggestion` in `yjs-schema.ts`
+
+Both changes are additive. Existing consumers (Dev 1 editor, Dev 2 sandbox) compile without modification since both fields are optional.
+
+### Step 2 — AI Providers (apps/server/src/ai/providers/)
+
+`claude.ts` and `ollama.ts` depend only on `@anthropic-ai/sdk` / `ollama` npm packages and the `AIModel` type from Step 1. No internal project dependencies. Build both together.
+
+New packages to install:
+```bash
+cd apps/server && npm install @anthropic-ai/sdk ollama
 ```
-Step 1 — Auth.js v5 foundation
-  auth.ts, middleware.ts, [...nextauth] route, Prisma Account model migration
-  → All downstream components need a verifiable session
 
-Step 2 — WS Token Bridge
-  /api/auth/ws-token route
-  → Hocuspocus auth depends on this endpoint existing
+### Step 3 — AIService (apps/server/src/ai/service.ts)
 
-Step 3 — Full Hocuspocus server
-  Replace apps/server/src/hocuspocus.ts stub
-  → Editor client cannot connect until server is running with auth + SQLite
+Depends on: AnthropicProvider, OllamaProvider (Step 2), `AIModel` from Step 1.
 
-Step 4 — CollaborativeEditor scaffold
-  HocuspocusProvider wiring, Y.Doc init, awareness setup
-  → MonacoPane and FileTree depend on a connected provider
+`AIService` owns the fallback orchestration: try Claude, on error or unavailability try Ollama, on both failures emit an error event. It must exist before `PeerManager` can call `generate()`.
 
-Step 5 — MonacoPane + MonacoBinding
-  Monaco dynamic import, y-monaco binding to files Y.Map, file tabs
-  → Depends on Step 4 (needs ydoc + awareness)
+### Step 4 — AIPeer (packages/ai-peer/src/peer.ts)
 
-Step 6 — FileTree sidebar
-  Y.Array CRUD on fileTree using YDOC_KEYS
-  → Depends on Step 4 (needs ydoc)
+Depends on: `yjs`, `@hocuspocus/provider`, `ws`, `AISuggestion`, `YDOC_KEYS`, `AI_PEER` from `@itecify/shared` (Step 1).
 
-Step 7 — PresenceBar
-  Awareness state rendering, avatar list
-  → Depends on Step 4 (needs provider.awareness)
+Independent of `AIService` — `AIPeer` only writes to the Y.Doc. It does not call the AI API.
 
-Step 8 — Dashboard + protected routes (parallel track, starts after Step 1)
-  Login page, dashboard page, project listing, create project
-  → Depends on Step 1 only; runs in parallel with Steps 4–7
+New packages to install:
+```bash
+cd packages/ai-peer && npm install yjs @hocuspocus/provider ws
+cd packages/ai-peer && npm install -D @types/ws
+cd apps/server && npm install ws
+cd apps/server && npm install -D @types/ws
 ```
+
+Note: `@hocuspocus/provider` may already be resolvable in apps/server via the existing `@hocuspocus/server` dependency. Verify with `npm ls @hocuspocus/provider` before adding explicitly; version must match `@hocuspocus/server` (currently ^3.4.4).
+
+### Step 5 — PeerManager (apps/server/src/ai/peer-manager.ts)
+
+Depends on: AIPeer (Step 4), AIService (Step 3).
+
+`PeerManager` holds a `Map<projectId, AIPeer>` and implements `getOrCreate`, `destroy`, and `handleSuggest`. `handleSuggest` calls `AIService.generate()` and pipes the result into `AIPeer.writeSuggestion()`. This is the coordination layer that routes.ts calls.
+
+### Step 6 — AI Routes (apps/server/src/ai/routes.ts)
+
+Depends on: PeerManager (Step 5), AIService (Step 3), Socket.io `Server` type (already in express.ts).
+
+Creates the Express Router. Registers REST handlers (`/status`, `/suggest`). Registers the `ai:suggest` Socket.io handler. Serves the test HTML page. The function signature is `createAIRouter(io: Server, peerManager: PeerManager): Router`.
+
+### Step 7 — Mount Routes in express.ts (apps/server/src/express.ts)
+
+**The only modification to Dev 2's file.** Three additive lines added after existing imports and before existing route declarations:
+
+```typescript
+import { createAIRouter } from './ai/routes'
+import { PeerManager } from './ai/peer-manager'
+const peerManager = new PeerManager()
+// ... then after app.get('/api/health'):
+app.use('/api/ai', createAIRouter(io, peerManager))
+```
+
+The existing `registerSandboxSocket`, `pool`, `docker`, `/api/health`, error middleware, and shutdown handlers are untouched.
+
+### Step 8 — Frontend Hooks (apps/web/src/lib/ai/)
+
+Depends on: `AISuggestion`, `YDOC_KEYS` from `@itecify/shared` (Step 1), Socket.io events (already in contracts).
+
+`useAISuggestions.ts` — pure Y.Map observer hook, zero network.
+`useAISocket.ts` — wraps `ai:suggest` emit and `ai:status` subscription on the socket already passed from EditorShell.
+
+### Step 9 — AI Panel Components (apps/web/src/components/ai-panel/)
+
+Depends on: hooks from Step 8, `AISuggestion` type, existing shadcn/ui components.
+
+Build in order within this step:
+1. `ModelSelector` (simplest — REST fetch only, no Y.js)
+2. `SuggestionPanel` (Y.Map observer + transact accept/reject)
+3. `ChatSidebar` (Socket.io + Zustand streaming state)
+
+### Step 10 — EditorShell Integration (apps/web/src/components/editor/EditorShell.tsx)
+
+Replace the placeholder `div` at lines 254-259 with the AI panel composition. The `ydoc` and `socket` references already exist in scope — pass them as props to new components. This is final wiring.
+
+### Step 11 — Test Page (apps/server/test/ai-test.html)
+
+Standalone HTML served by `GET /ai-test`. No React build step. Exercises all prior steps end-to-end: connects Socket.io to port 3002, emits `ai:suggest`, observes status events, connects y-websocket to port 3001, reads the `ai-suggestions` Y.Map. Write last as a full integration validation.
 
 ---
 
-## Scaling Considerations
+## Anti-Patterns to Avoid
 
-| Scale | Architecture Adjustments |
-|-------|--------------------------|
-| 0–50 concurrent sessions | SQLite + single Hocuspocus process is sufficient |
-| 50–500 concurrent sessions | Switch to `@hocuspocus/extension-database` backed by PostgreSQL; add Redis for awareness broadcast if multi-process |
-| 500+ concurrent sessions | Hocuspocus cluster with Redis extension; consider Tiptap Cloud as hosted Hocuspocus alternative |
+### Anti-Pattern 1: Routing AI Suggestions Through Socket.io Instead of Y.js CRDT
 
-### Scaling Priorities
+**What goes wrong:** Emitting suggestion data as a Socket.io event instead of writing to `Y.Map('ai-suggestions')` via AIPeer.
+**Why it happens:** Socket.io is already open; it seems simpler.
+**Consequences:** Clients that join after the suggestion was created receive the Y.doc state from Hocuspocus but never receive the Socket.io event (it was already emitted). They see no suggestions. Offline/reconnect scenarios also break.
+**Prevention:** AIPeer writes to `Y.Map('ai-suggestions')` via the CRDT. Socket.io carries only transient status events (`ai:status`: `thinking` / `streaming` / `done` / `error`) that have no persistence requirement.
 
-1. **First bottleneck — SQLite write contention:** Under high concurrent edits, `onChange` fires frequently. Fix: add 2–5 second debounce to `onChange` (standard practice; Hocuspocus docs recommend this). Switch to PostgreSQL extension for multi-process scenarios.
-2. **Second bottleneck — Single Hocuspocus process memory:** Large number of open documents held in memory simultaneously. Fix: document eviction + reload pattern, or Redis-backed store.
+### Anti-Pattern 2: Connecting AIPeer to Port 3002
+
+**What goes wrong:** Attempting to route the AI peer's Y.doc connection through the Socket.io server.
+**Why it happens:** Confusion about which port handles Y.js.
+**Consequences:** Port 3002 does not speak the Y.js WebSocket binary protocol. Socket.io's Engine.IO framing intercepts the connection. CRDT messages are never delivered. The two-port architecture exists precisely because these protocols are binary-incompatible.
+**Prevention:** AIPeer connects exclusively to port 3001 (Hocuspocus). This is the only correct path for Y.doc synchronization.
+
+### Anti-Pattern 3: Importing hocuspocus.ts from express.ts or vice versa
+
+**What goes wrong:** Attempting to share the Hocuspocus `Server` instance or Y.Doc state directly between server processes.
+**Why it happens:** Wanting to inspect or mutate Y.Doc state from routes.ts.
+**Consequences:** Hocuspocus and Express run as separate processes (`dev:hocuspocus` and `dev:express` scripts). There is no shared in-process state. An import creates a second Hocuspocus instance that would fight for port 3001.
+**Prevention:** AIPeer connects to Hocuspocus as an external client over `ws://localhost:3001`, same as any browser. All Y.Doc writes must go through AIPeer.
+
+### Anti-Pattern 4: Writing to Y.Doc Directly in routes.ts
+
+**What goes wrong:** `routes.ts` holds a `Y.Doc` instance and writes to it directly instead of through `AIPeer`.
+**Why it happens:** Trying to skip the AIPeer connection overhead.
+**Consequences:** A Y.Doc created in routes.ts is an independent local document — it has no connection to Hocuspocus. Changes never propagate to other peers. The suggestion appears only in the routes.ts process memory and is lost on restart.
+**Prevention:** All Y.Doc writes must flow through `AIPeer`, which is connected to Hocuspocus. Routes call `peerManager.getOrCreate(projectId).writeSuggestion(...)`.
+
+### Anti-Pattern 5: Multiple Bare Y.Text Writes Without transact() in Accept Flow
+
+**What goes wrong:** Calling `ytext.delete(0, n)` then `ytext.insert(0, newContent)` as separate CRDT operations without `ydoc.transact()`.
+**Why it happens:** Not knowing that transact batches updates into one atomic message.
+**Consequences:** Other peers receive two separate updates. A concurrent edit arriving between them interleaves with the partial state. The CRDT convergence algorithm resolves this but may produce unexpected merged content.
+**Prevention:** Always use `ydoc.transact()` to group multi-step writes. This is the standard Y.js pattern. The origin tag (`'ai-accept'`) allows other observers to identify and filter the transaction if needed.
 
 ---
 
-## External Service Integration
+## Scalability Considerations
 
-| Service | Integration Pattern | Notes |
-|---------|---------------------|-------|
-| GitHub OAuth | Auth.js v5 `GithubProvider` in `auth.ts`; OAuth callback at `[...nextauth]` route | Requires `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` env vars; callback URL must be registered on GitHub App |
-| PostgreSQL | Prisma via `@auth/prisma-adapter` for User/Account/Session tables | Auth.js requires an `Account` model for OAuth token storage — add this to existing Prisma schema |
-| SQLite | `@hocuspocus/extension-sqlite` — `database: "db.sqlite"` path in `apps/server/` | Y.Doc binary state only — not user data; file should be gitignored |
+| Concern | At 10 rooms | At 100 rooms | At 1000 rooms |
+|---------|-------------|--------------|----------------|
+| AIPeer instances | 10 WebSocket connections to Hocuspocus — negligible | 100 connections — fine | PeerManager needs idle eviction: add TTL-based cleanup to the lazy map |
+| AI API cost | Pay-per-use Anthropic — fine | Consider request queuing per room to prevent burst | Rate limiting per project, token budget tracking |
+| Suggestion storage | SQLite via Hocuspocus — fine | SQLite I/O begins to bottleneck under high concurrent writes | Migrate to PostgreSQL Hocuspocus extension |
+| Streaming state | Per-socket Zustand in browser — zero server state | Same | Same |
 
 ---
 
 ## Sources
 
-- [Hocuspocus Authentication Guide](https://tiptap.dev/docs/hocuspocus/guides/authentication) — onAuthenticate hook, token flow, readOnly mode (HIGH confidence)
-- [Hocuspocus Server Hooks Reference](https://tiptap.dev/docs/hocuspocus/server/hooks) — all hook signatures and payloads verified (HIGH confidence)
-- [Hocuspocus SQLite Extension](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite) — configuration options, default schema (HIGH confidence)
-- [Hocuspocus Awareness Guide](https://tiptap.dev/docs/hocuspocus/guides/awareness) — setAwarenessField API, awarenessUpdate event (HIGH confidence)
-- [y-monaco GitHub](https://github.com/yjs/y-monaco) — MonacoBinding constructor signature, awareness integration (HIGH confidence)
-- [Auth.js v5 Migration Guide](https://authjs.dev/getting-started/migrating-to-v5) — auth() function, session strategy, middleware pattern (HIGH confidence)
-- [Auth.js Third-Party Backend Integration](https://authjs.dev/guides/integrating-third-party-backends) — jwt callback, session.accessToken pattern (HIGH confidence)
-- [Auth.js Prisma Adapter](https://authjs.dev/getting-started/adapters/prisma) — @auth/prisma-adapter, Account model requirement (HIGH confidence)
-- [Monaco Editor Next.js SSR pattern](https://dev.to/swyx/how-to-add-monaco-editor-to-a-next-js-app-ha3) — dynamic import ssr:false requirement (MEDIUM confidence — older article, but confirmed by multiple current sources)
+Codebase direct inspection (confidence: HIGH):
+- `/apps/server/src/express.ts` — confirms Socket.io wiring pattern and factory-by-injection
+- `/apps/server/src/hocuspocus.ts` — confirms onAuthenticate JWT pattern; no changes needed
+- `/apps/server/src/sandbox-socket.ts` — confirms `registerXSocket(io, ...)` factory pattern to follow
+- `/apps/web/src/components/editor/EditorShell.tsx` — confirms ydoc/socket already in scope; placeholder at lines 254-259
+- `/apps/web/src/lib/editor/useYjsProvider.ts` — confirms HocuspocusProvider client config and token callback
+- `/packages/shared/src/socket-events.ts` — confirms `ai:suggest` and `ai:status` already in contracts
+- `/packages/shared/src/yjs-schema.ts` — confirms `YDOC_KEYS.AI_SUGGESTIONS` key and `AISuggestion` shape
+- `/packages/shared/src/constants.ts` — confirms `AI_PEER.NAME = 'iTECify AI'` and `AI_PEER.COLOR = '#8b5cf6'`
 
----
-*Architecture research for: Hocuspocus + Monaco + Auth.js v5 integration into existing two-port monorepo*
-*Researched: 2026-03-28*
+Library documentation (confidence: HIGH):
+- [HocuspocusProvider — Tiptap Docs](https://tiptap.dev/docs/hocuspocus/provider/install)
+- [HocuspocusProviderWebsocket supersedes WebsocketPolyfill option — GitHub Issue #582](https://github.com/ueberdosis/hocuspocus/issues/582)
+- [y-websocket Node.js WebSocket polyfill pattern](https://github.com/yjs/y-websocket/blob/master/README.md)
+- [@anthropic-ai/sdk streaming — Claude API Docs](https://platform.claude.com/docs/en/build-with-claude/streaming)

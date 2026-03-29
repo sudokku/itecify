@@ -1,336 +1,506 @@
-# Pitfalls Research
+# Pitfalls Research — v1.2 AI Peer Integration
 
-**Domain:** Real-time collaborative AI-powered coding sandbox — v1.1 Collaborative Editor Core (Hocuspocus, Y.js, Monaco, NextAuth v5, presence)
-**Researched:** 2026-03-28
-**Confidence:** HIGH (issues verified against official GitHub issue trackers, Auth.js migration guide, Hocuspocus docs, and Yjs documentation)
+**Domain:** Real-time collaborative AI-powered coding sandbox — AI Peer milestone
+**Researched:** 2026-03-29
+**Confidence:** HIGH (verified against Hocuspocus GitHub issues, Anthropic official API docs, Yjs docs, Ollama issue tracker, Socket.io source, and Zustand GitHub discussions)
+
+> Previous PITFALLS.md covered v1.1 (Hocuspocus + Monaco + NextAuth). Those pitfalls remain valid — this file adds pitfalls SPECIFIC to the AI peer integration milestone. Do not delete the v1.1 entries; they apply to the foundation this milestone builds on.
+
+---
+
+## Scope
+
+This milestone adds:
+- `@itecify/ai-peer` package: `AIPeer` class (server-side `HocuspocusProvider` connecting to port 3001), `PeerManager` (lazy per-room lifecycle)
+- AI service layer: Claude streaming via `@anthropic-ai/sdk`, Ollama NDJSON fallback
+- Writing to `Y.Map("ai-suggestions")` from the server-side Y.Doc peer
+- `Y.doc.transact()` to apply accepted suggestions to `Y.Text`
+- Express routes + `ai:status` Socket.io broadcast on port 3002
+- SSE streaming from Express to the frontend
+- Zustand store for ephemeral chat messages (ChatSidebar)
+- AIPeer awareness state visible in Hocuspocus presence
 
 ---
 
 ## Critical Pitfalls
 
-### Pitfall 1: Hocuspocus Auth Fails Silently on Reconnect — Users Locked Out After Idle
+### Pitfall 1: Server-Side HocuspocusProvider — URL and Parameters Are Silently Ignored
 
 **What goes wrong:**
-Hocuspocus (pre-v3) has a confirmed bug where after a server-side idle timeout the connection closes with code 4401. On the subsequent WebSocket reconnect, `HocuspocusProvider` retains `isAuthenticated: true` from the prior session and does not re-send the auth token. The server rejects the unauthenticated connection, logs "An authentication token is required, but you didn't send one… Won't try again," and the user is silently locked out. Simultaneously, the token-expiry close code 4401 is also emitted for non-authentication events (e.g., idle timeout), making the error message misleading and masking the actual cause.
+When creating a server-side `HocuspocusProvider` in Node.js using the `websocketProvider` pattern (the current recommended API since `@hocuspocus/provider` v3), the `url` and `parameters` passed to `HocuspocusProvider` are silently ignored. The AIPeer connects to the default URL (`localhost`) instead of `localhost:3001`, failing to join the correct room. No error is thrown — the provider connects to whatever URL the `HocuspocusProviderWebsocket` was initialized with, not the one passed to `HocuspocusProvider`.
 
-Furthermore, NextAuth v5 (Auth.js) encrypts its JWTs with AES-256-GCM (JWE, not JWS). If you attempt to verify the token passed to Hocuspocus's `onAuthenticate` hook using `jsonwebtoken.verify()` or `jose.jwtVerify()`, the verification will always fail because those libraries expect a signed JWT (JWS), not an encrypted envelope (JWE). The correct approach is to call NextAuth's own `decode()` function.
+The two-step pattern is:
+
+```typescript
+// WRONG — url on provider is ignored when websocketProvider is provided
+const provider = new HocuspocusProvider({
+  websocketProvider: socketInstance,
+  url: 'ws://localhost:3001',   // SILENTLY IGNORED
+  name: roomName,
+  token: jwtToken,
+})
+
+// CORRECT — url must be on HocuspocusProviderWebsocket
+const socket = new HocuspocusProviderWebsocket({
+  WebSocketPolyfill: require('ws'),
+  url: 'ws://localhost:3001',   // url lives here
+})
+const provider = new HocuspocusProvider({
+  websocketProvider: socket,
+  name: roomName,
+  token: jwtToken,
+})
+```
 
 **Why it happens:**
-The `HocuspocusProvider` authentication state machine does not reset `isAuthenticated` when a new WebSocket connection is established after a server-side timeout. Additionally, developers copy-paste `jwt.verify(token, secret)` patterns without reading the Auth.js v5 docs which document the JWE format explicitly.
+The API changed in v2 → v3: all connection properties moved to `HocuspocusProviderWebsocket`. The maintainer confirmed: "all methods related to the connection itself have been moved to the websocket." No deprecation warning is emitted for the ignored `url` on the provider level. Documentation for the new pattern was underdocumented (tracked in ueberdosis/hocuspocus#582).
 
-**How to avoid:**
-- Pin `@hocuspocus/server` and `@hocuspocus/provider` to v3+.
-- Pass `token` as an async function so it is re-evaluated on every reconnect, not as a static string:
-  ```typescript
-  new HocuspocusProvider({
-    url: 'ws://localhost:3001',
-    name: documentName,
-    token: async () => {
-      const session = await getSession(); // re-fetched every connect
-      return session?.accessToken ?? '';
-    },
-  });
-  ```
-- In `onAuthenticate` on the server, decode using NextAuth's `decode()`:
-  ```typescript
-  import { decode } from 'next-auth/jwt';
-  const payload = await decode({ token, secret: process.env.AUTH_SECRET! });
-  if (!payload) throw new Error('Unauthorized');
-  ```
-- Add an explicit `onClose` handler on the provider to detect code 4401 and force a session refresh before reconnecting.
+**Consequences:**
+AIPeer silently connects to wrong host or fails to connect. `Y.Map("ai-suggestions")` is written to a different in-memory doc that no client observes. No error surfaces in logs unless the connection itself fails.
 
-**Warning signs:**
-- Users see "collaboration disconnected" that never recovers after leaving a tab idle 15+ minutes
-- Console shows "An authentication token is required, but you didn't send one" even though a token is configured
-- `onAuthenticate` always throws when the token is valid (indicates JWE/JWS mismatch)
+**Prevention:**
+- In the AIPeer constructor, always initialize `HocuspocusProviderWebsocket` first with the full `url`, passing `WebSocketPolyfill: ws` for Node.js.
+- Log the resolved connection URL on provider `onConnect` and assert it matches `PORTS.HOCUSPOCUS`.
+- Integration test: after `AIPeer.connect()`, assert `provider.document !== null` and the room name matches.
 
-**Phase to address:** Hocuspocus server phase (Dev 1). Auth must be wired correctly in the initial Hocuspocus integration — retrofitting it after routes and awareness are built touches every connection path.
+**Phase:** AIPeer class implementation (first phase of this milestone). Get this right in the initial skeleton — wrong connection topology causes every downstream test to produce false negatives.
 
 ---
 
-### Pitfall 2: NextAuth v5 Silent Session Failures — Wrong Env Var, Wrong Cookie Name, Edge Runtime Crash
+### Pitfall 2: AIPeer Appears as Ghost in Hocuspocus Presence — Awareness Never Cleared on Destroy
 
 **What goes wrong:**
-Three silent failures strike developers applying v4 knowledge to v5:
+When `PeerManager` destroys an `AIPeer` (room goes idle, all humans leave), the server-side `HocuspocusProvider.destroy()` call does not guarantee awareness state is cleared before the WebSocket closes. Other connected clients see the "iTECify AI" presence avatar lingering for up to 30 seconds after the peer is gone. Worse: if `AIPeer.destroy()` is called while a streaming request is in-flight, the provider is destroyed but the AsyncGenerator is still running, and its eventual `Y.Map.set()` call executes on a destroyed doc — throwing a silent uncaught exception on the server.
 
-1. **NEXTAUTH_SECRET set, AUTH_SECRET not set**: v5 only reads `AUTH_SECRET`. Sessions are created but cannot be decrypted, producing instant signed-out state with no error message. `[auth][error] JWTDecryptionFailed` only appears in server logs, not the browser.
-2. **Session cookie name changed**: v4 used `next-auth.session-token`; v5 uses `authjs.session-token`. Any middleware or cookie logic reading the old name gets no session silently.
-3. **Prisma adapter in middleware crashes Edge Runtime**: `@auth/prisma-adapter` generates Node.js-specific bindings. Importing it in `middleware.ts` (which runs on the Next.js Edge Runtime by default) produces `TypeError: PrismaClient is unable to run in Edge Runtime` — but only at runtime, not during `tsc`.
+A related issue: the server-side `AIPeer` generates a new `clientId` every time it reconnects (Y.js assigns a random clientId per Y.Doc instance). This means presence avatars multiply if the AIPeer reconnects without the frontend refreshing its awareness state cache. The avatar count grows by one per reconnect until the 30-second timeout clears stale entries.
 
 **Why it happens:**
-Auth.js v5 is a ground-up rewrite with different env var names, a new unified `auth()` API, and strict edge/node runtime separation. Copy-pasting v4 patterns from tutorials or Stack Overflow omits all of these changes.
+`provider.awareness.setLocalState(null)` must be called explicitly before `provider.destroy()`. Unlike browser-side providers, there is no `beforeunload` event on a server peer. Y.js assigns a new random `clientId` on each `new Y.Doc()` — if PeerManager creates a fresh `AIPeer` for the same room, it is a completely new client from Y.js's perspective.
 
-**How to avoid:**
-- Set `AUTH_SECRET` (not `NEXTAUTH_SECRET`) in `.env.example` from day one. Add a server startup assertion that throws if `AUTH_SECRET` is absent.
-- Use the **split-configuration pattern** to satisfy the Edge Runtime constraint:
-  - `apps/web/auth.config.ts`: plain config object — providers only, no adapter, no database access
-  - `apps/web/auth.ts`: imports config + Prisma adapter, calls `NextAuth()`, exports `{ handlers, auth, signIn, signOut }`
-  - `apps/web/middleware.ts`: imports ONLY from `auth.config.ts`
-- Replace all v4 access patterns:
-  - `getServerSession()` → `auth()` in Server Components
-  - `getSession()` → `auth()` in Route Handlers
-  - `useSession()` is unchanged in Client Components
-- Use `@auth/prisma-adapter` (not `@next-auth/prisma-adapter` — different package scope).
-- Set `AUTH_URL` explicitly in production even though it is optional in dev.
+**Consequences:**
+Ghost AI presence avatars confuse human collaborators. Uncaught exceptions from in-flight stream writes to destroyed docs accumulate in server logs. Memory leak if doc references are not released.
 
-**Warning signs:**
-- `useSession()` returns `status: "unauthenticated"` immediately after successful GitHub OAuth sign-in
-- GitHub OAuth callback redirects correctly but session is null on the next request
-- `[auth][error] JWTDecryptionFailed` in server logs
-- `middleware.ts` build fails with "PrismaClient is not a constructor" in the Edge Runtime
+**Prevention:**
+- In `AIPeer.destroy()`, always call `this.provider.awareness.setLocalState(null)` BEFORE `this.provider.destroy()`.
+- Before calling `provider.destroy()`, cancel any in-flight stream via `AbortController.abort()` and await the generator's `return()`.
+- In `PeerManager`, track a `destroying: boolean` flag per room. AI service layer must check this flag before writing to the Y.Doc.
+- Keep the same `AIPeer` instance alive for the room as long as at least one human is connected; do not recreate it on reconnect.
 
-**Phase to address:** Auth phase (Dev 1, early). Auth must be wired before any protected route is created — fixing the split-config pattern after server components and route handlers exist requires touching every file that calls `auth()`.
+**Phase:** AIPeer + PeerManager implementation. The destroy sequence must be fully correct before PeerManager's lifecycle logic is built on top of it.
 
 ---
 
-### Pitfall 3: Monaco Editor Crashes Next.js App Router Build — SSR + Web Workers
+### Pitfall 3: Claude Streaming — Errors After 200 OK Are Not Thrown, They Are SSE Events
 
 **What goes wrong:**
-Monaco Editor (and `@monaco-editor/react`) accesses `window`, `navigator`, and spawns Web Workers during module initialization. In Next.js App Router, all components render server-side unless explicitly marked `'use client'`. Importing Monaco anywhere that executes server-side produces `ReferenceError: window is not defined` at build time or startup, halting the entire Next.js server.
+The Anthropic API returns HTTP 200 for all streaming requests that begin successfully. If an `overloaded_error` (529) or `api_error` (500) occurs mid-stream — after the first token has been sent — it arrives as an error event in the SSE stream body, not as a non-200 HTTP status. Code that only handles the initial HTTP response status will miss these errors and instead terminate the stream silently, leaving `Y.Map("ai-suggestions")` with a partial suggestion entry whose `status` never transitions from `'pending'` to `'done'` or `'error'`.
 
-A secondary problem: with Turbopack (the default bundler flag in Next.js 15 when `--turbopack` is used), Monaco's truly dynamic `import(\`${url}\`)` calls cannot be statically analyzed and produce "Module not found" errors. This was tracked in vercel/next.js #72613. Even without Turbopack, `y-websocket` accesses `window` at module level, so it must also be behind a dynamic import.
+From official docs: "When receiving a streaming response via SSE, it's possible that an error can occur after returning a 200 response, in which case error handling wouldn't follow these standard mechanisms."
+
+The `@anthropic-ai/sdk` TypeScript SDK surfaces these as thrown exceptions from the `for await (const event of stream)` loop — but ONLY if the loop body or the generator propagate them correctly. Swallowing errors with an empty `catch` block in the streaming consumer means the Ollama fallback is never triggered.
 
 **Why it happens:**
-Next.js App Router prerendering runs even `'use client'` component code on the server once (for the initial HTML). Monaco assumes a browser at import time, not just at render time. Forgetting `ssr: false` in the dynamic import is the single most common mistake.
+Developers model streaming error handling after REST error handling (check status code, throw if not 2xx). SSE streams carry both data and error events inline. The SDK wraps mid-stream errors as thrown exceptions from the async iterator, which is non-obvious.
 
-**How to avoid:**
-- Use `next/dynamic` with `{ ssr: false }` for all Monaco-related components:
+**Consequences:**
+- Suggestions stuck in `'pending'` state with no content, no error message, no user feedback.
+- Ollama fallback never triggered despite Claude being unavailable.
+- At Tier 1 (50 RPM for Claude Sonnet 4.x), a single active project with multiple AI requests can hit rate limits quickly — if 529 errors are swallowed, the system silently degrades.
+
+**Prevention:**
+```typescript
+// In the Claude streaming provider:
+try {
+  const stream = anthropic.messages.stream({ ... })
+  for await (const event of stream) {
+    if (event.type === 'content_block_delta') {
+      yield event.delta.text  // forward to caller
+    }
+  }
+  // Check for stream-level errors AFTER the loop
+  const finalMsg = await stream.finalMessage()
+  // (SDK throws if stream ended with error)
+} catch (err) {
+  if (err instanceof Anthropic.APIError && err.status === 429) {
+    // Respect retry-after header before fallback
+    const retryAfter = err.headers?.['retry-after'] ?? '5'
+    await sleep(parseInt(retryAfter, 10) * 1000)
+  }
+  throw err  // propagate to the fallback layer
+}
+```
+
+- Always propagate errors from the Claude provider up to the fallback orchestrator — never catch-and-swallow.
+- On `429` or `529`, read the `retry-after` header (always present on Anthropic rate limit responses) before triggering the Ollama fallback.
+- Write a partial suggestion entry to `Y.Map` with `status: 'error'` and an `errorMessage` field when streaming fails. Never leave entries in `'pending'` permanently.
+
+**Phase:** Claude streaming provider implementation. Error propagation must be correct before the fallback chain is wired.
+
+---
+
+### Pitfall 4: Ollama NDJSON Streaming — Chunk Boundaries Split JSON Lines
+
+**What goes wrong:**
+Ollama's `/api/generate` and `/api/chat` endpoints return newline-delimited JSON (NDJSON). When consumed with Node.js `fetch` and `response.body` as an async iterator, TCP/network layer chunking means a single `chunk.toString()` may contain:
+- A complete JSON line plus the start of the next: `{"response":"He"}\n{"respon`
+- Multiple complete lines: `{"response":"llo"}\n{"response":" W"}\n`
+- A partial line with no newline yet: `{"response":"or`
+
+Code that does `JSON.parse(chunk.toString())` on each raw chunk will throw `SyntaxError: Unexpected end of JSON` on every split boundary. This is confirmed as the cause of Ollama integration failures in multiple downstream tools (oh-my-opencode#1120, oh-my-opencode#1124).
+
+Additionally, Ollama returns an ECONNREFUSED when Ollama is not running. If this error is not caught and surfaced as `AIProviderStatus = 'unavailable'` on startup, the server crashes instead of degrading gracefully.
+
+**Why it happens:**
+Developers familiar with JSON APIs assume each received chunk is a complete, parseable unit. NDJSON requires a line-accumulation buffer that splits on `\n` and parses each complete line independently.
+
+**Consequences:**
+- Ollama fallback crashes the AI service on every streaming request.
+- If Ollama is not running and ECONNREFUSED is unhandled, it propagates to Express and crashes the entire server process.
+
+**Prevention:**
+```typescript
+async function* streamOllama(url: string, body: object): AsyncGenerator<string> {
+  const response = await fetch(`${url}/api/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30_000),  // hard timeout
+  })
+  if (!response.ok) throw new Error(`Ollama HTTP ${response.status}`)
+
+  let buffer = ''
+  const decoder = new TextDecoder()
+  for await (const rawChunk of response.body as AsyncIterable<Uint8Array>) {
+    buffer += decoder.decode(rawChunk, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''  // last element may be incomplete
+    for (const line of lines) {
+      if (!line.trim()) continue
+      const parsed = JSON.parse(line)  // safe: complete line
+      if (parsed.response) yield parsed.response
+      if (parsed.done) return
+    }
+  }
+}
+```
+
+- On server startup, probe the Ollama URL with a HEAD or lightweight `/api/tags` request and set `AIProviderStatus` to `'unavailable'` if ECONNREFUSED. Never throw this to the process — catch it and log.
+- Wrap all Ollama fetch calls in `try/catch`. If ECONNREFUSED, return `status: 'unavailable'`, not an exception.
+- Test the line-accumulation buffer with a unit test that feeds split-boundary chunks to the parser.
+
+**Phase:** Ollama streaming provider implementation. The line-accumulation buffer must be the very first thing written, not an afterthought after debugging production failures.
+
+---
+
+### Pitfall 5: Y.Text Apply — Line-to-Offset Calculation Races the Document
+
+**What goes wrong:**
+`AISuggestion` stores `lineStart` and `lineEnd` (from `yjs-schema.ts`). Applying an accepted suggestion to `Y.Text` requires converting these line numbers to character offsets. The current `yjs-utils.ts` only exposes `getCurrentFileContent()` which returns a plain string. Developers compute the offset as:
+
+```typescript
+const content = ytext.toString()
+const offset = content.split('\n').slice(0, lineStart).join('\n').length + lineStart
+ytext.delete(offset, length)
+ytext.insert(offset, newCode)
+```
+
+**The race:** Between the moment the AI generated `lineStart`/`lineEnd` (when it read the document) and the moment `accept` is processed, human collaborators may have inserted or deleted lines above `lineStart`. The character offset computed from the *current* document content is correct for the current state, but `lineStart` is now pointing at a different semantic line than the AI intended.
+
+Y.js CRDTs resolve concurrent ops on the character level — they do not remap line numbers. A suggestion accepted 10 seconds after it was generated may apply to the wrong lines if other edits happened in that interval.
+
+**A second bug:** Doing `ytext.delete()` + `ytext.insert()` as two separate operations outside a `Y.doc.transact()` fires two observer events on all connected clients. Human collaborators see an intermediate deleted state flash in their Monaco editor before the insert arrives. This is not a correctness issue but causes editor flicker and may trigger Monaco's undo stack incorrectly.
+
+**Why it happens:**
+Line numbers are a human-readable abstraction over character offsets. CRDTs operate on character-level positions. Line numbers are only meaningful at the instant they are computed.
+
+**Consequences:**
+- Accepted suggestions silently corrupt code at the wrong line in live documents.
+- Editor flickers with a blank line when accept is clicked, even when positions are correct.
+
+**Prevention:**
+- Always wrap Y.Text mutations in `doc.transact()`:
   ```typescript
-  const EditorPanel = dynamic(() => import('@/components/editor/EditorPanel'), { ssr: false });
+  doc.transact(() => {
+    ytext.delete(offset, deleteLength)
+    ytext.insert(offset, suggestion.code)
+  }, 'ai-peer')  // origin tag prevents observer re-entry
   ```
-- The dynamic import target must be a dedicated `'use client'` file that contains ALL Monaco and y-websocket imports inside it. Do NOT re-export Monaco from any file that could be imported by a Server Component.
-- Use `@monaco-editor/react` rather than raw `monaco-editor` — it handles loader complexity.
-- Do NOT use `--turbopack` until the Turbopack/Monaco dynamic import fix (post PR #79153) is confirmed stable in your Next.js version.
-- Keep `y-websocket` and `yjs` imports inside the same client-only file as Monaco — they also access browser globals.
+- On the accept flow, re-read `ytext.toString()` at the moment of apply (not from the suggestion's original context). Compute the offset fresh from the current document state.
+- Store `contextHash` (a short hash of the target region at suggestion-creation time) in `AISuggestion`. On accept, verify the current document content at those lines matches the hash. If not, show a "document changed, review before applying" warning rather than blindly applying.
+- Add `explanation` and `author` fields to `AISuggestion` as planned in PROJECT.md — the `author` field lets the frontend show when a suggestion was generated relative to current doc state.
 
-**Warning signs:**
-- `ReferenceError: window is not defined` in server logs at startup
-- `ReferenceError: navigator is not defined` during `next build`
-- "Module not found" errors for Monaco worker paths when Turbopack is active
-- `next build` succeeds but `next start` crashes (indicates the SSR guard was applied in the wrong place)
-
-**Phase to address:** Editor phase (Dev 1, first commit). The `'use client'` boundary and `dynamic()` import must be in the very first commit that introduces the editor component — not added later.
+**Phase:** Accept/apply flow implementation. The transact wrapper must be mandatory from the first commit. The `contextHash` validation can be a later enhancement but must be in the roadmap.
 
 ---
 
-### Pitfall 4: React + Y.js Synchronization Loop — Infinite Re-Renders from YArray Observer
+### Pitfall 6: `ai:status` Socket.io Broadcast — Event Scoped to Socket Not Room
 
 **What goes wrong:**
-When Y.js observers are connected directly to React state setters, a synchronization loop forms: user action → React updates state → state change writes to Y.js shared type → Y.js fires observer → observer updates React state → React re-renders → repeat. This is especially acute for the file tree (`Y.Array<FileNode>`): every remote insert or delete fires the `fileTree.observe()` callback, which calls `setFileTree(fileTree.toArray())`, which triggers a full re-render of the file tree sidebar, which causes the selection state to reset — visually flashing the UI on every remote collaborator's keystroke.
+The `ai:status` event in `socket-events.ts` has this signature:
+```typescript
+'ai:status': (status: 'thinking' | 'streaming' | 'done' | 'error') => void
+```
 
-A related but distinct problem: using `fileTree.observeDeep()` to detect changes to nested FileNode objects (e.g., file rename) — but `observeDeep` fires on ALL descendant changes, not just direct children. Without filtering by `event.transaction.origin`, a single file rename generates cascading observer calls.
+It carries no `projectId`. When Express receives an `ai:suggest` event, the typical mistake is:
+
+```typescript
+socket.emit('ai:status', 'thinking')  // WRONG: emits only to the requesting socket
+```
+
+Instead of:
+
+```typescript
+io.to(`project:${projectId}`).emit('ai:status', 'thinking')  // CORRECT: all room members
+```
+
+All human collaborators in the same project room should see the AI status indicator change (not just the user who triggered the suggestion). Without the room broadcast, the AI panel on collaborators B and C shows no activity while A sees the full thinking/streaming/done sequence.
+
+A second mistake: emitting `ai:status` events from a room that the AI-triggering socket has not yet joined. The `ai:suggest` handler runs before `socket.join(room)` in some implementations, meaning `io.to(room).emit()` reaches zero sockets.
 
 **Why it happens:**
-Developers familiar with React state management apply the `useState` + `useEffect` pattern directly to Y.js shared types. The Y.js observer is a reactive primitive designed to update external systems, but plugging it directly into React's reconciliation loop causes the two reactive systems to fight each other.
+The `sandbox:status` event (already implemented) correctly scopes by projectId via the room. New developers implementing `ai:suggest` copy the pattern but miss that `sandbox:run` explicitly calls `socket.join(room)` before emitting — a step that `ai:suggest` may omit.
 
-**How to avoid:**
-- Store Y.js shared types in a `useRef`, not `useState`. Derive display data in render from the ref, not from a Y.js-driven state variable:
+**Consequences:**
+- AI status indicator only updates for the user who clicked "suggest."
+- Other collaborators have no idea the AI is working, causing duplicate requests.
+
+**Prevention:**
+- `ai:suggest` handler must call `socket.join(`project:${projectId}`)` before any `io.to(room).emit()`.
+- Emit all `ai:status` events via `io.to(`project:${projectId}`)` — never via `socket.emit`.
+- Add a `projectId` field to `ai:status` in `socket-events.ts` for future-proofing, matching the existing `sandbox:status` signature: `'ai:status': (projectId: string, status: ...) => void`.
+- Unit test: two sockets in the same room, one triggers `ai:suggest` — both must receive all `ai:status` events.
+
+**Phase:** Express AI socket handler implementation. Get the room scoping right in the first commit — retroactively fixing it requires frontend changes too (subscription must match the emission scope).
+
+---
+
+### Pitfall 7: SSE From Express — Response Buffering Swallows All Tokens Until Stream Ends
+
+**What goes wrong:**
+Express 5 (currently in use per `package.json`) uses `res.write()` for streaming, but two layers silently buffer the output:
+
+1. **Express compression middleware**: If `compression()` is added to the Express app (a common performance add-on), it buffers the response body until the stream ends to compute the Content-Encoding. All SSE tokens arrive at the client simultaneously when streaming finishes, defeating the purpose of streaming.
+
+2. **Nginx/proxy buffering in production**: The `proxy_buffering on` default in Nginx accumulates the full SSE stream body before forwarding. Even correctly flushing Express does not help.
+
+In development (direct Express access), neither proxy buffering nor compression apply, so SSE appears to work. The issue only manifests in production or behind a reverse proxy.
+
+**Additionally**, the SSE `Content-Type` must be `text/event-stream` and `Cache-Control: no-cache` must be set before the first `res.write()`. If headers are sent after writing begins (e.g., in a middleware), Node.js throws `Cannot set headers after they are sent to the client`.
+
+**Why it happens:**
+Developers test SSE locally and see correct streaming behavior. The compression middleware is added later as a performance optimization. Buffering only manifests under the production topology.
+
+**Consequences:**
+- SSE chat streaming appears broken in production: tokens appear all at once after a long delay.
+- Hard to debug: local dev always works, production always fails.
+
+**Prevention:**
+```typescript
+// In the SSE route handler — set ALL headers before first write:
+res.setHeader('Content-Type', 'text/event-stream')
+res.setHeader('Cache-Control', 'no-cache')
+res.setHeader('Connection', 'keep-alive')
+res.setHeader('X-Accel-Buffering', 'no')  // disables Nginx proxy_buffering for this response
+res.flushHeaders()  // send headers immediately
+
+// If compression middleware is installed:
+// @ts-ignore — res.flush() is added by compression middleware
+if (typeof res.flush === 'function') res.flush()
+```
+
+- Do NOT apply Express `compression()` to SSE routes. Use a path exclusion: `app.use(compression({ filter: (req) => req.path !== '/api/ai/stream' }))`.
+- Set `proxy_buffering off; proxy_cache off;` in the Nginx location block for the `/api/ai/` path in the production Nginx config.
+- Test in staging with the same Nginx config as production before declaring SSE "working."
+
+**Phase:** Express AI streaming routes. The `X-Accel-Buffering: no` header and `flushHeaders()` call must be in the initial SSE implementation — not added after a production debugging session.
+
+---
+
+### Pitfall 8: Zustand Chat Store — localStorage Persist Causes Next.js 15 Hydration Mismatch
+
+**What goes wrong:**
+Zustand's `persist` middleware, when configured with `storage: createJSONStorage(() => localStorage)`, causes a hydration mismatch in Next.js 15 App Router. The sequence:
+
+1. Server renders `ChatSidebar` with an empty messages array (server has no localStorage).
+2. Client hydrates from localStorage — messages array is non-empty (from previous session).
+3. React detects HTML mismatch, throws hydration error, and the entire component subtree re-mounts from scratch.
+
+This produces a flash of empty content followed by the persisted messages appearing, AND a React hydration error in the console: `Error: Hydration failed because the server rendered HTML didn't match the client.`
+
+The risk is higher for this project because `ChatSidebar` is described as ephemeral — chat messages are session-specific and should NOT persist across page reloads. But if a developer accidentally applies `persist` to the chat store (copying a pattern from a persistent store), this bug is introduced silently.
+
+**Why it happens:**
+App Router runs Server Components by default. Any Zustand store with `persist` that touches `localStorage` initializes differently on server vs. client. Confirmed in zustand#1377 and zustand#1382.
+
+**Consequences:**
+- Hydration error in production React logs.
+- Chat messages from a previous session appear briefly then disappear, or vice versa.
+- If the hydration error is severe, the entire React tree fails to mount.
+
+**Prevention:**
+- The chat Zustand store must NOT use `persist` middleware at all. Chat messages are session-ephemeral — they should clear on page reload. This is an explicit design requirement, not a workaround.
+- If any store legitimately needs persistence (e.g., model preference), use `skipHydration: true` in the persist options and call `useStore.persist.rehydrate()` inside a `useEffect`:
   ```typescript
-  const fileTreeRef = useRef(doc.getArray<FileNode>('fileTree'));
-  const [renderCount, forceUpdate] = useReducer(x => x + 1, 0);
-
   useEffect(() => {
-    const observer = () => forceUpdate();
-    fileTreeRef.current.observe(observer);
-    return () => fileTreeRef.current.unobserve(observer);
-  }, []);
-  // In render: fileTreeRef.current.toArray()
+    useAIStore.persist.rehydrate()
+  }, [])
   ```
-- For awareness state (cursors), never put `awareness.getStates()` result into React state on every update. Use a ref and subscribe to `awareness.on("update")` with the same `forceUpdate` pattern.
-- Filter observers by transaction origin to prevent responding to your own writes:
-  ```typescript
-  fileTree.observe(event => {
-    if (event.transaction.origin === 'local-user') return; // skip own writes
-    forceUpdate();
-  });
-  ```
-- Wrap all file tree CRUD mutations in `doc.transact(() => { ... }, 'local-user')` so they carry the origin tag.
+- For the ChatSidebar specifically: store messages in module-level state (outside React) keyed by `projectId`, or simply let them clear on navigation — this is acceptable for ephemeral chat.
+- Run `next build && next start` and open the browser console. Any hydration warning involving the chat store indicates incorrect persistence.
 
-**Warning signs:**
-- File tree flickers or resets selection whenever a remote collaborator types
-- React DevTools Profiler shows file tree component re-rendering at 60fps during remote editing
-- `Maximum update depth exceeded` error in React console (confirms the loop has formed)
-- `fileTree.observe()` fires twice per local mutation (indicates you forgot the `ydoc.transact` origin tag)
-
-**Phase to address:** File tree phase (Dev 1). Establish the ref-based observer pattern in the first file tree PR and apply it consistently to all Y.js shared type subscriptions, including awareness.
+**Phase:** ChatSidebar + Zustand store implementation. The no-persist decision for the chat store must be documented explicitly in the phase spec to prevent future developers from "improving" it by adding persistence.
 
 ---
 
-### Pitfall 5: Y.js Awareness States Never Cleaned Up — Ghost Cursors + Server Memory Leak
+### Pitfall 9: AIPeer Awareness — `isAI: true` Field Missing from Standard Awareness Schema
 
 **What goes wrong:**
-When a browser tab closes or a network connection drops without a clean WebSocket teardown, the Y.js awareness state for that client remains active on all other peers for up to 30 seconds. In iTECify, this means floating ghost cursors in the Monaco editor. On the Hocuspocus server, if `awareness.destroy()` is never called, the Awareness instance holds the Y.Doc reference alive in memory indefinitely, confirmed in y-websocket issue #47.
+The AI peer connects to Hocuspocus and sets awareness state to mark itself as the AI collaborator:
+```typescript
+provider.awareness.setLocalStateField('user', {
+  name: AI_PEER.NAME,      // 'iTECify AI'
+  color: AI_PEER.COLOR,    // '#8b5cf6'
+  isAI: true,
+})
+```
 
-The multi-cursor styling problem is separate but related: by default, all remote cursors share the same CSS class. Without injecting per-`clientId` styles dynamically, all remote cursors render identically — no name tooltip, same color — making multi-user presence useless.
+The frontend's presence bar reads awareness states and renders avatars. If the `isAI` field is not documented in a shared type, different frontend components will handle it differently: the presence bar may render the AI as a human user (showing the wrong avatar), the editor cursor may render an AI cursor using the same Y.js per-clientId CSS as human cursors, and there is no way to distinguish the AI peer from the list.
 
-**Why it happens:**
-Awareness has no state vector and relies purely on a 30-second timeout before marking remote clients offline. The React component unmounting without calling `provider.awareness.setLocalState(null)` is a routine oversight. The per-user cursor styling requires dynamic `<style>` injection that is non-obvious from the y-monaco README.
-
-**How to avoid:**
-- On component unmount AND on `beforeunload`:
-  ```typescript
-  useEffect(() => {
-    const handleUnload = () => provider.awareness.setLocalState(null);
-    window.addEventListener('beforeunload', handleUnload);
-    return () => {
-      provider.awareness.setLocalState(null);
-      window.removeEventListener('beforeunload', handleUnload);
-      provider.destroy();
-    };
-  }, [provider]);
-  ```
-- On mount, set the local awareness state with `user` and `cursor` fields immediately:
-  ```typescript
-  provider.awareness.setLocalStateField('user', {
-    name: session.user.name,
-    color: generateUserColor(session.user.id),
-  });
-  ```
-- For per-user cursor coloring, listen to `awareness.on("update")` and inject CSS rules:
-  ```typescript
-  awareness.on('update', () => {
-    const states = awareness.getStates();
-    states.forEach((state, clientId) => {
-      if (!state.user) return;
-      injectStyle(`
-        .yRemoteSelection-${clientId} { background-color: ${state.user.color}40; }
-        .yRemoteSelectionHead-${clientId} { border-color: ${state.user.color}; }
-      `);
-    });
-  });
-  ```
-- Use Hocuspocus v3+ which includes the Awareness destroy-on-document-destroy fix.
-
-**Warning signs:**
-- Cursor decorations linger after a user closes their tab (persisting > 30s = destroy() not called)
-- All remote cursors show same color or no name label (indicates missing awareness state injection)
-- Hocuspocus server memory grows steadily during dev session without declining after users disconnect
-- Node.js `--inspect` heap snapshot shows growing `Map` entries with `WSSharedDoc` keys
-
-**Phase to address:** Presence/awareness phase (Dev 1). Cursor cleanup and per-user styling must be implemented in the same PR that introduces awareness cursor rendering — not after.
-
----
-
-### Pitfall 6: Hocuspocus SQLite Persistence — Document Not Unloaded, Wrong Uint8Array Returned
-
-**What goes wrong:**
-Two independent SQLite persistence bugs:
-
-1. **Memory leak on write failure**: When the SQLite extension's `storeDocument` hook throws (e.g., SQLite SQLITE_BUSY write lock contention under concurrent saves), the document is NOT unloaded from Hocuspocus's in-memory `documents` Map. Documents accumulate in server RAM even after all clients disconnect. Tracked in Hocuspocus issue #846, fixed in v3.
-
-2. **Duplicate content on document load**: The Database extension's `fetch()` callback must return the raw `Uint8Array` that was stored by `store()` — exactly as-is. If you reconstruct a `Y.Doc` from the binary and return `Y.encodeStateAsUpdate(newDoc)`, you create a new document history. When Hocuspocus merges this with the existing in-memory document, content duplicates on every server restart.
+Additionally, the awareness state for the server-side peer is set BEFORE the provider's WebSocket is confirmed connected. If `setLocalStateField` is called on a disconnected provider, the state is held locally but never broadcast to peers. The broadcast happens on reconnect — but if reconnect takes time, there is a window where the AI is actively writing to `Y.Map` but its awareness state is invisible to humans.
 
 **Why it happens:**
-The first bug is a Hocuspocus v2 defect, fixed in v3. The second happens because developers try to "validate" the stored binary by decoding it through a Y.Doc before returning — but Y.js update encoding is not idempotent when applied twice.
+Awareness state schema is not enforced by TypeScript — it is a plain `Record<string, any>`. Without a shared type definition, each consumer interprets the fields differently. Calling `setLocalStateField` before `onConnect` fires is a timing issue from assuming the provider is immediately connected.
 
-**How to avoid:**
-- Use `@hocuspocus/extension-sqlite` v3+ (includes the memory leak fix from PR #895).
-- Configure SQLite with WAL mode to reduce SQLITE_BUSY frequency:
+**Prevention:**
+- Define an `AwarenessState` interface in `packages/shared/src/yjs-schema.ts`:
   ```typescript
-  // In the onListen hook:
-  db.pragma('journal_mode = WAL');
-  db.pragma('synchronous = NORMAL');
-  ```
-- In the `fetch()` callback, return the raw Uint8Array from storage with zero transformation:
-  ```typescript
-  fetch: async ({ documentName }) => {
-    const row = db.prepare('SELECT data FROM documents WHERE name = ?').get(documentName);
-    return row ? (row.data as Uint8Array) : null; // never create a new Y.Doc here
-  },
-  ```
-- Never use in-memory SQLite (`:memory:`) — it wipes all Y.Doc state on server restart with no warning.
-- Add a server-side cleanup interval that scans for documents with zero connections as a safety net: `server.documents.delete(name)` on zero-client documents.
-
-**Warning signs:**
-- Hocuspocus process RSS memory grows steadily during dev session without declining after users leave
-- Document content duplicates on page reload after server restart (indicates fetch() reconstruction bug)
-- SQLite write errors in Hocuspocus logs during concurrent user sessions
-- `collab.db` file does not exist in server directory (indicates `:memory:` was accidentally used)
-
-**Phase to address:** Hocuspocus persistence phase (Dev 1). WAL mode and the correct `fetch()` implementation must be in the initial persistence PR — retroactively fixing duplicate content requires wiping the SQLite database.
-
----
-
-### Pitfall 7: Session Not Ready When WebSocket Initializes — Undefined Token Race Condition
-
-**What goes wrong:**
-In Next.js App Router, the NextAuth session is loaded asynchronously via `useSession()`. If the editor component mounts before the session is ready (status === "loading"), `HocuspocusProvider` initializes with `token: undefined`. Even with the token-as-function pattern, if the async function resolves to an empty string before the session loads, Hocuspocus's `onAuthenticate` hook throws and closes the connection. The provider then enters its backoff-and-retry loop, firing multiple reconnect attempts that each fail — filling the console with auth errors and causing the editor to appear broken until the session arrives.
-
-This is compounded by React Strict Mode (enabled by default in Next.js 15): in development, every component mounts, unmounts, and remounts. A WebSocket without a proper cleanup function in `useEffect` creates an orphaned connection on the first mount that the second mount cannot interact with.
-
-**Why it happens:**
-Developers initialize WebSocket providers at the top of a component's render or in a `useEffect` without guarding on `session.status === 'authenticated'`. The Strict Mode double-mount issue goes undetected because it only occurs in development and orphaned connections do not produce visible errors.
-
-**How to avoid:**
-- Gate the `HocuspocusProvider` initialization on session readiness:
-  ```typescript
-  useEffect(() => {
-    if (status !== 'authenticated' || !session) return;
-    const provider = new HocuspocusProvider({ ... });
-    return () => provider.destroy(); // critical: cleanup on unmount
-  }, [status, session]);
-  ```
-- The `return () => provider.destroy()` cleanup is required for correct Strict Mode behavior. Without it, Strict Mode creates two providers that both write to the same Y.Doc, causing visible duplicate cursor renders.
-- Do NOT pass `token` as a string computed at component render time — it will be evaluated before the session is ready. Use the async function form.
-- Show a loading state (or null) for the editor component while `status === 'loading'` to avoid mounting MonacoBinding without a valid provider.
-
-**Warning signs:**
-- Console shows rapid auth error → reconnect → auth error loop on page load
-- Two cursor decorations appear for the local user (Strict Mode double-mount with missing cleanup)
-- Editor appears briefly then reloads on every dev-mode navigation (provider not destroyed on unmount)
-- Network tab shows multiple simultaneous WebSocket connections to port 3001 (orphaned providers)
-
-**Phase to address:** Editor integration phase (Dev 1). The session-guard pattern must be in the first PR connecting the editor to Hocuspocus — adding it retroactively while debugging requires understanding the full component lifecycle.
-
----
-
-### Pitfall 8: npm Workspaces TypeScript Resolution — Types Pass, Runtime Crashes
-
-**What goes wrong:**
-TypeScript resolves `@itecify/shared` correctly at type-check time via workspace symlinks. At runtime, Node.js uses the `exports` field in `package.json` to determine what can be imported. If `packages/shared/package.json` lacks explicit subpath entries, importing `@itecify/shared/yjs-schema` produces `ERR_PACKAGE_PATH_NOT_EXPORTED` at server startup — even though `tsc --noEmit` reported zero errors. This is tracked in microsoft/TypeScript #54359.
-
-Additionally, if `"moduleResolution": "node"` (legacy) is set instead of `"bundler"` or `"node16"`, TypeScript ignores the `exports` field entirely, masking the runtime/compile-time mismatch until the process crashes.
-
-**Why it happens:**
-The TypeScript compiler and the Node.js runtime use different module resolution algorithms. Legacy `"moduleResolution": "node"` predates the `exports` field and ignores it. The scaffolded monorepo already uses a root `tsconfig.json` — but the resolution setting may have been left at the default.
-
-**How to avoid:**
-- In `packages/shared/package.json`, declare explicit `exports` for every entry point:
-  ```json
-  {
-    "exports": {
-      ".": { "types": "./src/index.ts", "default": "./src/index.ts" },
-      "./yjs-schema": { "types": "./src/yjs-schema.ts", "default": "./src/yjs-schema.ts" },
-      "./socket-events": { "types": "./src/socket-events.ts", "default": "./src/socket-events.ts" },
-      "./ai-types": { "types": "./src/ai-types.ts", "default": "./src/ai-types.ts" },
-      "./constants": { "types": "./src/constants.ts", "default": "./src/constants.ts" }
+  export interface AwarenessState {
+    user: {
+      name: string
+      color: string
+      isAI?: boolean
     }
   }
   ```
-- Set `"moduleResolution": "bundler"` for the Next.js app and `"moduleResolution": "node16"` for server packages.
-- Run `npm run build` (full compile) in CI, not just `tsc --noEmit` — the `build` command catches runtime resolution errors that `noEmit` misses.
-- Do not use `compilerOptions.paths` as a substitute for `exports` — paths are TypeScript-only.
+- Set awareness state inside the `HocuspocusProvider` `onConnect` callback, not in the constructor:
+  ```typescript
+  provider.on('connect', () => {
+    provider.awareness.setLocalStateField('user', { name: AI_PEER.NAME, color: AI_PEER.COLOR, isAI: true })
+  })
+  ```
+- In the frontend presence bar, filter out `isAI: true` states from the human user count and render the AI with a dedicated robot icon rather than an avatar.
 
-**Warning signs:**
-- `ERR_PACKAGE_PATH_NOT_EXPORTED` in server logs on startup, not during `tsc`
-- `tsc --noEmit` passes but `node dist/server.js` crashes immediately
-- One developer's editor shows no type errors but another's shows "Cannot find module" (inconsistent `moduleResolution`)
-
-**Phase to address:** Scaffold validation (Day 1). The `exports` map and `moduleResolution` settings must be established before any cross-package imports are written — retroactively fixing requires touching every import in the monorepo.
+**Phase:** AIPeer awareness implementation AND frontend SuggestionPanel/ChatSidebar. Both sides must handle `isAI` consistently — the type definition must come first.
 
 ---
 
-## Technical Debt Patterns
+## Moderate Pitfalls
 
-| Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
-|----------|-------------------|----------------|-----------------|
-| SQLite `:memory:` for Hocuspocus in dev | No file path configuration needed | All Y.Doc state lost on server restart; impossible to reproduce persistence bugs | Never — always use a file path, even in dev |
-| Static string for Hocuspocus `token` param | Simpler provider constructor | Token not refreshed on reconnect; silent auth failures after idle timeout | Never in production; acceptable only for unit testing with a fixed test token |
-| Calling `setFileTree(fileTree.toArray())` directly in Y.js observer | Simple React state pattern | Sync loop with every remote edit; selection state resets; 60fps re-renders | Never — always use the ref + forceUpdate pattern |
-| `NEXTAUTH_SECRET` env var (v4 name) | Copy from old tutorials | Silent session decryption failure; no error message to debug | Never |
-| `next/dynamic` without `{ ssr: false }` for Monaco | Slightly faster initial load metric | `window is not defined` crash in server rendering | Never |
-| Skip provider.destroy() in useEffect cleanup | Simpler code | Orphaned WebSocket connections in Strict Mode dev; memory accumulation | Never |
-| Returning reconstructed Y.Doc from Hocuspocus fetch() | Feels like "validation" | Content duplication on every server restart | Never |
+### Pitfall 10: Claude API — Mid-Stream Interruption Leaves Y.Doc in Inconsistent State
+
+**What goes wrong:**
+If the user navigates away (frontend disconnects from Socket.io) while a Claude stream is in progress, the stream continues server-side. The `ai:status` broadcast goes to an empty room (zero sockets). `Y.Map("ai-suggestions")` still receives the final `.set()` call. The suggestion is written but never surfaced to any client. On reconnect, the client observes a completed `'pending'`-status suggestion with no way to know it was completed.
+
+**Prevention:**
+- `PeerManager` must track in-flight streams per room. On room empty (all sockets left `project:${projectId}`), call `abortController.abort()` to cancel the stream.
+- The suggestion entry in `Y.Map` must be updated to `status: 'error'` with `errorMessage: 'Cancelled — no clients in room'` on abort, never left in `'pending'`.
+- Alternatively, only write the final suggestion to `Y.Map` when the stream completes successfully (accumulate in memory during streaming, commit atomically at end).
+
+**Phase:** PeerManager lifecycle + streaming flow. Define the abort path before implementing streaming — it is harder to retrofit.
+
+---
+
+### Pitfall 11: Y.Map Concurrent Writes — Two AIPeer Instances for Same Room
+
+**What goes wrong:**
+If `PeerManager` is not strictly singleton-per-room (e.g., two rapid `ai:suggest` events arrive before the first `AIPeer.connect()` resolves), two `AIPeer` instances may be created for the same Hocuspocus room. Both connect, both write to `Y.Map("ai-suggestions")` with different `clientId` values. This does not corrupt Y.js (Y.Map is LWW), but it means:
+- Double AI presence avatars in the presence bar.
+- Two simultaneous streaming requests to Claude for the same prompt (doubles API cost).
+- Race condition in which suggestion lands in Y.Map depends on network timing.
+
+**Prevention:**
+- `PeerManager.getOrCreate(projectId)` must use a `Map<string, Promise<AIPeer>>` — not `Map<string, AIPeer>`. Store the creation promise, not the completed instance. Concurrent calls to `getOrCreate` for the same room await the same promise.
+- Add a `connecting` state to `AIPeer` and check it before starting a new connection.
+
+**Phase:** PeerManager implementation. The promise-keyed map pattern must be in the initial design.
+
+---
+
+### Pitfall 12: `@anthropic-ai/sdk` AbortController Listener Leak on Long-Running Server
+
+**What goes wrong:**
+In the Anthropic TypeScript SDK, each streaming request adds abort event listeners to a shared `AbortSignal`. In a long-running Express server handling many AI requests, if the streams are not properly torn down (e.g., stream consumer exits early without calling `stream.controller.abort()` or consuming the full stream), MaxListenersExceededWarning fires and Node.js eventually logs memory pressure. This is tracked in anthropics/claude-code#2629 and nodejs/node#55328.
+
+**Prevention:**
+- Always use `try/finally` to abort the stream on early exit:
+  ```typescript
+  const stream = anthropic.messages.stream({ ... })
+  try {
+    for await (const event of stream) { ... }
+  } finally {
+    stream.controller.abort()  // no-op if stream finished normally
+  }
+  ```
+- Set `process.setMaxListeners(50)` on server startup to suppress false warnings if multiple concurrent streams are expected (default is 10 listeners).
+- Monitor `process.memoryUsage().heapUsed` in the `/api/health` endpoint to detect long-term leaks.
+
+**Phase:** Claude streaming provider. The `try/finally` abort pattern must be in every streaming code path from the start.
+
+---
+
+### Pitfall 13: Ollama Model Not Found — `404` Treated as Transient Error
+
+**What goes wrong:**
+Ollama returns HTTP 404 with body `{"error":"model 'codellama' not found, try pulling it first"}` when the requested model has not been pulled. If the AI service layer treats all non-200 Ollama responses as transient errors (and retries), it will retry the 404 forever, looping until a timeout. This burns server resources and delays the error report to the user.
+
+**Prevention:**
+- Distinguish Ollama error types:
+  - `404`: Model not found — permanent until `ollama pull` is run. Set `AIProviderStatus: 'unavailable'` and do not retry.
+  - `503` / ECONNREFUSED: Ollama not running — permanent for this session. Set `'unavailable'`, do not retry.
+  - `500`: May be transient. Retry once with backoff, then set `'unavailable'`.
+- On server startup, probe `/api/tags` and log available models. If the configured model is not in the list, log a warning: `[ai-peer] Ollama model 'codellama' not found. Run: ollama pull codellama`.
+- Surface model availability in the ModelSelector frontend component via a `/api/ai/providers` endpoint.
+
+**Phase:** Ollama provider implementation + ModelSelector UI.
+
+---
+
+## Minor Pitfalls
+
+### Pitfall 14: `AISuggestion.model` Field — Stale Values in Existing Y.Doc
+
+**What goes wrong:**
+`ai-types.ts` currently defines `AIModel` as `'claude-3-5-sonnet' | 'claude-3-haiku' | 'ollama-local'`. PROJECT.md notes that `claude-sonnet-4-20250514` must be added. Any existing Hocuspocus SQLite databases (from dev sessions) that have `Y.Map("ai-suggestions")` entries with old model values will cause TypeScript type assertion failures if the frontend's model display logic uses exhaustive switch statements.
+
+**Prevention:**
+- When extending `AIModel`, add a `string` catch-all branch to all switch statements that handle model values.
+- Treat `AISuggestion.model` as a display string, not a discriminated union, in the frontend.
+- Include a DB migration note in the phase spec: clear the SQLite `documents` table when the schema changes.
+
+**Phase:** Contract extension phase (before any implementation).
+
+---
+
+### Pitfall 15: Express 5 `async` Route Handler — Unhandled Promise Rejection Crashes Server
+
+**What goes wrong:**
+Express 4 does not catch unhandled rejections from `async` route handlers. Express 5 (in use here) adds auto-wrapping of async routes, but only for the main request handler — not for nested `io.on('connection', async ...)` callbacks in Socket.io. An unhandled rejection inside `socket.on('ai:suggest', async ...)` will crash the Express process in Node.js 22 (which has `--experimental-default-unhandled-rejections=throw` behavior).
+
+**Prevention:**
+- Wrap all `socket.on` async handlers with an explicit try/catch that emits an error event rather than rejecting:
+  ```typescript
+  socket.on('ai:suggest', async (projectId, context) => {
+    try {
+      await handleAISuggest(projectId, context, socket, io)
+    } catch (err) {
+      console.error('[ai-socket] Unhandled error:', err)
+      socket.emit('ai:status', 'error')
+    }
+  })
+  ```
+- Add a global `process.on('unhandledRejection', ...)` handler that logs and emits metrics without crashing the process.
+
+**Phase:** Express AI socket handler. This pattern is already used correctly in `sandbox-socket.ts` — follow the same pattern.
 
 ---
 
@@ -338,64 +508,35 @@ The TypeScript compiler and the Node.js runtime use different module resolution 
 
 | Integration | Common Mistake | Correct Approach |
 |-------------|----------------|------------------|
-| NextAuth v5 + Hocuspocus `onAuthenticate` | `jwt.verify(token, secret)` — expects JWS signature | `decode({ token, secret: process.env.AUTH_SECRET })` from `next-auth/jwt` — decrypts JWE |
-| Monaco + y-monaco + awareness | Skip per-clientId CSS injection | Listen to `awareness.on("update")` and inject `.yRemoteSelection-${clientId}` styles dynamically |
-| Monaco + Next.js 15 | Import `@monaco-editor/react` in a Server Component | `next/dynamic(() => import(...), { ssr: false })` in a dedicated `'use client'` file |
-| HocuspocusProvider + useSession() | Initialize provider before session is authenticated | Guard with `if (status !== 'authenticated') return` inside `useEffect` |
-| YArray file tree + React | `useState` + observe callback | `useRef` + `forceUpdate` reducer; never put Y.js types in React state |
-| Auth.js v5 + Next.js middleware | Import Prisma adapter in middleware.ts | Split config: middleware imports from `auth.config.ts` only (no adapter, no DB) |
-| Hocuspocus SQLite + concurrent clients | Write new Y.Doc in fetch() callback | Return raw stored `Uint8Array` as-is, no transformation |
+| `HocuspocusProviderWebsocket` + Node.js | `url` on `HocuspocusProvider` when `websocketProvider` is set | `url` must be on `HocuspocusProviderWebsocket`; provider's `url` is silently ignored |
+| AIPeer destroy | `provider.destroy()` without clearing awareness | Call `awareness.setLocalState(null)` first, abort in-flight streams second, then `provider.destroy()` |
+| Claude SSE mid-stream error | Check HTTP status only | Handle error events from `for await` loop body; mid-stream errors arrive as thrown exceptions from the SDK iterator |
+| Ollama NDJSON chunks | `JSON.parse(chunk.toString())` | Maintain a line-accumulation buffer; split on `\n`, parse only complete lines |
+| Y.Text accept/apply | `ytext.delete()` then `ytext.insert()` outside transact | Always wrap in `doc.transact(() => { ... }, 'ai-peer')` to prevent observer double-fire |
+| `ai:status` broadcast | `socket.emit('ai:status', ...)` | `io.to('project:' + projectId).emit('ai:status', ...)` after explicit `socket.join(room)` |
+| Zustand chat store | Adding `persist` middleware | Chat messages are ephemeral — no `persist`. Use `skipHydration` + `useEffect` rehydration for any store that does persist |
+| AIPeer awareness timing | `setLocalStateField` in constructor | Call it inside the `provider.on('connect')` callback |
+| Ollama 404 | Retry on all non-200 | 404 = model not found (permanent); 5xx = transient; ECONNREFUSED = Ollama not running |
 
 ---
 
-## Performance Traps
+## Phase-Specific Warnings
 
-| Trap | Symptoms | Prevention | When It Breaks |
-|------|----------|------------|----------------|
-| awareness.getStates() in React render path | Full editor re-render on every remote cursor move | Subscribe via ref + forceUpdate; derive display data at render time from the ref | With 2+ concurrent users |
-| Y.js observer calling setState on every event | 60fps re-renders of file tree sidebar during active remote editing | Use ref + forceUpdate, not useState, for Y.js-driven UI | Immediately with 2+ users |
-| Monaco language workers loading synchronously | First autocomplete/syntax highlight request blocks main thread 200ms | Use `@monaco-editor/react`'s `loader.config()` to defer worker load until editor is interactive | First user interaction with editor |
-| Multiple HocuspocusProvider instances (Strict Mode leak) | Two simultaneous WebSocket connections; double cursor renders | Always return `provider.destroy()` from useEffect cleanup | In development every render |
-| doc.transact() not used for file tree batch operations | Multiple observer events per compound CRUD (e.g., rename = delete + insert) | Wrap all multi-step file tree mutations in a single `doc.transact()` call | During any file rename or move operation |
-
----
-
-## Security Mistakes
-
-| Mistake | Risk | Prevention |
-|---------|------|------------|
-| Trusting user-supplied `documentName` in Hocuspocus `onAuthenticate` without database validation | User accesses another user's project document by guessing the name | In `onAuthenticate`, query Postgres to verify the requesting user has read access to the projectId encoded in the document name |
-| Passing the full NextAuth session object as Hocuspocus auth token | Session cookie with refresh token exposed to frontend JavaScript | Extract only `userId` and `exp` into a short-lived JWT signed with `AUTH_SECRET` for Hocuspocus auth |
-| Using `AUTH_SECRET` in client-side code | Secret exposed in browser bundle | `AUTH_SECRET` must only be used server-side in `onAuthenticate` and the NextAuth route handler |
-| No rate limiting on Hocuspocus connections per user | Single user opens 100 tabs, spawning 100 Y.Doc in-memory instances | In `onConnect`, track active connections per userId and reject beyond a threshold |
-| Allowing arbitrary `documentName` values | Path traversal or namespace collision between projects | Enforce `projectId:fileId` format and validate both segments exist and the user owns `projectId` |
-
----
-
-## UX Pitfalls
-
-| Pitfall | User Impact | Better Approach |
-|---------|-------------|-----------------|
-| No visual indicator when Hocuspocus reconnecting | User types for minutes offline thinking collaboration is live | Show a prominent "Reconnecting…" banner when `provider.status !== 'connected'`; disable editor write on disconnect |
-| Editor appears ready but Monaco language workers not loaded | First autocomplete/syntax highlight request fails silently | Show a loading state until `editor.onDidChangeModelLanguage` fires and the language worker has responded |
-| All remote cursors same color with no name tooltip | Presence bar is confusing; impossible to tell who is who | Inject per-clientId CSS dynamically from awareness `user.color` field; show name tooltip on cursor head hover |
-| File tree selection resets on every remote collaborator edit | Constant jarring jumps to top of file list | Use the ref-based observer pattern instead of direct useState; track selected file in a separate local ref |
-| No feedback when opening a file that doesn't exist in Y.Map | Editor shows empty content with no error | Validate that `doc.getMap('files').get(fileId)` exists before calling `MonacoBinding`; show "File not found" state |
-
----
-
-## "Looks Done But Isn't" Checklist
-
-- [ ] **Y.js Awareness Cleanup:** Call `provider.awareness.setLocalState(null)` on `beforeunload` AND on React component unmount — verify by closing the tab and confirming other users' cursors disappear in under 2 seconds (not 30).
-- [ ] **Monaco SSR Guard:** Run `next build` and confirm zero `window is not defined` errors. Run `curl localhost:3000 | grep -i monaco` — output should be empty (no Monaco in server-rendered HTML).
-- [ ] **Hocuspocus Auth on Reconnect:** Sign in, leave the tab idle for 20 minutes, make an edit — collaboration must still work without a page reload.
-- [ ] **SQLite Persistence:** Restart the Hocuspocus server, reconnect — document state must be identical to pre-restart. Confirm `collab.db` exists as a file (not `:memory:`).
-- [ ] **NextAuth v5 Secret:** Remove `AUTH_SECRET` from `.env`, restart — must get an explicit error (not silent failure). Restore the secret and confirm sign-in works.
-- [ ] **Session Guard Before WebSocket:** Open the editor while logged out — must redirect to sign-in page before any WebSocket connection is attempted (check Network tab: no WS connection to port 3001 for unauthenticated users).
-- [ ] **Strict Mode Double Mount:** In dev mode, confirm only ONE WebSocket connection appears in the Network tab per editor mount (validates provider.destroy() cleanup).
-- [ ] **Multi-Cursor Colors:** Connect two browsers as two different users — cursors must appear with distinct colors and name tooltips.
-- [ ] **File Tree CRUD:** In two browser tabs, rename a file — both tabs must reflect the new name without either tab's selection resetting or the file tree flickering.
-- [ ] **Cross-Package Runtime Imports:** Run the full `npm run build` (not just `tsc --noEmit`) and confirm zero `ERR_PACKAGE_PATH_NOT_EXPORTED` errors.
+| Phase Topic | Likely Pitfall | Mitigation |
+|-------------|---------------|------------|
+| AIPeer class skeleton | Wrong `url` target — silent mismatch | Log resolved connection URL on `onConnect`; assert room name matches |
+| PeerManager implementation | Race condition creating two peers for same room | Use `Map<string, Promise<AIPeer>>` not `Map<string, AIPeer>` |
+| AIPeer destroy flow | Awareness ghost + in-flight stream write to destroyed doc | `setLocalState(null)` → `abortController.abort()` → `provider.destroy()`, in that order |
+| Claude streaming provider | Mid-stream errors silently swallowed | Error must propagate to fallback layer; never catch-and-swallow in the streaming consumer |
+| Claude streaming provider | AbortController listener leak | `try/finally` with `stream.controller.abort()` on every code path |
+| Ollama streaming provider | Chunk boundary JSON parse failure | Line-accumulation buffer is not optional; must be the first implementation detail |
+| Ollama availability check | ECONNREFUSED crashes server | Probe on startup; set `AIProviderStatus: 'unavailable'`; never throw to process |
+| Y.Text accept flow | Wrong line-to-offset on live document | Re-read `ytext.toString()` at accept time; always transact |
+| Express AI socket handler | `socket.emit` instead of `io.to(room).emit` | All `ai:status` events must be room-scoped |
+| SSE streaming route | Response buffered until stream ends | `flushHeaders()` + `X-Accel-Buffering: no` in initial implementation |
+| Zustand chat store | Accidental `persist` adds hydration error | Document "no persist" as a hard requirement in the ChatSidebar phase spec |
+| AIPeer awareness schema | `isAI` field handled inconsistently | Define `AwarenessState` in `yjs-schema.ts` before implementing either AIPeer or SuggestionPanel |
+| Contract extension | Old model values in SQLite crash frontend | Add catch-all to model switch statements; note SQLite clear in migration |
 
 ---
 
@@ -403,56 +544,36 @@ The TypeScript compiler and the Node.js runtime use different module resolution 
 
 | Pitfall | Recovery Cost | Recovery Steps |
 |---------|---------------|----------------|
-| Hocuspocus auth reconnect failure (v2 bug) | LOW | Upgrade to v3+; no data loss — SQLite state is preserved |
-| Ghost cursors in production | LOW | Deploy awareness cleanup fix; existing ghosts clear within 30 seconds automatically |
-| Monaco SSR crash blocking build | MEDIUM | Add `dynamic(() => import(...), { ssr: false })` wrapper; redeploy — no data loss |
-| Y.js sync loop causing 60fps re-renders | MEDIUM | Refactor observer to ref + forceUpdate pattern; no data migration needed |
-| SQLite content duplication after server restart | HIGH | Drop and recreate the affected document rows in `collab.db`; prevention is the only clean remedy |
-| NextAuth v5 wrong secret (all sessions broken) | LOW | Set `AUTH_SECRET`; all existing sessions invalidated (users re-login once) |
-| npm workspace `ERR_PACKAGE_PATH_NOT_EXPORTED` | MEDIUM | Add `exports` entries in `packages/shared/package.json`; rebuild all consumers |
-| Orphaned HocuspocusProvider from missing cleanup | LOW | Add `provider.destroy()` to useEffect return; resolves on next page load |
-
----
-
-## Pitfall-to-Phase Mapping
-
-| Pitfall | Prevention Phase | Verification |
-|---------|------------------|--------------|
-| Hocuspocus auth reconnect failure | Hocuspocus server (Dev 1, Day 1) | 20-minute idle test: edits still sync after reconnect |
-| NextAuth v5 env var / cookie / Edge Runtime | Auth setup (Dev 1, early) | Remove AUTH_SECRET: explicit error in logs |
-| Monaco SSR crash | Editor component (Dev 1, first commit) | `next build` zero SSR errors |
-| React + Y.js sync loop | File tree implementation (Dev 1) | 2-user session: no 60fps re-renders in React DevTools |
-| Awareness ghost cursors + styling | Presence implementation (Dev 1) | Cursor disappears <2s after tab close; distinct colors per user |
-| SQLite doc not unloaded + fetch() duplication | Hocuspocus persistence (Dev 1) | RSS stable after clients disconnect; no content duplication on restart |
-| Session-before-WebSocket race condition | Editor integration (Dev 1) | No WS connection to port 3001 before session authenticated |
-| npm workspaces TypeScript resolution | Scaffold validation (Day 1) | Full `npm run build` succeeds in CI |
+| Wrong URL on `HocuspocusProviderWebsocket` | LOW | Move `url` from provider to socket constructor; redeploy |
+| Ghost AI presence avatars | LOW | Fix `setLocalState(null)` before destroy; existing ghosts clear in 30s |
+| Suggestions stuck in `'pending'` | MEDIUM | Add mid-stream error handler + `status: 'error'` write; clear affected suggestions from SQLite |
+| Ollama chunk parse crash | LOW | Add line-accumulation buffer; no data migration needed |
+| Wrong Y.Text apply offset | HIGH (data integrity) | Requires per-file audit of applied suggestions; add `contextHash` validation going forward |
+| SSE buffered in production | LOW-MEDIUM | Add `X-Accel-Buffering: no` header + Nginx config change; no code rewrite needed |
+| Zustand hydration error | LOW | Remove `persist` from chat store; clear localStorage in affected browsers |
+| Two AIPeer instances for same room | MEDIUM | Add promise-keyed map to PeerManager; existing duplicate suggestions in Y.Map must be deduplicated |
 
 ---
 
 ## Sources
 
-- [Hocuspocus issue #566 — v2 will not reauthenticate upon reconnect](https://github.com/ueberdosis/hocuspocus/issues/566)
-- [Hocuspocus issue #813 — "authentication token required" false positive error](https://github.com/ueberdosis/hocuspocus/issues/813)
-- [Hocuspocus issue #846 — Memory leak in direct connection (doc not unloaded)](https://github.com/ueberdosis/hocuspocus/issues/846)
-- [Hocuspocus issue #752 — Periodic reauthentication request](https://github.com/ueberdosis/hocuspocus/issues/752)
-- [Hocuspocus issue #755 — Unable to find documentation on refreshing/replacing auth token](https://github.com/ueberdosis/hocuspocus/issues/755)
-- [Hocuspocus Authentication Guide](https://tiptap.dev/docs/hocuspocus/guides/authentication)
-- [Hocuspocus SQLite Extension Documentation](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite)
-- [y-websocket issue #47 — WSSharedDoc memory leak (Awareness not destroyed)](https://github.com/yjs/y-websocket/issues/47)
-- [Yjs Awareness Documentation — 30-second offline timeout](https://docs.yjs.dev/api/about-awareness)
-- [y-monaco — Unable to get live cursors with specified colors](https://discuss.yjs.dev/t/unable-to-get-live-cursors-with-specified-colors-and-username-using-y-monaco/2485)
-- [y-monaco GitHub — README and awareness setup](https://github.com/yjs/y-monaco)
-- [Yjs — React state management and Y.js discussion](https://discuss.yjs.dev/t/react-state-management-and-yjs/351)
-- [Yjs Transactions Documentation](https://beta.yjs.dev/docs/api/transactions/)
-- [Auth.js v5 Migration Guide](https://authjs.dev/getting-started/migrating-to-v5)
-- [Auth.js Edge Compatibility Guide](https://authjs.dev/guides/edge-compatibility)
-- [Auth.js JWT Reference](https://authjs.dev/reference/nextjs/jwt)
-- [vercel/next.js issue #72613 — Monaco Editor + Turbopack dynamic imports](https://github.com/vercel/next.js/issues/72613)
-- [react-monaco-editor issue #271 — Not working with Next.js](https://github.com/react-monaco-editor/react-monaco-editor/issues/271)
-- [microsoft/TypeScript issue #54359 — exports field not resolved with workspace symlinks](https://github.com/microsoft/TypeScript/issues/54359)
-- [React Strict Mode — double mount effects](https://react.dev/reference/react/StrictMode)
-- [NextAuth.js — session cookie name change (v4 → v5)](https://authjs.dev/getting-started/migrating-to-v5)
+- [Hocuspocus issue #582 — Document new WebsocketProvider usage vs WebsocketPolyfill](https://github.com/ueberdosis/hocuspocus/issues/582)
+- [Anthropic API Errors — mid-stream error behavior](https://platform.claude.com/docs/en/api/errors)
+- [Anthropic Rate Limits — retry-after header, tier limits](https://platform.claude.com/docs/en/api/rate-limits)
+- [Ollama NDJSON streaming — integration failure (oh-my-opencode#1120)](https://github.com/code-yeongyu/oh-my-opencode/issues/1120)
+- [Ollama NDJSON streaming — integration failure (oh-my-opencode#1124)](https://github.com/code-yeongyu/oh-my-opencode/issues/1124)
+- [Ollama ECONNREFUSED issue tracker](https://github.com/ollama/ollama/issues/2513)
+- [Yjs Awareness Documentation — 30-second timeout, state cleanup](https://docs.yjs.dev/api/about-awareness)
+- [Yjs — clientID conflict warning (two docs same ID)](https://docs.yjs.dev/api/faq)
+- [Yjs community — Y.Text replace and concurrent delete/insert pitfalls](https://discuss.yjs.dev/t/is-it-possible-to-force-a-y-text-deletion-and-or-have-a-special-replace-method/2690)
+- [Zustand persist + Next.js hydration error (issue #1377)](https://github.com/pmndrs/zustand/issues/1377)
+- [Zustand persist + SSR discussion (#1382)](https://github.com/pmndrs/zustand/discussions/1382)
+- [Anthropic SDK AbortController listener leak (claude-code#2629)](https://github.com/anthropics/claude-code/issues/2629)
+- [Node.js AbortController memory leak (nodejs/node#55328)](https://github.com/nodejs/node/issues/55328)
+- [SSE buffering behind Nginx — X-Accel-Buffering header](https://oneuptime.com/blog/post/2025-12-16-server-sent-events-nginx/view)
+- [Socket.io Rooms — join/leave and broadcast patterns](https://socket.io/docs/v3/rooms/)
 
 ---
-*Pitfalls research for: iTECify v1.1 — Collaborative Editor Core (Hocuspocus + Monaco + Y.js + NextAuth v5)*
-*Researched: 2026-03-28*
+
+*Pitfalls research for: iTECify v1.2 — AI Peer Integration*
+*Researched: 2026-03-29*
