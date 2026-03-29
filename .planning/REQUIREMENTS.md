@@ -59,11 +59,11 @@
 
 ### Sandbox Execution
 
-- [ ] **SBOX-01**: User can create a Docker container for a project with a specified language (node or python)
+- [x] **SBOX-01**: User can create a Docker container for a project with a specified language (node or python)
 - [ ] **SBOX-02**: User can execute code in the container; output streams back to the frontend in real time via Socket.io (port 3002)
-- [ ] **SBOX-03**: Sandbox containers are resource-constrained: 256MB memory, 0.5 CPU, 100 PIDs, 30s exec timeout, 15min idle timeout
-- [ ] **SBOX-04**: User can kill a running sandbox container
-- [ ] **SBOX-05**: Sandbox status changes (`creating`, `running`, `idle`, `stopped`, `error`) are broadcast to the client via `sandbox:status` event
+- [x] **SBOX-03**: Sandbox containers are resource-constrained: 256MB memory, 0.5 CPU, 100 PIDs, 30s exec timeout, 15min idle timeout
+- [x] **SBOX-04**: User can kill a running sandbox container
+- [x] **SBOX-05**: Sandbox status changes (`creating`, `running`, `idle`, `stopped`, `error`) are broadcast to the client via `sandbox:status` event
 - [ ] **SBOX-06**: Zombie containers are cleaned up automatically (sweeper runs on server startup and idle timeout)
 - [ ] **SBOX-07**: Container pool pre-warms `SANDBOX_POOL_SIZE` containers per language on server start (default: 2 per language); `acquire()` is synchronous with no `await` between availability check and allocation; waiter queue with 10-second timeout handles pool exhaustion; `drain()` gracefully shuts down all pool containers on server exit
 
@@ -211,11 +211,11 @@
 | SRV-02 | Phase 12 | Pending |
 | UI-02 | Phase 2 | Pending |
 | UI-04 | Phase 2 | Pending |
-| SBOX-01 | Phase 10 | Pending |
+| SBOX-01 | Phase 10 | Complete |
 | SBOX-02 | Phase 10 | Pending |
-| SBOX-03 | Phase 10 | Pending |
-| SBOX-04 | Phase 10 | Pending |
-| SBOX-05 | Phase 10 | Pending |
+| SBOX-03 | Phase 10 | Complete |
+| SBOX-04 | Phase 10 | Complete |
+| SBOX-05 | Phase 10 | Complete |
 | SBOX-06 | Phase 11 | Pending |
 | SBOX-07 | Phase 11 | Pending |
 | TERM-01 | Phase 13 | Pending |
