@@ -87,7 +87,12 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 - [x] Run button component with language detection (JS/TS/MJS -> node, .py -> python), sandbox:run emission — *Validated in Phase 13: frontend-terminal-components*
 - [x] Terminal React component: xterm.js with fit + web-links addons, VS Dark theme, show/hide without destroying instance — *Validated in Phase 13: frontend-terminal-components*
 
-### Deferred (Dev 3 Scope)
+### Validated (v1.2 AI Peer Integration)
+
+- [x] Shared type contracts extended for AI peer milestone (AIModel union, AISuggestion optional fields, AwarenessState, ai:status with projectId) — *Validated in Phase 15: shared-contracts-and-package-installation*
+- [x] packages/ai-peer runtime dependencies installed (@anthropic-ai/sdk, @hocuspocus/provider, ws, yjs, @types/ws) — *Validated in Phase 15*
+
+### Deferred (Dev 3 Scope — remaining)
 
 - [ ] AI peer (packages/ai-peer) using Anthropic Claude API with Ollama local fallback
 - [ ] AI panel: suggestions + chat UI consuming ai-suggestions Y.Map
@@ -160,4 +165,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-29 — Milestone v1.2 AI Peer Integration started. Dev 3 domain: AI service layer, CRDT peer, suggestion/chat UI. Phases start at 15.*
+*Last updated: 2026-03-29 — Phase 15 complete. Shared contracts extended, ai-peer deps installed. Phase 16 (ai-service-layer) is next.*
