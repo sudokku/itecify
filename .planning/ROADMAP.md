@@ -241,7 +241,10 @@ Plans:
   2. `AIModel` type accepts `'claude-sonnet-4-6'` and `'claude-sonnet-4-20250514'` as valid values — a switch over `AIModel` with no default arm produces no TypeScript error for these values
   3. `AwarenessState` interface is importable from `@itecify/shared` with `{ name: string; color: string; isAI?: boolean }` shape — both `packages/ai-peer` and `apps/web` can reference it without type casting
   4. `ai:status` socket event type in `socket-events.ts` includes a `projectId` parameter — emitting without `projectId` produces a compile-time error
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+- [ ] 15-01-PLAN.md — Extend shared contracts and install AI peer dependencies
 
 ### Phase 16: AI Service Layer
 **Goal**: Developers can call a unified AI service that streams tokens from Claude or Ollama, falls back automatically on errors, and exposes provider availability via a REST endpoint
@@ -310,7 +313,7 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | 12. Express and Socket.io Server | v1.1 Dev 2 | 1/1 | Complete | 2026-03-29 |
 | 13. Frontend Terminal Components | v1.1 Dev 2 | 2/2 | Complete | 2026-03-29 |
 | 14. End-to-End Validation | v1.1 Dev 2 | 1/1 | Complete | 2026-03-29 |
-| 15. Shared Contracts and Package Installation | v1.2 Dev 3 | 0/? | Not started | - |
+| 15. Shared Contracts and Package Installation | v1.2 Dev 3 | 0/1 | Not started | - |
 | 16. AI Service Layer | v1.2 Dev 3 | 0/? | Not started | - |
 | 17. AIPeer, PeerManager, and Express AI Routes | v1.2 Dev 3 | 0/? | Not started | - |
 | 18. Frontend AI Panel | v1.2 Dev 3 | 0/? | Not started | - |
