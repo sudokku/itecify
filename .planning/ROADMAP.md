@@ -86,7 +86,12 @@ Plans:
   3. User can have multiple files open simultaneously with tabs; switching tabs swaps the Monaco binding to the correct `Y.Text` entry without data loss or console errors
   4. Closing a tab or navigating away removes the user's cursor and presence from all other connected sessions within seconds
   5. `getCurrentFileContent(ydoc, filePath)` exported utility returns the current text of any open file, usable by Dev 2 sandbox integration without importing Monaco
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+- [ ] 07-01-PLAN.md — Foundation: dependencies, shared utility, provider hook, color palette, Sonner
+- [ ] 07-02-PLAN.md — Editor page, EditorShell layout, CollaborativeEditor with MonacoBinding, cursor styles
+- [ ] 07-03-PLAN.md — File tree CRUD, tab bar, presence bar, EditorShell integration wiring
 
 ### Phase 8: Dashboard and Project Management
 **Goal**: Authenticated users can create and manage projects from a dashboard and navigate to the editor, giving the application a complete entry-point flow
@@ -108,5 +113,5 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | 1. Monorepo Scaffold and Integration Contracts | v1.0 | 5/5 | Complete | 2026-03-28 |
 | 5. Auth Foundation and WS Token Bridge | v1.1 | 3/3 | Complete | 2026-03-28 |
 | 6. Hocuspocus Server | 2/2 | Complete   | 2026-03-28 | - |
-| 7. Collaborative Editor, File System, and Presence | v1.1 | 0/? | Not started | - |
+| 7. Collaborative Editor, File System, and Presence | v1.1 | 0/3 | Not started | - |
 | 8. Dashboard and Project Management | v1.1 | 0/? | Not started | - |
