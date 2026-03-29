@@ -73,7 +73,7 @@
 - [x] **TERM-02**: Terminal input (keystrokes) is sent to the container via `terminal:input` Socket.io event
 - [x] **TERM-03**: Terminal output (stdout/stderr) is received from the container via `terminal:output` Socket.io event and rendered in xterm.js
 - [x] **TERM-04**: Terminal panel can be shown/hidden without destroying the xterm.js instance
-- [ ] **TERM-05**: Run button component detects language from active file extension (`.ts`/`.js`/`.mjs` → `node`/`tsx`, `.py` → `python3`); syncs file content into container via `sandbox:run`; is disabled while execution is in progress and re-enabled on `sandbox:status → 'idle'`
+- [x] **TERM-05**: Run button component detects language from active file extension (`.ts`/`.js`/`.mjs` → `node`/`tsx`, `.py` → `python3`); syncs file content into container via `sandbox:run`; is disabled while execution is in progress and re-enabled on `sandbox:status → 'idle'`
 
 ### AI Peer
 
@@ -222,7 +222,7 @@
 | TERM-02 | Phase 13 | Complete |
 | TERM-03 | Phase 13 | Complete |
 | TERM-04 | Phase 13 | Complete |
-| TERM-05 | Phase 13 | Pending |
+| TERM-05 | Phase 13 | Complete |
 | AI-01 | Phase 4 | Pending |
 | AI-02 | Phase 4 | Pending |
 | AI-03 | Phase 4 | Pending |
