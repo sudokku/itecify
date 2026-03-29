@@ -32,6 +32,13 @@ async function startBashSession(
   const stream = await exec.start({ hijack: true, stdin: true })
   stream.on('data', (chunk: Buffer) => onOutput(chunk.toString()))
   stream.on('error', () => {}) // suppress — stream will end on container destroy
+  // dockerode hijacked sockets may stay paused after handshake; force flowing mode
+  // so 'data' events actually fire (without this, output is silently dropped).
+  stream.resume()
+  // Disable TTY echo so bash doesn't echo commands back into the output stream.
+  // Without this the sentinel string appears in the echoed command and trips the
+  // sentinel detection logic before the actual execution completes.
+  stream.write('stty -echo\n')
   return stream as unknown as NodeJS.ReadWriteStream
 }
 
