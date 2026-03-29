@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-stopped_at: Completed 11-01-PLAN.md — ContainerPool implementation
-last_updated: "2026-03-29T01:26:06.291Z"
+status: verifying
+stopped_at: Completed 11-02-PLAN.md — ContainerPool integration test
+last_updated: "2026-03-29T01:29:03.836Z"
 last_activity: 2026-03-29
 progress:
   total_phases: 9
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-03-28)
 
 Phase: 11 (container-pool) — EXECUTING
 Plan: 2 of 2
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-03-29
 
 Progress: [░░░░░░░░░░] 0%
@@ -68,6 +68,7 @@ Prior milestone (v1.0) performance for reference:
 | Phase 09-sandbox-images-and-socket-contracts P02 | 51s | 2 tasks | 1 files |
 | Phase 10 P02 | 111s | 2 tasks | 2 files |
 | Phase 11-container-pool P01 | 2m 41s | 2 tasks | 4 files |
+| Phase 11-container-pool P02 | 3m | 1 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -98,6 +99,7 @@ Recent decisions affecting current work:
 - [Phase 10]: container.stop() errors silently ignored — remove({ force: true }) is the authoritative cleanup action
 - [Phase 11-container-pool]: ContainerPool uses composition over inheritance — private SandboxManager instance (D-07)
 - [Phase 11-container-pool]: release() accepts language as second param — avoids async Docker inspect call
+- [Phase 11-container-pool]: SANDBOX_POOL_SIZE=1 set at top of integration test file (before imports) to control pool size
 
 ### Pending Todos
 
@@ -112,6 +114,6 @@ Recent decisions affecting current work:
 
 ## Session Continuity
 
-Last session: 2026-03-29T01:26:06.286Z
-Stopped at: Completed 11-01-PLAN.md — ContainerPool implementation
+Last session: 2026-03-29T01:29:03.832Z
+Stopped at: Completed 11-02-PLAN.md — ContainerPool integration test
 Resume file: None
