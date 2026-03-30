@@ -66,28 +66,26 @@
 
 ## Traceability
 
-*Filled by roadmapper after ROADMAP.md is created.*
-
 | REQ-ID | Phase | Plan |
 |--------|-------|------|
-| LAYOUT-01 | — | — |
-| LAYOUT-02 | — | — |
-| LAYOUT-03 | — | — |
-| LAYOUT-04 | — | — |
-| LAYOUT-05 | — | — |
-| LAYOUT-06 | — | — |
-| AICHAT-01 | — | — |
-| AICHAT-02 | — | — |
-| AICHAT-03 | — | — |
-| AICHAT-04 | — | — |
-| AIINS-01 | — | — |
-| AIINS-02 | — | — |
-| AIINS-03 | — | — |
-| PROJ-01 | — | — |
-| PROJ-02 | — | — |
-| PROJ-03 | — | — |
-| PROJ-04 | — | — |
-| PROJ-05 | — | — |
-| POLISH-01 | — | — |
-| POLISH-02 | — | — |
-| POLISH-03 | — | — |
+| LAYOUT-01 | Phase 19 | — |
+| LAYOUT-02 | Phase 19 | — |
+| LAYOUT-03 | Phase 19 | — |
+| LAYOUT-04 | Phase 19 | — |
+| LAYOUT-05 | Phase 19 | — |
+| LAYOUT-06 | Phase 22 | — |
+| AICHAT-01 | Phase 20 | — |
+| AICHAT-02 | Phase 20 | — |
+| AICHAT-03 | Phase 20 | — |
+| AICHAT-04 | Phase 20 | — |
+| AIINS-01 | Phase 20 | — |
+| AIINS-02 | Phase 20 | — |
+| AIINS-03 | Phase 20 | — |
+| PROJ-01 | Phase 21 | — |
+| PROJ-02 | Phase 21 | — |
+| PROJ-03 | Phase 21 | — |
+| PROJ-04 | Phase 21 | — |
+| PROJ-05 | Phase 21 | — |
+| POLISH-01 | Phase 22 | — |
+| POLISH-02 | Phase 22 | — |
+| POLISH-03 | Phase 22 | — |
