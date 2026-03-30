@@ -18,7 +18,7 @@ interface AIStore {
 }
 
 export const useAIStore = create<AIStore>()((set) => ({
-  selectedModel: 'claude-sonnet-4-6',
+  selectedModel: 'openrouter/free',
   setSelectedModel: (model) => set({ selectedModel: model }),
   chatMessages: [],
   addMessage: (msg) => set((s) => ({ chatMessages: [...s.chatMessages, msg] })),

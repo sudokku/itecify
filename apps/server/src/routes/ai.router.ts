@@ -11,16 +11,17 @@ export function createAIRouter(
   const aiRouter = Router()
 
   aiRouter.get('/status', (_req, res) => {
-    const claudeStatus: AIProviderStatus =
-      process.env.ANTHROPIC_API_KEY?.trim() ? 'available' : 'unavailable'
-    res.json({ providers: { claude: claudeStatus } })
+    const openrouterStatus: AIProviderStatus =
+      process.env.OPENROUTER_API_KEY?.trim() ? 'available' : 'unavailable'
+    res.json({ providers: { openrouter: openrouterStatus } })
   })
 
   aiRouter.post('/suggest', async (req, res) => {
-    const { projectId, prompt, fileKey } = req.body as {
+    const { projectId, prompt, fileKey, model } = req.body as {
       projectId: string
       prompt: string
       fileKey: string
+      model?: string
     }
 
     if (!projectId || !prompt) {
@@ -29,7 +30,7 @@ export function createAIRouter(
     }
 
     try {
-      const suggestionId = await triggerSuggestion(projectId, prompt, fileKey, io, peerManager)
+      const suggestionId = await triggerSuggestion(projectId, prompt, fileKey, io, peerManager, model)
       res.json({ suggestionId })
     } catch (err) {
       console.error('[ai.router] POST /suggest error:', err)

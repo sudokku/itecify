@@ -115,6 +115,8 @@ export function ChatSidebar({ ydoc, socket, projectId, activeFilePath }: ChatSid
           >
             {msg.role === 'assistant' && msg.status === 'streaming' && msg.content === '' ? (
               <Skeleton className="h-4 w-32" />
+            ) : msg.role === 'assistant' && msg.status === 'done' && msg.content === '' ? (
+              <p className="text-muted-foreground italic">No response received.</p>
             ) : (
               <p className="whitespace-pre-wrap break-words">{msg.content}</p>
             )}

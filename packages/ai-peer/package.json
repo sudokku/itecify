@@ -4,9 +4,9 @@
   "private": true,
   "main": "./src/index.ts",
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.80.0",
     "@hocuspocus/provider": "^3.4.4",
     "@itecify/shared": "*",
+    "openai": "^6.33.0",
     "ws": "^8.20.0",
     "yjs": "^13.6.30"
   },

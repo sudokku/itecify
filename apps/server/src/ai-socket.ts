@@ -18,6 +18,7 @@ export async function triggerSuggestion(
   fileKey: string,
   io: Server<ClientToServerEvents, ServerToClientEvents>,
   peerManager: PeerManager,
+  model?: string,
 ): Promise<string> {
   const suggestionId = crypto.randomUUID()
 
@@ -28,7 +29,7 @@ export async function triggerSuggestion(
     try {
       const peer = await peerManager.getOrCreate(projectId)
       io.to(projectId).emit('ai:status', projectId, 'streaming')
-      await peer.streamSuggestion(suggestionId, prompt, fileKey)
+      await peer.streamSuggestion(suggestionId, prompt, fileKey, model)
       io.to(projectId).emit('ai:status', projectId, 'done')
     } catch (err) {
       console.error(`[ai-socket] triggerSuggestion error for ${projectId}:`, err)

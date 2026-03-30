@@ -6,9 +6,11 @@ import { useAIStore } from '@/lib/ai/useAIStore'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-const models: { value: AIModel; label: string; provider: string }[] = [
-  { value: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', provider: 'claude' },
-  { value: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4', provider: 'claude' },
+const models: { value: AIModel; label: string }[] = [
+  { value: 'openrouter/free', label: 'Auto (best available free)' },
+  { value: 'qwen/qwen3-coder:free', label: 'Qwen3 Coder 480B' },
+  { value: 'nousresearch/hermes-3-llama-3.1-405b:free', label: 'Hermes 3 405B' },
+  { value: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B' },
 ]
 
 export function ModelSelector() {
@@ -42,10 +44,8 @@ export function ModelSelector() {
     return () => document.removeEventListener('mousedown', handleMouseDown)
   }, [])
 
-  const currentModel = models.find((m) => m.value === selectedModel)
-  const currentModelLabel = currentModel?.label ?? selectedModel
-  const currentProvider = currentModel?.provider ?? 'claude'
-  const currentStatus = providerStatus[currentProvider]
+  const currentModelLabel = models.find((m) => m.value === selectedModel)?.label ?? selectedModel
+  const openrouterStatus = providerStatus['openrouter']
 
   return (
     <div ref={containerRef} className="relative border-b border-border p-2">
@@ -56,7 +56,7 @@ export function ModelSelector() {
         <span
           className={cn(
             'w-2 h-2 rounded-full shrink-0',
-            currentStatus === 'available' ? 'bg-green-500' : 'bg-destructive'
+            openrouterStatus === 'available' ? 'bg-green-500' : 'bg-destructive'
           )}
         />
         <span className="flex-1 text-left truncate">{currentModelLabel}</span>
@@ -79,7 +79,7 @@ export function ModelSelector() {
               <span
                 className={cn(
                   'w-2 h-2 rounded-full shrink-0',
-                  providerStatus[m.provider] === 'available' ? 'bg-green-500' : 'bg-destructive'
+                  openrouterStatus === 'available' ? 'bg-green-500' : 'bg-destructive'
                 )}
               />
               {m.label}

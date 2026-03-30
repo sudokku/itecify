@@ -1,15 +1,44 @@
 import * as Y from 'yjs'
-import { WebSocket } from 'ws'
-import {
-  HocuspocusProvider,
-  HocuspocusProviderWebsocket,
-} from '@hocuspocus/provider'
+import { HocuspocusProvider } from '@hocuspocus/provider'
 import { YDOC_KEYS, PORTS, AI_PEER } from '@itecify/shared'
 import type { AISuggestion } from '@itecify/shared'
-import { AnthropicProvider } from './providers/anthropic'
-import { generatePrompt } from './prompts'
+import { OpenRouterProvider } from './providers/openrouter'
 
 const CONNECT_TIMEOUT_MS = 10_000
+
+function friendlyErrorMessage(err: unknown): string {
+  if (!(err instanceof Error)) return `Error: ${String(err)}`
+
+  const e = err as Error & { status?: number; error?: { metadata?: { raw?: string }; message?: string } }
+
+  // OpenRouter upstream rate limit — extract the readable part from metadata.raw
+  if (e.status === 429) {
+    const raw = e.error?.metadata?.raw
+    if (raw && typeof raw === 'string') {
+      // "model-id:free is temporarily rate-limited upstream. Please retry shortly..."
+      const match = raw.match(/^(.+?)\.\s*Please retry/)
+      if (match) return `⏳ ${match[1].trim()}. Try again in a moment.`
+    }
+    return '⏳ Rate limited. Please wait a moment and try again.'
+  }
+
+  // OpenRouter account rate limit
+  if (e.message?.includes('too-many-requests')) {
+    return '⏳ Too many requests. Wait a few seconds and try again.'
+  }
+
+  // Provider timeout
+  if (e.message?.includes('timed out')) {
+    return '⌛ The model took too long to respond. Try again or switch models.'
+  }
+
+  // No endpoints / model not found
+  if (e.status === 404) {
+    return '❌ Model unavailable. Try switching to a different model.'
+  }
+
+  return `❌ ${e.message ?? 'Something went wrong.'}`
+}
 
 export class AIPeer {
   private _destroyed = false
@@ -19,19 +48,14 @@ export class AIPeer {
   private constructor(
     private readonly projectId: string,
     private readonly provider: HocuspocusProvider,
-    private readonly wsProvider: HocuspocusProviderWebsocket,
     private readonly ydoc: Y.Doc,
   ) {}
 
   static connect(projectId: string, serviceJwt: string): Promise<AIPeer> {
     return new Promise<AIPeer>((resolve, reject) => {
+      console.log(`[ai-peer] connect() → room=${projectId}`)
       const ydoc = new Y.Doc()
       let settled = false
-
-      const wsProvider = new HocuspocusProviderWebsocket({
-        url: `ws://localhost:${PORTS.HOCUSPOCUS}`,
-        WebSocketPolyfill: WebSocket as unknown as typeof globalThis.WebSocket,
-      })
 
       const settle = (fn: () => void) => {
         if (settled) return
@@ -40,19 +64,41 @@ export class AIPeer {
         fn()
       }
 
+      // provider is declared before timer so the timeout closure can call provider.destroy()
+      let provider: HocuspocusProvider
+
       const timer = setTimeout(() => {
         settle(() => {
-          wsProvider.destroy()
+          console.error(`[ai-peer] connection timeout for room=${projectId}`)
+          provider?.destroy()
           reject(new Error(`AIPeer connection timeout for room ${projectId} — is Hocuspocus running on port ${PORTS.HOCUSPOCUS}?`))
         })
       }, CONNECT_TIMEOUT_MS)
 
-      const provider = new HocuspocusProvider({
-        websocketProvider: wsProvider,
+      provider = new HocuspocusProvider({
+        url: `ws://localhost:${PORTS.HOCUSPOCUS}`,
         name: projectId,
         token: serviceJwt,
         document: ydoc,
-        onSynced() {
+        onOpen() {
+          console.log(`[ai-peer] WebSocket open for room=${projectId}`)
+        },
+        onConnect() {
+          console.log(`[ai-peer] Hocuspocus connected for room=${projectId}`)
+        },
+        onAuthenticated() {
+          console.log(`[ai-peer] authenticated for room=${projectId}`)
+        },
+        onAuthenticationFailed({ reason }: { reason: string }) {
+          console.error(`[ai-peer] auth failed for room=${projectId}: ${reason}`)
+          settle(() => {
+            provider.destroy()
+            reject(new Error(`AIPeer auth failed for room ${projectId}`))
+          })
+        },
+        onSynced({ state }: { state: boolean }) {
+          console.log(`[ai-peer] onSynced state=${state} room=${projectId}`)
+          if (!state) return
           settle(() => {
             if (provider.awareness) {
               provider.awareness.setLocalState({
@@ -61,14 +107,12 @@ export class AIPeer {
                 isAI: true,
               })
             }
-            resolve(new AIPeer(projectId, provider, wsProvider, ydoc))
+            console.log(`[ai-peer] ✓ ready room=${projectId}`)
+            resolve(new AIPeer(projectId, provider, ydoc))
           })
         },
-        onAuthenticationFailed() {
-          settle(() => {
-            wsProvider.destroy()
-            reject(new Error(`AIPeer auth failed for room ${projectId}`))
-          })
+        onDisconnect() {
+          console.log(`[ai-peer] disconnected room=${projectId}`)
         },
       })
     })
@@ -90,13 +134,19 @@ export class AIPeer {
     suggestionId: string,
     prompt: string,
     fileKey: string,
+    model = 'openrouter/free',
   ): Promise<void> {
-    const suggestionsMap = this.ydoc.getMap<AISuggestion>(YDOC_KEYS.AI_SUGGESTIONS)
-    const filesMap = this.ydoc.getMap<Y.Text>(YDOC_KEYS.FILES)
-    const fileContent = filesMap.get(fileKey)?.toString() ?? ''
-    const fullPrompt = generatePrompt(fileContent, prompt)
+    console.log(`[ai-peer] streamSuggestion() suggestion=${suggestionId} model=${model} file=${fileKey}`)
+    console.log(`[ai-peer]   prompt: ${prompt.slice(0, 200)}${prompt.length > 200 ? '…' : ''}`)
 
-    const anthropic = new AnthropicProvider(process.env.ANTHROPIC_API_KEY!)
+    const suggestionsMap = this.ydoc.getMap<AISuggestion>(YDOC_KEYS.AI_SUGGESTIONS)
+
+    const apiKey = process.env.OPENROUTER_API_KEY
+    if (!apiKey) {
+      console.error('[ai-peer] OPENROUTER_API_KEY is not set!')
+    }
+
+    const anthropic = new OpenRouterProvider(apiKey!)
     const controller = new AbortController()
 
     this._activeSuggestionId = suggestionId
@@ -110,18 +160,20 @@ export class AIPeer {
         lineStart: 0,
         lineEnd: 0,
         code: '',
-        model: 'claude-sonnet-4-6',
+        model,
         timestamp: Date.now(),
         status: 'streaming',
         author: 'ai-service',
       })
     })
+    console.log(`[ai-peer] initial Y.Doc entry written for suggestion=${suggestionId}`)
 
     let accumulatedCode = ''
 
     try {
-      for await (const token of anthropic.generate(fullPrompt, undefined, undefined, controller.signal)) {
+      for await (const token of anthropic.generate(prompt, model, undefined, controller.signal)) {
         if (this._destroyed) {
+          console.log(`[ai-peer] destroyed mid-stream, breaking`)
           break
         }
         accumulatedCode += token
@@ -136,6 +188,9 @@ export class AIPeer {
         })
       }
 
+      console.log(`[ai-peer] stream finished — total chars: ${accumulatedCode.length}`)
+      console.log(`[ai-peer]   full response: ${accumulatedCode.slice(0, 500)}${accumulatedCode.length > 500 ? '…' : ''}`)
+
       if (!this._destroyed) {
         this.ydoc.transact(() => {
           const current = suggestionsMap.get(suggestionId)
@@ -143,13 +198,20 @@ export class AIPeer {
             suggestionsMap.set(suggestionId, { ...current, status: 'done' })
           }
         })
+        console.log(`[ai-peer] suggestion=${suggestionId} marked done`)
       }
-    } catch {
+    } catch (err) {
+      console.error(`[ai-peer] streamSuggestion error for suggestion=${suggestionId}:`, err)
       if (!this._destroyed) {
+        const friendlyError = friendlyErrorMessage(err)
         this.ydoc.transact(() => {
           const current = suggestionsMap.get(suggestionId)
           if (current) {
-            suggestionsMap.set(suggestionId, { ...current, status: 'done' })
+            suggestionsMap.set(suggestionId, {
+              ...current,
+              code: accumulatedCode || friendlyError,
+              status: 'done',
+            })
           }
         })
       }
@@ -212,8 +274,6 @@ export class AIPeer {
 
   cancelStream(): void {
     this._destroyed = true
-
-    // Abort the HTTP request immediately — don't wait for the loop to check the flag
     this._activeController?.abort()
 
     if (this._activeSuggestionId) {
@@ -229,13 +289,11 @@ export class AIPeer {
       }
       this._activeSuggestionId = null
     }
-    // _destroyed stays true until streamSuggestion's finally block resets it
   }
 
   destroy(): void {
     this._destroyed = true
 
-    // Flush partial streaming suggestion if active
     if (this._activeSuggestionId) {
       const suggestionsMap = this.ydoc.getMap<AISuggestion>(YDOC_KEYS.AI_SUGGESTIONS)
       const suggestion = suggestionsMap.get(this._activeSuggestionId)
@@ -251,6 +309,5 @@ export class AIPeer {
     }
 
     this.provider.destroy()
-    this.wsProvider.destroy()
   }
 }

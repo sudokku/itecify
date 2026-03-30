@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { generatePrompt, fixPrompt, explainPrompt } from '../prompts.js'
-import { AIProviderError, AnthropicProvider } from '../providers/anthropic.js'
+import { AIProviderError, OpenRouterProvider } from '../providers/openrouter.js'
 
 describe('generatePrompt', () => {
   it('truncates code > 8000 chars to exactly 8000', () => {
@@ -55,6 +55,6 @@ describe('AIProviderError', () => {
 
 describe('AnthropicProvider', () => {
   it('constructor does not throw with api key', () => {
-    assert.doesNotThrow(() => new AnthropicProvider('test-key'))
+    assert.doesNotThrow(() => new OpenRouterProvider('test-key'))
   })
 })
