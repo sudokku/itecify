@@ -13,7 +13,7 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 **Goal:** Implement the AI as a first-class Y.js collaborator — connecting to Hocuspocus as a peer, streaming suggestions into Y.Map("ai-suggestions"), and providing a full suggestion/chat UI independent of Dev 1 and Dev 2.
 
 **Target features:**
-- AI Service Layer: Claude + Ollama streaming providers, AsyncGenerator interface, automatic fallback (Claude → Ollama → error)
+- AI Service Layer: Claude streaming provider (Anthropic-only; Ollama descoped per D-01), AsyncGenerator interface
 - Prompt templates: generate, fix, explain
 - AIPeer class: server-side y-websocket client with awareness state (name, color, isAI)
 - PeerManager: lazy per-room AIPeer lifecycle
@@ -91,10 +91,11 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 
 - [x] Shared type contracts extended for AI peer milestone (AIModel union, AISuggestion optional fields, AwarenessState, ai:status with projectId) — *Validated in Phase 15: shared-contracts-and-package-installation*
 - [x] packages/ai-peer runtime dependencies installed (@anthropic-ai/sdk, @hocuspocus/provider, ws, yjs, @types/ws) — *Validated in Phase 15*
+- [x] AnthropicProvider streaming AsyncGenerator, AIProviderError hierarchy (429/529 typed), prompt templates (generate/fix/explain, 8000-char cap), GET /api/ai/status endpoint — *Validated in Phase 16: ai-service-layer*
 
 ### Deferred (Dev 3 Scope — remaining)
 
-- [ ] AI peer (packages/ai-peer) using Anthropic Claude API with Ollama local fallback
+- [ ] AI peer (packages/ai-peer) using Anthropic Claude API (Ollama fallback descoped)
 - [ ] AI panel: suggestions + chat UI consuming ai-suggestions Y.Map
 
 ### Out of Scope
@@ -140,7 +141,7 @@ Three developers build in parallel on a shared monorepo. Integration contracts i
 | Two-port server split (3001/3002) | Hocuspocus WebSocket protocol conflicts with Socket.io; clean separation of concerns | Validated Phase 1 |
 | AI as Y.js peer (not REST) | AI participates in real-time collaboration, writes directly to shared doc like a human dev | Pending (Dev 3) |
 | SQLite for Hocuspocus persistence | Simple, no extra infra for Y.doc state; Postgres handles user/project data | Validated Phase 6 |
-| Ollama as local AI fallback | Development without API keys; cost control in prod | Pending (Dev 3) |
+| Ollama as local AI fallback | Development without API keys; cost control in prod | Descoped Phase 16 — Anthropic-only (D-01) |
 | Auth.js split config (auth.config.ts + auth.ts) | Edge Runtime middleware cannot import Prisma; split avoids RSC/middleware rework | Validated Phase 5 |
 | WS token bridge (/api/auth/ws-token) | Sole coupling point between Next.js and Hocuspocus — both share only AUTH_SECRET | Validated Phase 5 |
 | tar-stream@^2.2.0 override in npm overrides | Prevents dockerode transitive v3 resolution that breaks putArchive | Validated Phase 9 |
@@ -165,4 +166,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-29 — Phase 15 complete. Shared contracts extended, ai-peer deps installed. Phase 16 (ai-service-layer) is next.*
+*Last updated: 2026-03-30 — Phase 16 complete. AnthropicProvider streaming, AIProviderError hierarchy, prompt templates, GET /api/ai/status delivered. OllamaProvider (AIS-02) descoped — Anthropic-only. Phase 17 (aipeer, peermanager, express-ai-routes) is next.*
