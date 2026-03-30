@@ -23,8 +23,8 @@ export function createAIRouter(
       fileKey: string
     }
 
-    if (!projectId || !prompt || !fileKey) {
-      res.status(400).json({ error: 'Missing required fields: projectId, prompt, fileKey' })
+    if (!projectId || !prompt) {
+      res.status(400).json({ error: 'Missing required fields: projectId, prompt' })
       return
     }
 

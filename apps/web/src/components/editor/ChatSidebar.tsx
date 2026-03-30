@@ -69,6 +69,7 @@ export function ChatSidebar({ ydoc, socket, projectId, activeFilePath }: ChatSid
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ projectId, prompt, fileKey, model: selectedModel }),
       })
+      if (!res.ok) throw new Error(`Server error: ${res.status}`)
       const { suggestionId } = await res.json()
 
       // Step 3: Add assistant placeholder message
