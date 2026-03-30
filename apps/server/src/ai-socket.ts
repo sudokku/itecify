@@ -63,5 +63,16 @@ export function registerAISocket(
         console.error(`[ai-socket] ai:suggest handler error:`, err)
       }
     })
+
+    socket.on('ai:abort', async ({ projectId, suggestionId }) => {
+      try {
+        const peer = await peerManager.getOrCreate(projectId)
+        peer.cancelStream()
+        io.to(projectId).emit('ai:status', projectId, 'done')
+        console.log(`[ai-socket] ai:abort: project=${projectId} suggestion=${suggestionId}`)
+      } catch (err) {
+        console.error('[ai-socket] ai:abort error:', err)
+      }
+    })
   })
 }
