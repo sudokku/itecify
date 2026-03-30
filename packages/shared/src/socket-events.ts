@@ -13,6 +13,7 @@ export interface ClientToServerEvents {
   'sandbox:stop': (projectId: string) => void
   'terminal:resize': (cols: number, rows: number) => void
   'ai:suggest': (payload: { projectId: string; prompt: string; fileKey: string }) => void
+  'ai:abort': (payload: { projectId: string; suggestionId: string }) => void
 }
 
 export interface AISocketEvents {

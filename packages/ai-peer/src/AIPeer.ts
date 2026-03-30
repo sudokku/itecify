@@ -183,6 +183,27 @@ export class AIPeer {
     })
   }
 
+  cancelStream(): void {
+    this._destroyed = true
+
+    if (this._activeSuggestionId) {
+      const suggestionsMap = this.ydoc.getMap<AISuggestion>(YDOC_KEYS.AI_SUGGESTIONS)
+      const suggestion = suggestionsMap.get(this._activeSuggestionId)
+      if (suggestion && suggestion.status === 'streaming') {
+        this.ydoc.transact(() => {
+          suggestionsMap.set(this._activeSuggestionId!, {
+            ...suggestion,
+            status: 'done',
+          })
+        })
+      }
+      this._activeSuggestionId = null
+    }
+
+    // Reset _destroyed so the peer can be reused for future requests
+    this._destroyed = false
+  }
+
   destroy(): void {
     this._destroyed = true
 
