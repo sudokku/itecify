@@ -18,7 +18,6 @@
 ### AI Service Layer (AIS)
 
 - [x] **AIS-01**: Developer can call `AnthropicProvider.generate()` and receive a streaming `AsyncGenerator<string>` of response tokens using `@anthropic-ai/sdk` `messages.stream()`, with mid-stream errors re-thrown and 429/529 errors triggering automatic fallback to Ollama
-- [x] **AIS-02**: Developer can call `OllamaProvider.generate()` and receive a streaming `AsyncGenerator<string>` using the `ollama` npm client, with a pre-flight availability probe (2s timeout) that sets provider status to `'unavailable'` on ECONNREFUSED without crashing the process
 - [x] **AIS-03**: Developer can import three prompt templates from `packages/ai-peer/src/prompts.ts` — `generatePrompt(code, request)`, `fixPrompt(code, errorOutput)`, `explainPrompt(code, selection)` — each enforcing an 8000-character context cap on the code parameter
 - [x] **AIS-04**: User can call `GET /api/ai/status` and receive a JSON response listing the availability status of each configured AI provider
 
@@ -55,6 +54,7 @@
 ## Out of Scope
 
 - **Inline code editing via chat** — Chat responses are informational or create suggestions; they do not directly modify `Y.Text`
+- **OllamaProvider (AIS-02)** — Descoped in Phase 16; Anthropic-only per decision D-01 (see phase 16 context)
 - **Multi-provider support (OpenAI, Gemini)** — Two-provider (Claude + Ollama) is sufficient for v1.2
 - **Push-based provider availability** — Polling (`GET /api/ai/status` every 30s) is sufficient for v1.2
 - **Zustand `persist` middleware on chat store** — Chat is session-ephemeral by design; `persist` causes Next.js 15 App Router hydration errors (confirmed Zustand #1377)
@@ -73,7 +73,7 @@
 | CON-03 | Phase 15 | AwarenessState interface — new export in yjs-schema.ts |
 | CON-04 | Phase 15 | ai:status socket event projectId param — mirrors sandbox:status pattern |
 | AIS-01 | Phase 16 | AnthropicProvider — streaming generator, error re-throw, 429/529 fallback trigger |
-| AIS-02 | Phase 16 | OllamaProvider — streaming generator, pre-flight probe, ECONNREFUSED handling |
+| AIS-02 | Descoped | OllamaProvider — removed; Anthropic-only per D-01 |
 | AIS-03 | Phase 16 | Prompt templates — generate/fix/explain with 8000-char cap |
 | AIS-04 | Phase 16 | GET /api/ai/status — provider availability REST endpoint |
 | PEER-01 | Phase 17 | AIPeer class — HocuspocusProviderWebsocket + ws polyfill, awareness in onConnect |
