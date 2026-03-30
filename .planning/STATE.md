@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: verifying
-stopped_at: Completed 16-01-PLAN.md
-last_updated: "2026-03-30T01:31:43.505Z"
+status: executing
+stopped_at: Completed 17-01-PLAN.md
+last_updated: "2026-03-30T03:27:37.998Z"
 last_activity: 2026-03-30
 progress:
   total_phases: 18
   completed_phases: 13
-  total_plans: 29
-  completed_plans: 29
+  total_plans: 31
+  completed_plans: 30
   percent: 0
 ---
 
@@ -21,13 +21,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-29)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Phase 16 — ai-service-layer
+**Current focus:** Phase 17 — aipeer-peermanager-and-express-ai-routes
 
 ## Current Position
 
-Phase: 17
-Plan: Not started
-Status: Phase complete — ready for verification
+Phase: 17 (aipeer-peermanager-and-express-ai-routes) — EXECUTING
+Plan: 2 of 2
+Status: Ready to execute
 Last activity: 2026-03-30
 
 Progress: [          ] 0%
@@ -72,6 +72,7 @@ Progress: [          ] 0%
 
 *Updated after each plan completion*
 | Phase 16 P01 | 6min | 2 tasks | 6 files |
+| Phase 17 P01 | 126s | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -138,6 +139,9 @@ Progress: [          ] 0%
 - [Phase 16]: AnthropicProvider.generate() uses client.messages.stream() iterating content_block_delta/text_delta events for token streaming
 - [Phase 16]: 429 and 529 are retryable:true in AIProviderError; all other InternalServerError codes are retryable:false
 - [Phase 16]: GET /api/ai/status checks ANTHROPIC_API_KEY presence only (no live API ping) per D-12
+- [Phase 17]: AIPeer.connect() uses onSynced callback to set awareness state — guarantees Y.Doc is fully synced before marking AI as present
+- [Phase 17]: PeerManager.getOrCreate() stores Promise<AIPeer> immediately for dedup — concurrent callers share same promise
+- [Phase 17]: awareness null guard applied in AIPeer.onSynced — HocuspocusProvider.awareness is Awareness | null per TypeScript types
 
 ### Pending Todos
 
@@ -154,6 +158,6 @@ Progress: [          ] 0%
 
 ## Session Continuity
 
-Last session: 2026-03-30T01:22:05.996Z
-Stopped at: Completed 16-01-PLAN.md
+Last session: 2026-03-30T03:27:37.995Z
+Stopped at: Completed 17-01-PLAN.md
 Resume file: None
