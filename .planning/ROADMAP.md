@@ -283,7 +283,12 @@ Plans:
   1. Opening the AI suggestions panel shows all pending suggestions as cards with syntax-highlighted code previews, explanation text, and accept/reject buttons — accepted suggestions collapse into a history section without a page reload
   2. Typing a message in the chat sidebar and submitting it causes a streaming response to appear token-by-token in the chat; the user can click an abort button mid-stream to stop the response
   3. Opening the model selector shows each provider with a green or red availability indicator that reflects the current `GET /api/ai/status` result — changing the selection updates the model sent with the next AI request
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 18-01-PLAN.md — Dependencies, contracts (ai:abort), server abort handler, Zustand store
+- [ ] 18-02-PLAN.md — SuggestionPanel, ChatSidebar, ModelSelector, AIPanelTabs, EditorShell wiring
+
 **UI hint**: yes
 
 ### Phase 19: Standalone AI Test Page
@@ -322,7 +327,7 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | 15. Shared Contracts and Package Installation | v1.2 Dev 3 | 0/1 | Complete    | 2026-03-29 |
 | 16. AI Service Layer | v1.2 Dev 3 | 1/1 | Complete    | 2026-03-30 |
 | 17. AIPeer, PeerManager, and Express AI Routes | v1.2 Dev 3 | 2/2 | Complete    | 2026-03-30 |
-| 18. Frontend AI Panel | v1.2 Dev 3 | 0/? | Not started | - |
+| 18. Frontend AI Panel | v1.2 Dev 3 | 0/2 | Not started | - |
 | 19. Standalone AI Test Page | v1.2 Dev 3 | 0/? | Not started | - |
 | 2. Real-Time Collaboration Core | Future | 0/? | Future milestone | - |
 | 4. AI Peer Integration | Future | 0/? | Future milestone | - |
