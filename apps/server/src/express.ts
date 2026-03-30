@@ -1,4 +1,5 @@
 import express from 'express'
+import cors from 'cors'
 import { createServer } from 'http'
 import { Server } from 'socket.io'
 import Docker from 'dockerode'
@@ -11,6 +12,7 @@ import { registerAISocket } from './ai-socket'
 import { createAIRouter } from './routes/ai.router'
 
 const app = express()
+app.use(cors({ origin: process.env.CORS_ORIGIN ?? 'http://localhost:3000' }))
 app.use(express.json())
 
 const httpServer = createServer(app)
@@ -31,11 +33,6 @@ app.get('/api/health', (_req, res) => {
 
 registerSandboxSocket(io, pool, docker)
 
-app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error('[express] Unhandled error:', err.message)
-  res.status(500).json({ error: err.message })
-})
-
 async function start(): Promise<void> {
   // Generate service JWT for AI peer connections to Hocuspocus (per D-04)
   const secret = new TextEncoder().encode(process.env.AUTH_SECRET!)
@@ -49,6 +46,12 @@ async function start(): Promise<void> {
   // Wire AI routes and Socket.io handler (must happen after peerManager creation)
   app.use('/api/ai', createAIRouter(io, peerManager))
   registerAISocket(io, peerManager)
+
+  // Error handler must be registered after all routes
+  app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error('[express] Unhandled error:', err.message)
+    res.status(500).json({ error: err.message })
+  })
 
   await pool.sweep()
   await pool.warmup()
