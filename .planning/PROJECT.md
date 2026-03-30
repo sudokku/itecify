@@ -99,9 +99,15 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 - [x] PeerManager: promise-keyed dedup, awareness-based human count, 30s idle teardown per room, destroyAll for shutdown — *Validated in Phase 17*
 - [x] Express AI Socket.io handler (ai:suggest, ai:status events) and HTTP routes (POST /api/ai/suggest|accept|reject) wired with service JWT and PeerManager — *Validated in Phase 17*
 
-### Deferred (Dev 3 Scope — remaining)
+### Validated (v1.2 AI Peer Integration — Phase 18)
 
-- [ ] AI panel: suggestions + chat UI consuming ai-suggestions Y.Map
+- [x] SuggestionPanel: Y.Map observer, sorted suggestion cards with syntax highlighting, Accept/Reject POST calls — *Validated in Phase 18: frontend-ai-panel*
+- [x] ChatSidebar: streaming chat UI with ai:abort socket emission, embedded ModelSelector — *Validated in Phase 18*
+- [x] ModelSelector: 30s availability polling, green/red dot, Zustand selectedModel integration — *Validated in Phase 18*
+- [x] AIPanelTabs: tabbed container with ARIA roles, switching between Chat and Suggestions — *Validated in Phase 18*
+- [x] EditorShell: dynamically imports AIPanelTabs (ssr:false), renders only when socket+ydoc ready — *Validated in Phase 18*
+- [x] useAIStore Zustand store: AI panel state (selectedModel defaults to claude-sonnet-4-6, streaming, messages, suggestions) — *Validated in Phase 18*
+- [x] ai:abort socket event added to shared ClientToServerEvents; AIPeer.cancelStream() method; server-side handler — *Validated in Phase 18*
 
 ### Out of Scope
 
@@ -171,4 +177,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-30 — Phase 17 complete. AIPeer (server Y.js peer), PeerManager (lazy lifecycle), Express AI socket/HTTP routes wired end-to-end. Phase 18 (frontend-ai-panel) is next.*
+*Last updated: 2026-03-30 2026-03-30 — Phase 17 complete. AIPeer (server Y.js peer), PeerManager (lazy lifecycle), Express AI socket/HTTP routes wired end-to-end. Phase 18 (frontend-ai-panel) is next.*
