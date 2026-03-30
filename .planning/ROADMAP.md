@@ -286,7 +286,7 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 18-01-PLAN.md — Dependencies, contracts (ai:abort), server abort handler, Zustand store
+- [x] 18-01-PLAN.md — Dependencies, contracts (ai:abort), server abort handler, Zustand store
 - [ ] 18-02-PLAN.md — SuggestionPanel, ChatSidebar, ModelSelector, AIPanelTabs, EditorShell wiring
 
 **UI hint**: yes
@@ -327,7 +327,7 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | 15. Shared Contracts and Package Installation | v1.2 Dev 3 | 0/1 | Complete    | 2026-03-29 |
 | 16. AI Service Layer | v1.2 Dev 3 | 1/1 | Complete    | 2026-03-30 |
 | 17. AIPeer, PeerManager, and Express AI Routes | v1.2 Dev 3 | 2/2 | Complete    | 2026-03-30 |
-| 18. Frontend AI Panel | v1.2 Dev 3 | 0/2 | Not started | - |
+| 18. Frontend AI Panel | v1.2 Dev 3 | 1/2 | In Progress|  |
 | 19. Standalone AI Test Page | v1.2 Dev 3 | 0/? | Not started | - |
 | 2. Real-Time Collaboration Core | Future | 0/? | Future milestone | - |
 | 4. AI Peer Integration | Future | 0/? | Future milestone | - |

@@ -23,16 +23,16 @@
 
 ### AI CRDT Peer (PEER)
 
-- [ ] **PEER-01**: AI peer connects to Hocuspocus room as a server-side Y.js client using `HocuspocusProviderWebsocket` with `ws` polyfill, sets awareness state `{ name: 'iTECify AI', color: '#8b5cf6', isAI: true }` in the `onConnect` callback, and appears in the Hocuspocus awareness map alongside human users
-- [ ] **PEER-02**: User can trigger accept on a suggestion and see the suggestion's code applied to the target `Y.Text` file at the correct character offset (re-read at apply-time) inside a `ydoc.transact()` call that atomically updates the suggestion's status to `'accepted'`; user can trigger reject and see the suggestion's status updated to `'rejected'` in `Y.Map("ai-suggestions")`
-- [ ] **PEER-03**: Server creates at most one `AIPeer` per active project room using a promise-keyed `Map<string, Promise<AIPeer>>` that prevents duplicate peer race conditions on concurrent requests; idle peers are destroyed when no human connections remain in the room
-- [ ] **PEER-04**: User can emit `ai:suggest` Socket.io event or call `POST /api/ai/suggest` with `{ projectId, prompt, fileKey }` and receive a `{ suggestionId }` response; all users in the project room receive `ai:status` events (`thinking` → `streaming` → `done` | `error`) scoped to the correct `projectId`
+- [x] **PEER-01**: AI peer connects to Hocuspocus room as a server-side Y.js client using `HocuspocusProviderWebsocket` with `ws` polyfill, sets awareness state `{ name: 'iTECify AI', color: '#8b5cf6', isAI: true }` in the `onConnect` callback, and appears in the Hocuspocus awareness map alongside human users
+- [x] **PEER-02**: User can trigger accept on a suggestion and see the suggestion's code applied to the target `Y.Text` file at the correct character offset (re-read at apply-time) inside a `ydoc.transact()` call that atomically updates the suggestion's status to `'accepted'`; user can trigger reject and see the suggestion's status updated to `'rejected'` in `Y.Map("ai-suggestions")`
+- [x] **PEER-03**: Server creates at most one `AIPeer` per active project room using a promise-keyed `Map<string, Promise<AIPeer>>` that prevents duplicate peer race conditions on concurrent requests; idle peers are destroyed when no human connections remain in the room
+- [x] **PEER-04**: User can emit `ai:suggest` Socket.io event or call `POST /api/ai/suggest` with `{ projectId, prompt, fileKey }` and receive a `{ suggestionId }` response; all users in the project room receive `ai:status` events (`thinking` → `streaming` → `done` | `error`) scoped to the correct `projectId`
 
 ### Frontend AI Panel (UI)
 
 - [ ] **UI-01**: User can view a `SuggestionPanel` component that observes `Y.Map("ai-suggestions")` and renders suggestion cards (most-recent first) showing status badge, syntax-highlighted code preview, explanation text, model used, and accept/edit/reject action buttons for pending suggestions; accepted/rejected suggestions collapse into a history section
-- [ ] **UI-02**: User can type a message in `ChatSidebar`, submit it as an AI request, see a streaming token-by-token response displayed in real time (with an abort button), and have completed messages stored in a session-ephemeral Zustand store (no `persist` middleware); the active file's content is injected as context with each request
-- [ ] **UI-03**: User can open `ModelSelector` and see real-time provider availability (green/red indicator) fetched via 30-second polling of `GET /api/ai/status`; the selected model is stored in the Zustand store and sent with every AI request
+- [x] **UI-02**: User can type a message in `ChatSidebar`, submit it as an AI request, see a streaming token-by-token response displayed in real time (with an abort button), and have completed messages stored in a session-ephemeral Zustand store (no `persist` middleware); the active file's content is injected as context with each request
+- [x] **UI-03**: User can open `ModelSelector` and see real-time provider availability (green/red indicator) fetched via 30-second polling of `GET /api/ai/status`; the selected model is stored in the Zustand store and sent with every AI request
 
 ### Standalone Test Page (TEST)
 
