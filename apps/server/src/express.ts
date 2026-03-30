@@ -1,3 +1,9 @@
+import { config } from 'dotenv'
+import { resolve } from 'path'
+
+// Load root .env so AUTH_SECRET, ANTHROPIC_API_KEY, etc. are available
+config({ path: resolve(__dirname, '../../../.env') })
+
 import express from 'express'
 import cors from 'cors'
 import { createServer } from 'http'
