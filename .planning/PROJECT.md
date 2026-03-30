@@ -8,7 +8,23 @@ iTECify is a real-time collaborative AI-powered coding sandbox. Multiple develop
 
 Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, writing directly into the shared document like a human developer.
 
-## Current State: v1.2 Shipped
+## Current Milestone: v2.0 UI/UX & Feature Polish
+
+**Goal:** Overhaul the editor layout, visual design, and AI interaction quality into a production-ready experience.
+
+**Target features:**
+- Terminal panel moved to bottom of screen with resizable drag handle
+- Left/right sidebar toggle buttons + in-app zoom control (scales fonts, panels, sidebars)
+- Better typography and refined color palette
+- AI chat: code blocks in responses, copy buttons, prettier UI
+- AI code insertion: replace file, insert at cursor, diff preview with per-hunk accept/reject
+- Chat history persistence (survives refresh, tied to project)
+- Project management: rename + delete from dashboard and from within the editor
+- File rename + delete in file tree
+- Toast notifications for all user actions
+- UAT-4 fix: sandbox timeout red error display + container release
+
+## Previous State: v1.2 Shipped
 
 All three foundation milestones are complete:
 
@@ -110,4 +126,4 @@ Three developers built in parallel on a shared monorepo. All features shipped an
 This document evolves at phase transitions and milestone boundaries.
 
 ---
-*Last updated: 2026-03-30 — v1.2 AI Peer Integration milestone complete. All three foundation milestones shipped.*
+*Last updated: 2026-03-30 — v2.0 UI/UX & Feature Polish milestone started.*

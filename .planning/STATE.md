@@ -1,17 +1,17 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.2
-milestone_name: AI Peer Integration
-status: complete
-stopped_at: Milestone v1.2 archived
+milestone: v2.0
+milestone_name: UI/UX & Feature Polish
+status: in_progress
+stopped_at: Defining requirements
 last_updated: "2026-03-30T00:00:00Z"
 last_activity: 2026-03-30
 progress:
-  total_phases: 18
-  completed_phases: 18
-  total_plans: 34
-  completed_plans: 34
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -21,15 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-30)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, writing directly into the shared document.
-**Current focus:** v1.2 complete — planning next milestone
+**Current focus:** v2.0 — UI/UX & Feature Polish
 
 ## Current Position
 
-Phase: All phases complete
-Status: v1.2 milestone archived — ready for next milestone planning
-Last activity: 2026-03-30
-
-Progress: [██████████] 100%
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-03-30 — Milestone v2.0 started
 
 ## Shipped Milestones
 
@@ -39,17 +38,11 @@ Progress: [██████████] 100%
 | v1.1 Collab + Sandbox | 5-14 | 16 | 2026-03-29 |
 | v1.2 AI Peer | 15-18 | 6 | 2026-03-30 |
 
-## Open Items
+## Accumulated Context
 
-### Deferred from v1.1
-- UAT-4: Infinite loop sandbox timeout — red error not visually confirmed; container not released after timeout in sandbox-socket.ts
-
-### Technical Debt (v1.2)
-- AI-PEER-DEBUG.md in `.planning/` root — debug artifact, can be cleaned up
-- No integration test for PeerManager destroy-while-streaming edge case
-
-## Session Continuity
-
-Last session: 2026-03-30
-Stopped at: v1.2 milestone archived
-Resume: Start next milestone with `/gsd:new-milestone`
+- Two-port architecture is non-negotiable: 3001=Hocuspocus only, 3002=Express+Socket.io
+- AI peer connects to Hocuspocus as a Y.js peer; suggestions live in Y.Map("ai-suggestions")
+- Chat history to be persisted — tied to project, survives refresh; note 10s PeerManager idle window relevant to reconnect behavior
+- OpenRouter is the AI provider (migrated from Anthropic SDK in v1.2)
+- tar-stream@^2.2.0 override must remain (dockerode transitive dep conflict)
+- No persist middleware in useAIStore (causes Next.js 15 App Router hydration errors)
