@@ -12,10 +12,10 @@ export interface ClientToServerEvents {
   'sandbox:run': (projectId: string, files: Record<string, string>, entrypoint: string, language: 'node' | 'python') => void
   'sandbox:stop': (projectId: string) => void
   'terminal:resize': (cols: number, rows: number) => void
-  'ai:suggest': (projectId: string, context: string) => void
+  'ai:suggest': (payload: { projectId: string; prompt: string; fileKey: string }) => void
 }
 
 export interface AISocketEvents {
-  'ai:suggest': (projectId: string, context: string) => void
+  'ai:suggest': (payload: { projectId: string; prompt: string; fileKey: string }) => void
   'ai:status': (projectId: string, status: 'thinking' | 'streaming' | 'done' | 'error') => void
 }

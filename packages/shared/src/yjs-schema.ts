@@ -15,7 +15,7 @@ export interface AISuggestion {
   code: string
   model: AIModel
   timestamp: number
-  status: 'pending' | 'accepted' | 'rejected'
+  status: 'pending' | 'accepted' | 'rejected' | 'streaming' | 'done'
   explanation?: string
   author?: string
   contextHash?: string
