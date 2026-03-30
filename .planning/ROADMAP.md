@@ -269,8 +269,11 @@ Plans:
   2. A user clicking accept on a pending suggestion sees the suggestion's code inserted at the correct position in the target file — the insertion is wrapped in a single `ydoc.transact()` call and all connected peers see the change atomically
   3. Emitting `ai:suggest` from two Socket.io clients for the same project simultaneously results in exactly one `AIPeer` instance being created for that room — the second caller awaits the same peer promise rather than spawning a duplicate
   4. Emitting `ai:suggest` or calling `POST /api/ai/suggest` with `{ projectId, prompt, fileKey }` causes all clients in the project room to receive scoped `ai:status` events in order: `thinking` → `streaming` → `done` (or `error`)
-**Plans**: TBD
-**Research flag**: PeerManager edge cases (destroy-while-streaming, idle-room teardown) need explicit spec before coding — no reference implementation exists
+**Plans**: 2 plans
+
+Plans:
+- [ ] 17-01-PLAN.md — AIPeer class, PeerManager lifecycle, and socket event contract update
+- [ ] 17-02-PLAN.md — Express AI routes, Socket.io handler, and server wiring
 
 ### Phase 18: Frontend AI Panel
 **Goal**: Users can see AI suggestions in a panel, chat with the AI in a sidebar, and select which AI model to use — all as self-contained components that do not touch Dev 1 or Dev 2 files
