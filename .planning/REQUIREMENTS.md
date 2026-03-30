@@ -30,7 +30,7 @@
 
 ### Frontend AI Panel (UI)
 
-- [ ] **UI-01**: User can view a `SuggestionPanel` component that observes `Y.Map("ai-suggestions")` and renders suggestion cards (most-recent first) showing status badge, syntax-highlighted code preview, explanation text, model used, and accept/edit/reject action buttons for pending suggestions; accepted/rejected suggestions collapse into a history section
+- [x] **UI-01**: User can view a `SuggestionPanel` component that observes `Y.Map("ai-suggestions")` and renders suggestion cards (most-recent first) showing status badge, syntax-highlighted code preview, explanation text, model used, and accept/edit/reject action buttons for pending suggestions; accepted/rejected suggestions collapse into a history section
 - [x] **UI-02**: User can type a message in `ChatSidebar`, submit it as an AI request, see a streaming token-by-token response displayed in real time (with an abort button), and have completed messages stored in a session-ephemeral Zustand store (no `persist` middleware); the active file's content is injected as context with each request
 - [x] **UI-03**: User can open `ModelSelector` and see real-time provider availability (green/red indicator) fetched via 30-second polling of `GET /api/ai/status`; the selected model is stored in the Zustand store and sent with every AI request
 
