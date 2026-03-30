@@ -30,6 +30,12 @@ const TerminalPanel = dynamic(
   { ssr: false },
 )
 
+// SSR-safe dynamic import for AIPanelTabs (uses Y.js browser APIs)
+const AIPanelTabs = dynamic(
+  () => import('./AIPanelTabs').then((m) => ({ default: m.AIPanelTabs })),
+  { ssr: false },
+)
+
 interface EditorShellProps {
   projectId: string
 }
@@ -252,10 +258,20 @@ export default function EditorShell({ projectId }: EditorShellProps) {
 
         {/* Right Panel */}
         <div className="w-[280px] shrink-0 border-l border-border flex flex-col">
-          {/* AI Peer (coming soon — Dev 3 scope) */}
-          <div className="flex-1 flex flex-col items-center justify-center border-b border-border">
-            <span className="text-sm font-medium text-foreground">AI Peer</span>
-            <span className="text-xs text-muted-foreground mt-1">(coming soon)</span>
+          <div className="flex-1 min-h-0 border-b border-border">
+            {socket && ydoc ? (
+              <AIPanelTabs
+                ydoc={ydoc}
+                socket={socket}
+                projectId={projectId}
+                activeFilePath={activeFilePath}
+              />
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center">
+                <span className="text-sm font-medium text-foreground">AI Peer</span>
+                <span className="text-xs text-muted-foreground mt-1">Connecting...</span>
+              </div>
+            )}
           </div>
           {/* Terminal Panel — wired to Express Socket.io server (port 3002) */}
           <div className="flex-1 min-h-0">
