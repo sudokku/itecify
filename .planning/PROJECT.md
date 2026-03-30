@@ -93,9 +93,14 @@ Real-time multi-user code collaboration with live, sandboxed execution — where
 - [x] packages/ai-peer runtime dependencies installed (@anthropic-ai/sdk, @hocuspocus/provider, ws, yjs, @types/ws) — *Validated in Phase 15*
 - [x] AnthropicProvider streaming AsyncGenerator, AIProviderError hierarchy (429/529 typed), prompt templates (generate/fix/explain, 8000-char cap), GET /api/ai/status endpoint — *Validated in Phase 16: ai-service-layer*
 
+### Validated (v1.2 AI Peer Integration — cont.)
+
+- [x] AIPeer class: server-side HocuspocusProviderWebsocket peer with awareness `isAI: true`, incremental token streaming into Y.Map("ai-suggestions"), acceptSuggestion (char-offset insert + ydoc.transact), rejectSuggestion — *Validated in Phase 17: aipeer-peermanager-and-express-ai-routes*
+- [x] PeerManager: promise-keyed dedup, awareness-based human count, 30s idle teardown per room, destroyAll for shutdown — *Validated in Phase 17*
+- [x] Express AI Socket.io handler (ai:suggest, ai:status events) and HTTP routes (POST /api/ai/suggest|accept|reject) wired with service JWT and PeerManager — *Validated in Phase 17*
+
 ### Deferred (Dev 3 Scope — remaining)
 
-- [ ] AI peer (packages/ai-peer) using Anthropic Claude API (Ollama fallback descoped)
 - [ ] AI panel: suggestions + chat UI consuming ai-suggestions Y.Map
 
 ### Out of Scope
@@ -166,4 +171,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-30 — Phase 16 complete. AnthropicProvider streaming, AIProviderError hierarchy, prompt templates, GET /api/ai/status delivered. OllamaProvider (AIS-02) descoped — Anthropic-only. Phase 17 (aipeer, peermanager, express-ai-routes) is next.*
+*Last updated: 2026-03-30 — Phase 17 complete. AIPeer (server Y.js peer), PeerManager (lazy lifecycle), Express AI socket/HTTP routes wired end-to-end. Phase 18 (frontend-ai-panel) is next.*
