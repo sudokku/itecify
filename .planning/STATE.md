@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-stopped_at: Completed 17-01-PLAN.md
-last_updated: "2026-03-30T03:27:37.998Z"
+status: verifying
+stopped_at: Completed 17-02-PLAN.md
+last_updated: "2026-03-30T03:31:27.492Z"
 last_activity: 2026-03-30
 progress:
   total_phases: 18
-  completed_phases: 13
+  completed_phases: 14
   total_plans: 31
-  completed_plans: 30
+  completed_plans: 31
   percent: 0
 ---
 
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-03-29)
 
 Phase: 17 (aipeer-peermanager-and-express-ai-routes) — EXECUTING
 Plan: 2 of 2
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-03-30
 
 Progress: [          ] 0%
@@ -73,6 +73,7 @@ Progress: [          ] 0%
 *Updated after each plan completion*
 | Phase 16 P01 | 6min | 2 tasks | 6 files |
 | Phase 17 P01 | 126s | 2 tasks | 5 files |
+| Phase 17 P02 | 75s | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -142,6 +143,9 @@ Progress: [          ] 0%
 - [Phase 17]: AIPeer.connect() uses onSynced callback to set awareness state — guarantees Y.Doc is fully synced before marking AI as present
 - [Phase 17]: PeerManager.getOrCreate() stores Promise<AIPeer> immediately for dedup — concurrent callers share same promise
 - [Phase 17]: awareness null guard applied in AIPeer.onSynced — HocuspocusProvider.awareness is Awareness | null per TypeScript types
+- [Phase 17]: triggerSuggestion emits to io.to(projectId) room (bare projectId) — AI status room uses projectId directly per D-13
+- [Phase 17]: createAIRouter factory receives io + peerManager — avoids module-scope singleton, enables test injection
+- [Phase 17]: Service JWT uses SignJWT with sub=ai-service — matches Hocuspocus onAuthenticate pattern from Phase 6
 
 ### Pending Todos
 
@@ -158,6 +162,6 @@ Progress: [          ] 0%
 
 ## Session Continuity
 
-Last session: 2026-03-30T03:27:37.995Z
-Stopped at: Completed 17-01-PLAN.md
+Last session: 2026-03-30T03:31:27.490Z
+Stopped at: Completed 17-02-PLAN.md
 Resume file: None

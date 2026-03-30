@@ -34,7 +34,7 @@ Phases 2, 3, and 4 are the high-level milestone phases for each developer. Phase
 - [x] **Phase 14: End-to-End Validation** - Standalone test page verifying the full pipeline without auth or editor coupling (completed 2026-03-29)
 - [x] **Phase 15: Shared Contracts and Package Installation** - Extend shared types for AI and install all v1.2 dependencies (completed 2026-03-29)
 - [x] **Phase 16: AI Service Layer** - Claude and Ollama streaming providers, prompt templates, fallback orchestration, and status API (completed 2026-03-30)
-- [ ] **Phase 17: AIPeer, PeerManager, and Express AI Routes** - Server-side Y.js peer, lazy lifecycle management, and all AI socket/HTTP endpoints
+- [x] **Phase 17: AIPeer, PeerManager, and Express AI Routes** - Server-side Y.js peer, lazy lifecycle management, and all AI socket/HTTP endpoints (completed 2026-03-30)
 - [ ] **Phase 18: Frontend AI Panel** - ModelSelector, SuggestionPanel, and ChatSidebar components with hooks and Zustand store
 - [ ] **Phase 19: Standalone AI Test Page** - End-to-end validation of the full AI pipeline without auth or Monaco coupling
 
@@ -273,7 +273,7 @@ Plans:
 
 Plans:
 - [x] 17-01-PLAN.md — AIPeer class, PeerManager lifecycle, and socket event contract update
-- [ ] 17-02-PLAN.md — Express AI routes, Socket.io handler, and server wiring
+- [x] 17-02-PLAN.md — Express AI routes, Socket.io handler, and server wiring
 
 ### Phase 18: Frontend AI Panel
 **Goal**: Users can see AI suggestions in a panel, chat with the AI in a sidebar, and select which AI model to use — all as self-contained components that do not touch Dev 1 or Dev 2 files
@@ -321,7 +321,7 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | 14. End-to-End Validation | v1.1 Dev 2 | 1/1 | Complete | 2026-03-29 |
 | 15. Shared Contracts and Package Installation | v1.2 Dev 3 | 0/1 | Complete    | 2026-03-29 |
 | 16. AI Service Layer | v1.2 Dev 3 | 1/1 | Complete    | 2026-03-30 |
-| 17. AIPeer, PeerManager, and Express AI Routes | v1.2 Dev 3 | 1/2 | In Progress|  |
+| 17. AIPeer, PeerManager, and Express AI Routes | v1.2 Dev 3 | 2/2 | Complete   | 2026-03-30 |
 | 18. Frontend AI Panel | v1.2 Dev 3 | 0/? | Not started | - |
 | 19. Standalone AI Test Page | v1.2 Dev 3 | 0/? | Not started | - |
 | 2. Real-Time Collaboration Core | Future | 0/? | Future milestone | - |
