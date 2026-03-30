@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-stopped_at: v1.2 roadmap created — Phase 15 ready to plan
-last_updated: "2026-03-29T12:08:08.039Z"
-last_activity: 2026-03-29
+status: verifying
+stopped_at: Completed 16-01-PLAN.md
+last_updated: "2026-03-30T01:22:05.999Z"
+last_activity: 2026-03-30
 progress:
   total_phases: 18
-  completed_phases: 12
-  total_plans: 28
-  completed_plans: 28
+  completed_phases: 13
+  total_plans: 29
+  completed_plans: 29
   percent: 0
 ---
 
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-29)
 
 **Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Phase 15 — shared-contracts-and-package-installation
+**Current focus:** Phase 16 — ai-service-layer
 
 ## Current Position
 
-Phase: 16
-Plan: Not started
-Status: Executing Phase 15
-Last activity: 2026-03-29
+Phase: 16 (ai-service-layer) — EXECUTING
+Plan: 1 of 1
+Status: Phase complete — ready for verification
+Last activity: 2026-03-30
 
 Progress: [          ] 0%
 
@@ -71,6 +71,7 @@ Progress: [          ] 0%
 - Trend: Consistent sub-2min execution per plan
 
 *Updated after each plan completion*
+| Phase 16 P01 | 6min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -134,6 +135,9 @@ Progress: [          ] 0%
 - [v1.2 roadmap]: EditorShell integration deferred — Dev 1 owns EditorShell.tsx; Dev 3 delivers self-contained panel components only; wiring deferred to integration phase
 - [v1.2 roadmap]: Phase 17 flagged for extra spec attention on PeerManager destroy-while-streaming edge cases — no open-source reference implementation exists
 - [v1.2 roadmap]: Phase 18 (SuggestionPanel accept) flagged for spike on line-to-char-offset in live Y.Text — niche interaction with CRDT concurrent edits
+- [Phase 16]: AnthropicProvider.generate() uses client.messages.stream() iterating content_block_delta/text_delta events for token streaming
+- [Phase 16]: 429 and 529 are retryable:true in AIProviderError; all other InternalServerError codes are retryable:false
+- [Phase 16]: GET /api/ai/status checks ANTHROPIC_API_KEY presence only (no live API ping) per D-12
 
 ### Pending Todos
 
@@ -150,6 +154,6 @@ Progress: [          ] 0%
 
 ## Session Continuity
 
-Last session: 2026-03-29T00:00:00.000Z
-Stopped at: v1.2 roadmap created — Phase 15 ready to plan
+Last session: 2026-03-30T01:22:05.996Z
+Stopped at: Completed 16-01-PLAN.md
 Resume file: None

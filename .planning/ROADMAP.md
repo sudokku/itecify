@@ -33,7 +33,7 @@ Phases 2, 3, and 4 are the high-level milestone phases for each developer. Phase
 - [x] **Phase 13: Frontend Terminal Components** - xterm.js terminal panel and Run button integrated into the editor (completed 2026-03-29)
 - [x] **Phase 14: End-to-End Validation** - Standalone test page verifying the full pipeline without auth or editor coupling (completed 2026-03-29)
 - [x] **Phase 15: Shared Contracts and Package Installation** - Extend shared types for AI and install all v1.2 dependencies (completed 2026-03-29)
-- [ ] **Phase 16: AI Service Layer** - Claude and Ollama streaming providers, prompt templates, fallback orchestration, and status API
+- [x] **Phase 16: AI Service Layer** - Claude and Ollama streaming providers, prompt templates, fallback orchestration, and status API (completed 2026-03-30)
 - [ ] **Phase 17: AIPeer, PeerManager, and Express AI Routes** - Server-side Y.js peer, lazy lifecycle management, and all AI socket/HTTP endpoints
 - [ ] **Phase 18: Frontend AI Panel** - ModelSelector, SuggestionPanel, and ChatSidebar components with hooks and Zustand store
 - [ ] **Phase 19: Standalone AI Test Page** - End-to-end validation of the full AI pipeline without auth or Monaco coupling
@@ -258,7 +258,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 16-01-PLAN.md — AnthropicProvider, prompt templates, AIProviderError, and GET /api/ai/status endpoint
+- [x] 16-01-PLAN.md — AnthropicProvider, prompt templates, AIProviderError, and GET /api/ai/status endpoint
 
 ### Phase 17: AIPeer, PeerManager, and Express AI Routes
 **Goal**: The server creates a server-side Y.js peer per project room that appears in the editor presence bar, manages its lifecycle lazily, and exposes both HTTP and Socket.io endpoints for triggering AI suggestions
@@ -317,7 +317,7 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | 13. Frontend Terminal Components | v1.1 Dev 2 | 2/2 | Complete | 2026-03-29 |
 | 14. End-to-End Validation | v1.1 Dev 2 | 1/1 | Complete | 2026-03-29 |
 | 15. Shared Contracts and Package Installation | v1.2 Dev 3 | 0/1 | Complete    | 2026-03-29 |
-| 16. AI Service Layer | v1.2 Dev 3 | 0/1 | Not started | - |
+| 16. AI Service Layer | v1.2 Dev 3 | 1/1 | Complete   | 2026-03-30 |
 | 17. AIPeer, PeerManager, and Express AI Routes | v1.2 Dev 3 | 0/? | Not started | - |
 | 18. Frontend AI Panel | v1.2 Dev 3 | 0/? | Not started | - |
 | 19. Standalone AI Test Page | v1.2 Dev 3 | 0/? | Not started | - |

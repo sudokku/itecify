@@ -17,10 +17,10 @@
 
 ### AI Service Layer (AIS)
 
-- [ ] **AIS-01**: Developer can call `AnthropicProvider.generate()` and receive a streaming `AsyncGenerator<string>` of response tokens using `@anthropic-ai/sdk` `messages.stream()`, with mid-stream errors re-thrown and 429/529 errors triggering automatic fallback to Ollama
-- [ ] **AIS-02**: Developer can call `OllamaProvider.generate()` and receive a streaming `AsyncGenerator<string>` using the `ollama` npm client, with a pre-flight availability probe (2s timeout) that sets provider status to `'unavailable'` on ECONNREFUSED without crashing the process
-- [ ] **AIS-03**: Developer can import three prompt templates from `packages/ai-peer/src/prompts.ts` — `generatePrompt(code, request)`, `fixPrompt(code, errorOutput)`, `explainPrompt(code, selection)` — each enforcing an 8000-character context cap on the code parameter
-- [ ] **AIS-04**: User can call `GET /api/ai/status` and receive a JSON response listing the availability status of each configured AI provider
+- [x] **AIS-01**: Developer can call `AnthropicProvider.generate()` and receive a streaming `AsyncGenerator<string>` of response tokens using `@anthropic-ai/sdk` `messages.stream()`, with mid-stream errors re-thrown and 429/529 errors triggering automatic fallback to Ollama
+- [x] **AIS-02**: Developer can call `OllamaProvider.generate()` and receive a streaming `AsyncGenerator<string>` using the `ollama` npm client, with a pre-flight availability probe (2s timeout) that sets provider status to `'unavailable'` on ECONNREFUSED without crashing the process
+- [x] **AIS-03**: Developer can import three prompt templates from `packages/ai-peer/src/prompts.ts` — `generatePrompt(code, request)`, `fixPrompt(code, errorOutput)`, `explainPrompt(code, selection)` — each enforcing an 8000-character context cap on the code parameter
+- [x] **AIS-04**: User can call `GET /api/ai/status` and receive a JSON response listing the availability status of each configured AI provider
 
 ### AI CRDT Peer (PEER)
 
