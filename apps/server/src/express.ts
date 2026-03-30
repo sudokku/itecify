@@ -5,6 +5,7 @@ import Docker from 'dockerode'
 import { ServerToClientEvents, ClientToServerEvents, PORTS } from '@itecify/shared'
 import { ContainerPool } from './sandbox'
 import { registerSandboxSocket } from './sandbox-socket'
+import { aiRouter } from './routes/ai.router'
 
 const app = express()
 app.use(express.json())
@@ -26,6 +27,8 @@ app.get('/api/health', (_req, res) => {
 })
 
 registerSandboxSocket(io, pool, docker)
+
+app.use('/api/ai', aiRouter)
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('[express] Unhandled error:', err.message)
