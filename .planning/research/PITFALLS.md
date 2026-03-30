@@ -1,506 +1,192 @@
-# Pitfalls Research — v1.2 AI Peer Integration
+# Pitfalls Research
 
-**Domain:** Real-time collaborative AI-powered coding sandbox — AI Peer milestone
-**Researched:** 2026-03-29
-**Confidence:** HIGH (verified against Hocuspocus GitHub issues, Anthropic official API docs, Yjs docs, Ollama issue tracker, Socket.io source, and Zustand GitHub discussions)
-
-> Previous PITFALLS.md covered v1.1 (Hocuspocus + Monaco + NextAuth). Those pitfalls remain valid — this file adds pitfalls SPECIFIC to the AI peer integration milestone. Do not delete the v1.1 entries; they apply to the foundation this milestone builds on.
-
----
-
-## Scope
-
-This milestone adds:
-- `@itecify/ai-peer` package: `AIPeer` class (server-side `HocuspocusProvider` connecting to port 3001), `PeerManager` (lazy per-room lifecycle)
-- AI service layer: Claude streaming via `@anthropic-ai/sdk`, Ollama NDJSON fallback
-- Writing to `Y.Map("ai-suggestions")` from the server-side Y.Doc peer
-- `Y.doc.transact()` to apply accepted suggestions to `Y.Text`
-- Express routes + `ai:status` Socket.io broadcast on port 3002
-- SSE streaming from Express to the frontend
-- Zustand store for ephemeral chat messages (ChatSidebar)
-- AIPeer awareness state visible in Hocuspocus presence
+**Domain:** UI/UX & Feature Polish — adding resizable panels, AI code insertion, chat persistence, inline diff, zoom control, project/file management to an existing Monaco+Y.js+Hocuspocus+xterm.js collaborative sandbox.
+**Researched:** 2026-03-30
+**Confidence:** HIGH (based on direct codebase inspection + verified external sources)
 
 ---
 
 ## Critical Pitfalls
 
-### Pitfall 1: Server-Side HocuspocusProvider — URL and Parameters Are Silently Ignored
+### Pitfall 1: terminal:resize Socket Event Fires Before fitAddon Knows the New Dimensions
 
 **What goes wrong:**
-When creating a server-side `HocuspocusProvider` in Node.js using the `websocketProvider` pattern (the current recommended API since `@hocuspocus/provider` v3), the `url` and `parameters` passed to `HocuspocusProvider` are silently ignored. The AIPeer connects to the default URL (`localhost`) instead of `localhost:3001`, failing to join the correct room. No error is thrown — the provider connects to whatever URL the `HocuspocusProviderWebsocket` was initialized with, not the one passed to `HocuspocusProvider`.
-
-The two-step pattern is:
-
-```typescript
-// WRONG — url on provider is ignored when websocketProvider is provided
-const provider = new HocuspocusProvider({
-  websocketProvider: socketInstance,
-  url: 'ws://localhost:3001',   // SILENTLY IGNORED
-  name: roomName,
-  token: jwtToken,
-})
-
-// CORRECT — url must be on HocuspocusProviderWebsocket
-const socket = new HocuspocusProviderWebsocket({
-  WebSocketPolyfill: require('ws'),
-  url: 'ws://localhost:3001',   // url lives here
-})
-const provider = new HocuspocusProvider({
-  websocketProvider: socket,
-  name: roomName,
-  token: jwtToken,
-})
-```
+When the terminal panel is moved to a resizable drag-handle layout (bottom panel), the `ResizeObserver` fires and calls `fitAddon.fit()` — but `fitAddon.fit()` computes `cols/rows` based on the container's `offsetWidth/offsetHeight` at call time. If the container is still mid-animation or the drag handle releases asynchronously, `fit()` reads the old dimensions, emits `terminal:resize` with stale `cols/rows`, and the PTY server-side gets a resize that does not match what the user sees. Text wraps incorrectly; the cursor jumps to wrong columns.
 
 **Why it happens:**
-The API changed in v2 → v3: all connection properties moved to `HocuspocusProviderWebsocket`. The maintainer confirmed: "all methods related to the connection itself have been moved to the websocket." No deprecation warning is emitted for the ignored `url` on the provider level. Documentation for the new pattern was underdocumented (tracked in ueberdosis/hocuspocus#582).
+`ResizeObserver` callbacks fire before CSS transitions finish. The current `TerminalPanel` already guards for `offsetWidth === 0` but does not debounce the fit+emit sequence. When a drag-handle library animates the panel height, the observer fires on every animation frame.
 
-**Consequences:**
-AIPeer silently connects to wrong host or fails to connect. `Y.Map("ai-suggestions")` is written to a different in-memory doc that no client observes. No error surfaces in logs unless the connection itself fails.
+**How to avoid:**
+Debounce the `fitAddon.fit()` + `socket.emit('terminal:resize', cols, rows)` sequence — 150 ms is enough to clear CSS transition frames without feeling laggy. Emit `terminal:resize` only after `fit()`, and only if the new `cols/rows` differ from the previously emitted values (use a ref to track). The `terminal:resize` handler in `sandbox-socket.ts` currently logs but does not act — implement actual PTY resize (`exec.resize({ h: rows, w: cols })`) at the same time as the drag handle lands.
 
-**Prevention:**
-- In the AIPeer constructor, always initialize `HocuspocusProviderWebsocket` first with the full `url`, passing `WebSocketPolyfill: ws` for Node.js.
-- Log the resolved connection URL on provider `onConnect` and assert it matches `PORTS.HOCUSPOCUS`.
-- Integration test: after `AIPeer.connect()`, assert `provider.document !== null` and the room name matches.
+**Warning signs:**
+- Bash prompt truncated mid-line after panel resize.
+- `\r` characters appear in output when the column count drops.
+- `stty size` inside the terminal reports `0 0` or wrong values.
 
-**Phase:** AIPeer class implementation (first phase of this milestone). Get this right in the initial skeleton — wrong connection topology causes every downstream test to produce false negatives.
+**Phase to address:**
+The resizable panels phase. The PTY resize implementation in `sandbox-socket.ts` must land in the same phase as the drag handle — a phase that only moves the panel without also fixing the resize protocol leaves users with corrupt output on every drag.
 
 ---
 
-### Pitfall 2: AIPeer Appears as Ghost in Hocuspocus Presence — Awareness Never Cleared on Destroy
+### Pitfall 2: Direct Y.Text Insert for AI Acceptance Inserts at Wrong Position When Remote Changes Are In-Flight
 
 **What goes wrong:**
-When `PeerManager` destroys an `AIPeer` (room goes idle, all humans leave), the server-side `HocuspocusProvider.destroy()` call does not guarantee awareness state is cleared before the WebSocket closes. Other connected clients see the "iTECify AI" presence avatar lingering for up to 30 seconds after the peer is gone. Worse: if `AIPeer.destroy()` is called while a streaming request is in-flight, the provider is destroyed but the AsyncGenerator is still running, and its eventual `Y.Map.set()` call executes on a destroyed doc — throwing a silent uncaught exception on the server.
-
-A related issue: the server-side `AIPeer` generates a new `clientId` every time it reconnects (Y.js assigns a random clientId per Y.Doc instance). This means presence avatars multiply if the AIPeer reconnects without the frontend refreshing its awareness state cache. The avatar count grows by one per reconnect until the 30-second timeout clears stale entries.
+`AIPeer.acceptSuggestion()` computes `charOffset` from `ytext.toString()` at the moment the HTTP POST to `/api/ai/accept` arrives at the Express server. Between the POST arriving and `ydoc.transact()` executing, other peers may have already inserted or deleted characters — shifting the insertion point. The `ytext.insert(charOffset, suggestion.code)` then lands at the wrong line.
 
 **Why it happens:**
-`provider.awareness.setLocalState(null)` must be called explicitly before `provider.destroy()`. Unlike browser-side providers, there is no `beforeunload` event on a server peer. Y.js assigns a new random `clientId` on each `new Y.Doc()` — if PeerManager creates a fresh `AIPeer` for the same room, it is a completely new client from Y.js's perspective.
+The `lineStart` stored in `AISuggestion` is hardcoded to `0` during streaming (see `AIPeer.ts` lines 162-163: `lineStart: 0, lineEnd: 0`). The accept path computes offset from `lineStart=0`, which always inserts at the very beginning of the file for every suggestion regardless of prompt context. For any "insert at cursor" feature, the cursor position is captured client-side, sent over HTTP, and applied server-side after a round trip during which the document may have changed.
 
-**Consequences:**
-Ghost AI presence avatars confuse human collaborators. Uncaught exceptions from in-flight stream writes to destroyed docs accumulate in server logs. Memory leak if doc references are not released.
+**How to avoid:**
+For "replace file" semantics (correct for v2.0): call `ytext.delete(0, ytext.length)` then `ytext.insert(0, code)` inside a single `ydoc.transact()`. This is safe regardless of offset. For "insert at cursor" semantics: the cursor position must be sent as part of the accept payload and the insert must happen through the AIPeer's own ydoc — but that ydoc may lag behind the frontend's ydoc by a sync round-trip. The safest design for v2.0 is replace-file only. Never compute a character offset from `ytext.toString()` on the server side for a position captured on the client.
 
-**Prevention:**
-- In `AIPeer.destroy()`, always call `this.provider.awareness.setLocalState(null)` BEFORE `this.provider.destroy()`.
-- Before calling `provider.destroy()`, cancel any in-flight stream via `AbortController.abort()` and await the generator's `return()`.
-- In `PeerManager`, track a `destroying: boolean` flag per room. AI service layer must check this flag before writing to the Y.Doc.
-- Keep the same `AIPeer` instance alive for the room as long as at least one human is connected; do not recreate it on reconnect.
+**Warning signs:**
+- Accepted suggestion always appears at line 1 regardless of cursor position.
+- Two rapid accepts produce one clobbering the other.
+- `console.error: Target file not found` logged when a file was renamed after the suggestion was generated (the `suggestion.file` key no longer exists in the `files` Y.Map).
 
-**Phase:** AIPeer + PeerManager implementation. The destroy sequence must be fully correct before PeerManager's lifecycle logic is built on top of it.
+**Phase to address:**
+The AI code insertion phase. Write a test that fires accept while a second peer is actively typing — verify the insertion lands in the correct semantic location and does not corrupt the second peer's content.
 
 ---
 
-### Pitfall 3: Claude Streaming — Errors After 200 OK Are Not Thrown, They Are SSE Events
+### Pitfall 3: Chat History Persistence via Zustand persist Middleware Causes Next.js 15 App Router Hydration Error
 
 **What goes wrong:**
-The Anthropic API returns HTTP 200 for all streaming requests that begin successfully. If an `overloaded_error` (529) or `api_error` (500) occurs mid-stream — after the first token has been sent — it arrives as an error event in the SSE stream body, not as a non-200 HTTP status. Code that only handles the initial HTTP response status will miss these errors and instead terminate the stream silently, leaving `Y.Map("ai-suggestions")` with a partial suggestion entry whose `status` never transitions from `'pending'` to `'done'` or `'error'`.
-
-From official docs: "When receiving a streaming response via SSE, it's possible that an error can occur after returning a 200 response, in which case error handling wouldn't follow these standard mechanisms."
-
-The `@anthropic-ai/sdk` TypeScript SDK surfaces these as thrown exceptions from the `for await (const event of stream)` loop — but ONLY if the loop body or the generator propagate them correctly. Swallowing errors with an empty `catch` block in the streaming consumer means the Ollama fallback is never triggered.
+The existing `useAIStore` (Zustand, no persist) was deliberately kept ephemeral after a hydration error was discovered in v1.2 (documented in `PROJECT.md` key decisions). Adding `persist` middleware that writes to `localStorage` causes server-rendered HTML (empty chat) to differ from client-rehydrated HTML (messages from storage), triggering React's hydration bailout. In development this is a console error; in production the entire `ChatSidebar` may flash or render incorrectly on first load.
 
 **Why it happens:**
-Developers model streaming error handling after REST error handling (check status code, throw if not 2xx). SSE streams carry both data and error events inline. The SDK wraps mid-stream errors as thrown exceptions from the async iterator, which is non-obvious.
+Next.js 15 App Router renders components on the server with no access to `localStorage`. When Zustand's persist middleware hydrates from `localStorage` on the client, the first client render differs from what the server produced — React treats this as a hydration mismatch.
 
-**Consequences:**
-- Suggestions stuck in `'pending'` state with no content, no error message, no user feedback.
-- Ollama fallback never triggered despite Claude being unavailable.
-- At Tier 1 (50 RPM for Claude Sonnet 4.x), a single active project with multiple AI requests can hit rate limits quickly — if 529 errors are swallowed, the system silently degrades.
+**How to avoid:**
+Option A (Y.Doc persistence — recommended): Store chat messages in a new `ydoc.getArray('chat-history')` key added to `YDOC_KEYS`. Messages survive refresh because Hocuspocus persists the Y.Doc to SQLite. No `localStorage`, no hydration mismatch. The Y.Map observer pattern already used in `ChatSidebar` extends naturally. Downside: chat messages replicate to all peers in the room (acceptable for this product). Option B (PostgreSQL): Persist via a new `/api/chat/history` Express route loaded by `useEffect` on mount — initial render always shows empty state; messages load after hydration completes. Do not use Zustand persist with `localStorage` under any circumstances on this codebase.
 
-**Prevention:**
-```typescript
-// In the Claude streaming provider:
-try {
-  const stream = anthropic.messages.stream({ ... })
-  for await (const event of stream) {
-    if (event.type === 'content_block_delta') {
-      yield event.delta.text  // forward to caller
-    }
-  }
-  // Check for stream-level errors AFTER the loop
-  const finalMsg = await stream.finalMessage()
-  // (SDK throws if stream ended with error)
-} catch (err) {
-  if (err instanceof Anthropic.APIError && err.status === 429) {
-    // Respect retry-after header before fallback
-    const retryAfter = err.headers?.['retry-after'] ?? '5'
-    await sleep(parseInt(retryAfter, 10) * 1000)
-  }
-  throw err  // propagate to the fallback layer
-}
-```
+**Warning signs:**
+- Console error: `Text content does not match server-rendered HTML`.
+- `ChatSidebar` flickers on hard refresh.
+- Chat messages appear, disappear, then reappear on initial page load.
 
-- Always propagate errors from the Claude provider up to the fallback orchestrator — never catch-and-swallow.
-- On `429` or `529`, read the `retry-after` header (always present on Anthropic rate limit responses) before triggering the Ollama fallback.
-- Write a partial suggestion entry to `Y.Map` with `status: 'error'` and an `errorMessage` field when streaming fails. Never leave entries in `'pending'` permanently.
-
-**Phase:** Claude streaming provider implementation. Error propagation must be correct before the fallback chain is wired.
+**Phase to address:**
+The chat history persistence phase. The Y.Doc approach requires adding a new key to `YDOC_KEYS` in `@itecify/shared` before the phase starts — coordinate the contract change with any phase that touches `useYjsProvider` or the Hocuspocus server.
 
 ---
 
-### Pitfall 4: Ollama NDJSON Streaming — Chunk Boundaries Split JSON Lines
+### Pitfall 4: Monaco Inline Diff Editor Conflicts With Active y-monaco MonacoBinding
 
 **What goes wrong:**
-Ollama's `/api/generate` and `/api/chat` endpoints return newline-delimited JSON (NDJSON). When consumed with Node.js `fetch` and `response.body` as an async iterator, TCP/network layer chunking means a single `chunk.toString()` may contain:
-- A complete JSON line plus the start of the next: `{"response":"He"}\n{"respon`
-- Multiple complete lines: `{"response":"llo"}\n{"response":" W"}\n`
-- A partial line with no newline yet: `{"response":"or`
-
-Code that does `JSON.parse(chunk.toString())` on each raw chunk will throw `SyntaxError: Unexpected end of JSON` on every split boundary. This is confirmed as the cause of Ollama integration failures in multiple downstream tools (oh-my-opencode#1120, oh-my-opencode#1124).
-
-Additionally, Ollama returns an ECONNREFUSED when Ollama is not running. If this error is not caught and surfaced as `AIProviderStatus = 'unavailable'` on startup, the server crashes instead of degrading gracefully.
+Monaco's `createDiffEditor()` creates a separate editor instance with its own "original" and "modified" models. If a diff editor is mounted using the same Monaco model that has an active `MonacoBinding`, or if the modified model is backed by the Y.Text-linked model, Y.js fires change events on the underlying `Y.Text` that the binding is observing — causing the live editor to receive those changes as remote edits for all peers while one user is previewing a diff. Accepting or rejecting a hunk becomes undefined behavior: the Y.Text was already mutated by the diff editor, the binding has already propagated those mutations to all peers, and there is no undo scope.
 
 **Why it happens:**
-Developers familiar with JSON APIs assume each received chunk is a complete, parseable unit. NDJSON requires a line-accumulation buffer that splits on `\n` and parses each complete line independently.
+`y-monaco`'s `MonacoBinding` attaches change listeners to both the Monaco model and the `Y.Text`. When a diff editor modifies the same Monaco model (even the "modified" copy), those modifications flow through the binding. The binding has no "read-only mode" that can be toggled without destroying it.
 
-**Consequences:**
-- Ollama fallback crashes the AI service on every streaming request.
-- If Ollama is not running and ECONNREFUSED is unhandled, it propagates to Express and crashes the entire server process.
+**How to avoid:**
+Do not share the Y.Text-backed Monaco model with a diff editor. Protocol: (1) call `bindingRef.current.destroy()` (the `patchBindingDestroy` guard in `CollaborativeEditor.tsx` makes this idempotent); (2) create a plain (non-Y.Text-backed) Monaco model for the diff editor containing a snapshot of the current content; (3) when the user accepts, apply the diff result back to the original `Y.Text` via a fresh `ydoc.transact()`; (4) recreate the `MonacoBinding`. The diff preview is inherently local-only — other peers do not see the overlay.
 
-**Prevention:**
-```typescript
-async function* streamOllama(url: string, body: object): AsyncGenerator<string> {
-  const response = await fetch(`${url}/api/generate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),  // hard timeout
-  })
-  if (!response.ok) throw new Error(`Ollama HTTP ${response.status}`)
+**Warning signs:**
+- Other peers see partial code insertion while one user is in diff-preview mode.
+- The binding emits `Tried to remove event handler that doesn't exist` on the second destroy call (the `patchBindingDestroy` guard catches this — but a new code path that bypasses the guard will not be protected).
+- `ydoc.transact()` calls appear in the browser's Yjs debug output during diff navigation clicks.
 
-  let buffer = ''
-  const decoder = new TextDecoder()
-  for await (const rawChunk of response.body as AsyncIterable<Uint8Array>) {
-    buffer += decoder.decode(rawChunk, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''  // last element may be incomplete
-    for (const line of lines) {
-      if (!line.trim()) continue
-      const parsed = JSON.parse(line)  // safe: complete line
-      if (parsed.response) yield parsed.response
-      if (parsed.done) return
-    }
-  }
-}
-```
-
-- On server startup, probe the Ollama URL with a HEAD or lightweight `/api/tags` request and set `AIProviderStatus` to `'unavailable'` if ECONNREFUSED. Never throw this to the process — catch it and log.
-- Wrap all Ollama fetch calls in `try/catch`. If ECONNREFUSED, return `status: 'unavailable'`, not an exception.
-- Test the line-accumulation buffer with a unit test that feeds split-boundary chunks to the parser.
-
-**Phase:** Ollama streaming provider implementation. The line-accumulation buffer must be the very first thing written, not an afterthought after debugging production failures.
+**Phase to address:**
+The inline diff / AI code insertion phase. This is the highest-complexity feature of v2.0 — plan a dedicated phase that includes explicit teardown/recreate binding protocol and multi-peer acceptance tests.
 
 ---
 
-### Pitfall 5: Y.Text Apply — Line-to-Offset Calculation Races the Document
+### Pitfall 5: File Rename Leaves Stale MonacoBinding If Remote Rename Arrives Before Y.Map Propagation Completes
 
 **What goes wrong:**
-`AISuggestion` stores `lineStart` and `lineEnd` (from `yjs-schema.ts`). Applying an accepted suggestion to `Y.Text` requires converting these line numbers to character offsets. The current `yjs-utils.ts` only exposes `getCurrentFileContent()` which returns a plain string. Developers compute the offset as:
-
-```typescript
-const content = ytext.toString()
-const offset = content.split('\n').slice(0, lineStart).join('\n').length + lineStart
-ytext.delete(offset, length)
-ytext.insert(offset, newCode)
-```
-
-**The race:** Between the moment the AI generated `lineStart`/`lineEnd` (when it read the document) and the moment `accept` is processed, human collaborators may have inserted or deleted lines above `lineStart`. The character offset computed from the *current* document content is correct for the current state, but `lineStart` is now pointing at a different semantic line than the AI intended.
-
-Y.js CRDTs resolve concurrent ops on the character level — they do not remap line numbers. A suggestion accepted 10 seconds after it was generated may apply to the wrong lines if other edits happened in that interval.
-
-**A second bug:** Doing `ytext.delete()` + `ytext.insert()` as two separate operations outside a `Y.doc.transact()` fires two observer events on all connected clients. Human collaborators see an intermediate deleted state flash in their Monaco editor before the insert arrives. This is not a correctness issue but causes editor flicker and may trigger Monaco's undo stack incorrectly.
+`useFileTree.renameFile()` correctly copies `Y.Text` content from old path to new path in the `files` Y.Map inside a `ydoc.transact()`. The `yFileTree.observe` handler in `EditorShell` calls `renameTab` when it fires. `renameTab` disposes the old Monaco model and updates `activeFilePath`. The `CollaborativeEditor` effect then runs for the new path. For a local rename this is safe because the transaction applies locally before the observer fires. For a remote rename arriving from another peer, the `fileTree` update and the `files` map update are two separate Y.js operations that may propagate in separate network messages — the `fileTree` observer may fire (triggering `renameTab` and changing `activeFilePath`) before the `files` map has the new key. The editor effect finds `filesMap.has(newPath) === false` and creates a fresh empty `Y.Text`, silently discarding the file content.
 
 **Why it happens:**
-Line numbers are a human-readable abstraction over character offsets. CRDTs operate on character-level positions. Line numbers are only meaningful at the instant they are computed.
+Y.js sync over WebSocket is not atomic across multiple top-level keys. A remote peer's `ydoc.transact()` that touches both `fileTree` and `files` applies as a single local transaction locally but arrives as a serialized update that the receiving peer may partially apply if the WebSocket buffer is chunked.
 
-**Consequences:**
-- Accepted suggestions silently corrupt code at the wrong line in live documents.
-- Editor flickers with a blank line when accept is clicked, even when positions are correct.
+**How to avoid:**
+Add an explicit guard in `CollaborativeEditor.tsx`: if `filesMap.has(activeFilePath) === false` and `synced === true`, display a "file not found — waiting for sync" state instead of creating a new `Y.Text`. Only create a new `Y.Text` if `synced === true` AND the file was added locally in the current session (track local-creates in a ref, similar to `localDeletesRef` in `EditorShell`). This prevents the silent empty-file creation from a remote rename race.
 
-**Prevention:**
-- Always wrap Y.Text mutations in `doc.transact()`:
-  ```typescript
-  doc.transact(() => {
-    ytext.delete(offset, deleteLength)
-    ytext.insert(offset, suggestion.code)
-  }, 'ai-peer')  // origin tag prevents observer re-entry
-  ```
-- On the accept flow, re-read `ytext.toString()` at the moment of apply (not from the suggestion's original context). Compute the offset fresh from the current document state.
-- Store `contextHash` (a short hash of the target region at suggestion-creation time) in `AISuggestion`. On accept, verify the current document content at those lines matches the hash. If not, show a "document changed, review before applying" warning rather than blindly applying.
-- Add `explanation` and `author` fields to `AISuggestion` as planned in PROJECT.md — the `author` field lets the frontend show when a suggestion was generated relative to current doc state.
+**Warning signs:**
+- File content disappears after a remote rename and the editor shows an empty file.
+- `filesMap.has(path)` returns false momentarily then true after ~200ms (observable in Yjs debug logging).
+- Two users simultaneously rename the same file and one sees empty content after the rename settles.
 
-**Phase:** Accept/apply flow implementation. The transact wrapper must be mandatory from the first commit. The `contextHash` validation can be a later enhancement but must be in the roadmap.
+**Phase to address:**
+File rename/delete phase. Include a multi-peer rename test: User A renames while User B is actively editing the same file.
 
 ---
 
-### Pitfall 6: `ai:status` Socket.io Broadcast — Event Scoped to Socket Not Room
+### Pitfall 6: In-App Zoom via CSS Transform Breaks xterm.js Character Cell Geometry
 
 **What goes wrong:**
-The `ai:status` event in `socket-events.ts` has this signature:
-```typescript
-'ai:status': (status: 'thinking' | 'streaming' | 'done' | 'error') => void
-```
+If zoom is implemented by applying `transform: scale(factor)` to the app root or the editor container, xterm.js character cell dimension computation breaks. xterm.js measures character cell dimensions using `getBoundingClientRect()` — this returns dimensions in the visual (scaled) space. The canvas renderer uses those values for character cell geometry, causing misalignment between rendered glyphs and cursor position. Click-to-position mapping is also affected: clicking on a terminal character selects the wrong position. This is a documented, unresolved xterm.js limitation (issue #2488, #3242).
 
-It carries no `projectId`. When Express receives an `ai:suggest` event, the typical mistake is:
-
-```typescript
-socket.emit('ai:status', 'thinking')  // WRONG: emits only to the requesting socket
-```
-
-Instead of:
-
-```typescript
-io.to(`project:${projectId}`).emit('ai:status', 'thinking')  // CORRECT: all room members
-```
-
-All human collaborators in the same project room should see the AI status indicator change (not just the user who triggered the suggestion). Without the room broadcast, the AI panel on collaborators B and C shows no activity while A sees the full thinking/streaming/done sequence.
-
-A second mistake: emitting `ai:status` events from a room that the AI-triggering socket has not yet joined. The `ai:suggest` handler runs before `socket.join(room)` in some implementations, meaning `io.to(room).emit()` reaches zero sockets.
+If zoom is implemented via `rem` scaling on `html`/`body`, xterm.js is partially insulated because it uses its own `fontSize` option — but `fitAddon.fit()` will recalculate `cols/rows` based on the new container pixel size, which changes if the panel uses `rem`-based dimensions.
 
 **Why it happens:**
-The `sandbox:status` event (already implemented) correctly scopes by projectId via the room. New developers implementing `ai:suggest` copy the pattern but miss that `sandbox:run` explicitly calls `socket.join(room)` before emitting — a step that `ai:suggest` may omit.
+xterm.js measures character size in CSS pixel space and is not transform-agnostic. The FitAddon also reads `offsetWidth/offsetHeight`, which are affected by CSS transforms in some browsers.
 
-**Consequences:**
-- AI status indicator only updates for the user who clicked "suggest."
-- Other collaborators have no idea the AI is working, causing duplicate requests.
+**How to avoid:**
+Implement zoom as a discrete font-size change applied directly to xterm.js options (`terminal.options.fontSize = newSize`) and to Monaco's `editor.updateOptions({ fontSize: newSize })`. Do not use CSS `transform: scale()` or `rem`-based scaling that would affect the container dimensions seen by either editor. After changing xterm's `fontSize`, call `fitAddon.fit()` then emit `terminal:resize` with the updated `cols/rows`. Store the zoom level in a React context (not Zustand persist — see Pitfall 3) so all panels subscribe consistently.
 
-**Prevention:**
-- `ai:suggest` handler must call `socket.join(`project:${projectId}`)` before any `io.to(room).emit()`.
-- Emit all `ai:status` events via `io.to(`project:${projectId}`)` — never via `socket.emit`.
-- Add a `projectId` field to `ai:status` in `socket-events.ts` for future-proofing, matching the existing `sandbox:status` signature: `'ai:status': (projectId: string, status: ...) => void`.
-- Unit test: two sockets in the same room, one triggers `ai:suggest` — both must receive all `ai:status` events.
+**Warning signs:**
+- After zoom change, terminal cursor appears to the right of the actual character.
+- Mouse selection in terminal selects wrong characters.
+- `fitAddon.fit()` reports `cols=1` or `rows=1` (container reads as zero-width when a CSS transform is applied to a hidden or animating element).
 
-**Phase:** Express AI socket handler implementation. Get the room scoping right in the first commit — retroactively fixing it requires frontend changes too (subscription must match the emission scope).
+**Phase to address:**
+The zoom control phase. Test at 0.8×, 1×, 1.2× zoom — verify terminal cursor click-to-position accuracy at each level before shipping.
 
 ---
 
-### Pitfall 7: SSE From Express — Response Buffering Swallows All Tokens Until Stream Ends
+### Pitfall 7: Project Delete Leaves Hocuspocus Room Alive and SQLite State Orphaned
 
 **What goes wrong:**
-Express 5 (currently in use per `package.json`) uses `res.write()` for streaming, but two layers silently buffer the output:
-
-1. **Express compression middleware**: If `compression()` is added to the Express app (a common performance add-on), it buffers the response body until the stream ends to compute the Content-Encoding. All SSE tokens arrive at the client simultaneously when streaming finishes, defeating the purpose of streaming.
-
-2. **Nginx/proxy buffering in production**: The `proxy_buffering on` default in Nginx accumulates the full SSE stream body before forwarding. Even correctly flushing Express does not help.
-
-In development (direct Express access), neither proxy buffering nor compression apply, so SSE appears to work. The issue only manifests in production or behind a reverse proxy.
-
-**Additionally**, the SSE `Content-Type` must be `text/event-stream` and `Cache-Control: no-cache` must be set before the first `res.write()`. If headers are sent after writing begins (e.g., in a middleware), Node.js throws `Cannot set headers after they are sent to the client`.
+Deleting a project from the dashboard fires a Prisma delete on PostgreSQL. The Hocuspocus room for that project continues to exist in SQLite (`@hocuspocus/extension-sqlite`) and in server memory — any open browser tabs remain connected and continue syncing to the now-deleted project. If the SQLite row is not removed, the project document reappears in Hocuspocus on next server restart, and navigating directly to `/editor/{id}` loads stale content.
 
 **Why it happens:**
-Developers test SSE locally and see correct streaming behavior. The compression middleware is added later as a performance optimization. Buffering only manifests under the production topology.
+There is no Hocuspocus API to force-close a room from outside the server process. `HocuspocusProvider.destroy()` on the client triggers a reconnect attempt in some versions (issue #803). The SQLite extension persists every document independently of the PostgreSQL `Project` table — there is no foreign key relationship.
 
-**Consequences:**
-- SSE chat streaming appears broken in production: tokens appear all at once after a long delay.
-- Hard to debug: local dev always works, production always fails.
+**How to avoid:**
+Project delete must be a two-step server operation: (1) broadcast a `project:deleted` Socket.io event over port 3002 to all sockets in room `project:{id}` — the frontend handles this by redirecting to `/dashboard`; (2) call the Hocuspocus server's extension API to remove the SQLite document (or implement a `beforeLoadDocument` hook that checks PostgreSQL existence and rejects the load if the project row is missing). Step 2 prevents orphaned SQLite state. Do not call Hocuspocus internals from a Next.js server action — use an internal Express endpoint.
 
-**Prevention:**
-```typescript
-// In the SSE route handler — set ALL headers before first write:
-res.setHeader('Content-Type', 'text/event-stream')
-res.setHeader('Cache-Control', 'no-cache')
-res.setHeader('Connection', 'keep-alive')
-res.setHeader('X-Accel-Buffering', 'no')  // disables Nginx proxy_buffering for this response
-res.flushHeaders()  // send headers immediately
+**Warning signs:**
+- After project delete, navigating directly to `/editor/{id}` loads the old document.
+- Hocuspocus SQLite file grows unbounded as projects are deleted.
+- Deleted project's room still appears in Hocuspocus server logs after restart.
 
-// If compression middleware is installed:
-// @ts-ignore — res.flush() is added by compression middleware
-if (typeof res.flush === 'function') res.flush()
-```
-
-- Do NOT apply Express `compression()` to SSE routes. Use a path exclusion: `app.use(compression({ filter: (req) => req.path !== '/api/ai/stream' }))`.
-- Set `proxy_buffering off; proxy_cache off;` in the Nginx location block for the `/api/ai/` path in the production Nginx config.
-- Test in staging with the same Nginx config as production before declaring SSE "working."
-
-**Phase:** Express AI streaming routes. The `X-Accel-Buffering: no` header and `flushHeaders()` call must be in the initial SSE implementation — not added after a production debugging session.
+**Phase to address:**
+The project management (rename/delete) phase. The Socket.io broadcast and the Hocuspocus SQLite cleanup must be implemented together — a phase that only handles the PostgreSQL delete is functionally incomplete.
 
 ---
 
-### Pitfall 8: Zustand Chat Store — localStorage Persist Causes Next.js 15 Hydration Mismatch
+### Pitfall 8: PeerManager 30s Idle Teardown Races With Any Y.Doc Write via the Server-Side AIPeer
 
 **What goes wrong:**
-Zustand's `persist` middleware, when configured with `storage: createJSONStorage(() => localStorage)`, causes a hydration mismatch in Next.js 15 App Router. The sequence:
-
-1. Server renders `ChatSidebar` with an empty messages array (server has no localStorage).
-2. Client hydrates from localStorage — messages array is non-empty (from previous session).
-3. React detects HTML mismatch, throws hydration error, and the entire component subtree re-mounts from scratch.
-
-This produces a flash of empty content followed by the persisted messages appearing, AND a React hydration error in the console: `Error: Hydration failed because the server rendered HTML didn't match the client.`
-
-The risk is higher for this project because `ChatSidebar` is described as ephemeral — chat messages are session-specific and should NOT persist across page reloads. But if a developer accidentally applies `persist` to the chat store (copying a pattern from a persistent store), this bug is introduced silently.
+`PeerManager` destroys the `AIPeer` after 30 seconds of idle time. If chat history is written to the Y.Doc through the AIPeer's server-side ydoc reference, and the 30s teardown fires while a write is in progress, `provider.destroy()` is called mid-transaction. Any Y.js transaction that is open when the provider is destroyed may not flush its pending update to Hocuspocus, silently dropping the last write.
 
 **Why it happens:**
-App Router runs Server Components by default. Any Zustand store with `persist` that touches `localStorage` initializes differently on server vs. client. Confirmed in zustand#1377 and zustand#1382.
+The 30s idle timer in `PeerManager` was designed for suggestion streaming which has a clear start and end. Chat message persistence writes are small and fast but do not reset the idle timer in the current design.
 
-**Consequences:**
-- Hydration error in production React logs.
-- Chat messages from a previous session appear briefly then disappear, or vice versa.
-- If the hydration error is severe, the entire React tree fails to mount.
+**How to avoid:**
+Chat history writes must go through the frontend ydoc (connected directly to Hocuspocus via the browser's `useYjsProvider`), not through the server-side AIPeer ydoc. The AIPeer ydoc should only write `ai-suggestions` entries. Alternatively, reset the PeerManager idle timer on any Y.Doc write operation, not only on `streamSuggestion()` calls.
 
-**Prevention:**
-- The chat Zustand store must NOT use `persist` middleware at all. Chat messages are session-ephemeral — they should clear on page reload. This is an explicit design requirement, not a workaround.
-- If any store legitimately needs persistence (e.g., model preference), use `skipHydration: true` in the persist options and call `useStore.persist.rehydrate()` inside a `useEffect`:
-  ```typescript
-  useEffect(() => {
-    useAIStore.persist.rehydrate()
-  }, [])
-  ```
-- For the ChatSidebar specifically: store messages in module-level state (outside React) keyed by `projectId`, or simply let them clear on navigation — this is acceptable for ephemeral chat.
-- Run `next build && next start` and open the browser console. Any hydration warning involving the chat store indicates incorrect persistence.
+**Warning signs:**
+- The last chat message before a 30s idle period disappears after refresh.
+- Hocuspocus server log shows `onDisconnect` for the AI peer shortly after a chat message was sent.
+- Chat messages are present immediately after sending but missing after a page reload.
 
-**Phase:** ChatSidebar + Zustand store implementation. The no-persist decision for the chat store must be documented explicitly in the phase spec to prevent future developers from "improving" it by adding persistence.
+**Phase to address:**
+The chat history persistence phase. Decide the write path (frontend ydoc vs. server AIPeer ydoc) before implementation starts — this architectural choice affects the Hocuspocus persistence guarantee.
 
 ---
 
-### Pitfall 9: AIPeer Awareness — `isAI: true` Field Missing from Standard Awareness Schema
+## Technical Debt Patterns
 
-**What goes wrong:**
-The AI peer connects to Hocuspocus and sets awareness state to mark itself as the AI collaborator:
-```typescript
-provider.awareness.setLocalStateField('user', {
-  name: AI_PEER.NAME,      // 'iTECify AI'
-  color: AI_PEER.COLOR,    // '#8b5cf6'
-  isAI: true,
-})
-```
-
-The frontend's presence bar reads awareness states and renders avatars. If the `isAI` field is not documented in a shared type, different frontend components will handle it differently: the presence bar may render the AI as a human user (showing the wrong avatar), the editor cursor may render an AI cursor using the same Y.js per-clientId CSS as human cursors, and there is no way to distinguish the AI peer from the list.
-
-Additionally, the awareness state for the server-side peer is set BEFORE the provider's WebSocket is confirmed connected. If `setLocalStateField` is called on a disconnected provider, the state is held locally but never broadcast to peers. The broadcast happens on reconnect — but if reconnect takes time, there is a window where the AI is actively writing to `Y.Map` but its awareness state is invisible to humans.
-
-**Why it happens:**
-Awareness state schema is not enforced by TypeScript — it is a plain `Record<string, any>`. Without a shared type definition, each consumer interprets the fields differently. Calling `setLocalStateField` before `onConnect` fires is a timing issue from assuming the provider is immediately connected.
-
-**Prevention:**
-- Define an `AwarenessState` interface in `packages/shared/src/yjs-schema.ts`:
-  ```typescript
-  export interface AwarenessState {
-    user: {
-      name: string
-      color: string
-      isAI?: boolean
-    }
-  }
-  ```
-- Set awareness state inside the `HocuspocusProvider` `onConnect` callback, not in the constructor:
-  ```typescript
-  provider.on('connect', () => {
-    provider.awareness.setLocalStateField('user', { name: AI_PEER.NAME, color: AI_PEER.COLOR, isAI: true })
-  })
-  ```
-- In the frontend presence bar, filter out `isAI: true` states from the human user count and render the AI with a dedicated robot icon rather than an avatar.
-
-**Phase:** AIPeer awareness implementation AND frontend SuggestionPanel/ChatSidebar. Both sides must handle `isAI` consistently — the type definition must come first.
-
----
-
-## Moderate Pitfalls
-
-### Pitfall 10: Claude API — Mid-Stream Interruption Leaves Y.Doc in Inconsistent State
-
-**What goes wrong:**
-If the user navigates away (frontend disconnects from Socket.io) while a Claude stream is in progress, the stream continues server-side. The `ai:status` broadcast goes to an empty room (zero sockets). `Y.Map("ai-suggestions")` still receives the final `.set()` call. The suggestion is written but never surfaced to any client. On reconnect, the client observes a completed `'pending'`-status suggestion with no way to know it was completed.
-
-**Prevention:**
-- `PeerManager` must track in-flight streams per room. On room empty (all sockets left `project:${projectId}`), call `abortController.abort()` to cancel the stream.
-- The suggestion entry in `Y.Map` must be updated to `status: 'error'` with `errorMessage: 'Cancelled — no clients in room'` on abort, never left in `'pending'`.
-- Alternatively, only write the final suggestion to `Y.Map` when the stream completes successfully (accumulate in memory during streaming, commit atomically at end).
-
-**Phase:** PeerManager lifecycle + streaming flow. Define the abort path before implementing streaming — it is harder to retrofit.
-
----
-
-### Pitfall 11: Y.Map Concurrent Writes — Two AIPeer Instances for Same Room
-
-**What goes wrong:**
-If `PeerManager` is not strictly singleton-per-room (e.g., two rapid `ai:suggest` events arrive before the first `AIPeer.connect()` resolves), two `AIPeer` instances may be created for the same Hocuspocus room. Both connect, both write to `Y.Map("ai-suggestions")` with different `clientId` values. This does not corrupt Y.js (Y.Map is LWW), but it means:
-- Double AI presence avatars in the presence bar.
-- Two simultaneous streaming requests to Claude for the same prompt (doubles API cost).
-- Race condition in which suggestion lands in Y.Map depends on network timing.
-
-**Prevention:**
-- `PeerManager.getOrCreate(projectId)` must use a `Map<string, Promise<AIPeer>>` — not `Map<string, AIPeer>`. Store the creation promise, not the completed instance. Concurrent calls to `getOrCreate` for the same room await the same promise.
-- Add a `connecting` state to `AIPeer` and check it before starting a new connection.
-
-**Phase:** PeerManager implementation. The promise-keyed map pattern must be in the initial design.
-
----
-
-### Pitfall 12: `@anthropic-ai/sdk` AbortController Listener Leak on Long-Running Server
-
-**What goes wrong:**
-In the Anthropic TypeScript SDK, each streaming request adds abort event listeners to a shared `AbortSignal`. In a long-running Express server handling many AI requests, if the streams are not properly torn down (e.g., stream consumer exits early without calling `stream.controller.abort()` or consuming the full stream), MaxListenersExceededWarning fires and Node.js eventually logs memory pressure. This is tracked in anthropics/claude-code#2629 and nodejs/node#55328.
-
-**Prevention:**
-- Always use `try/finally` to abort the stream on early exit:
-  ```typescript
-  const stream = anthropic.messages.stream({ ... })
-  try {
-    for await (const event of stream) { ... }
-  } finally {
-    stream.controller.abort()  // no-op if stream finished normally
-  }
-  ```
-- Set `process.setMaxListeners(50)` on server startup to suppress false warnings if multiple concurrent streams are expected (default is 10 listeners).
-- Monitor `process.memoryUsage().heapUsed` in the `/api/health` endpoint to detect long-term leaks.
-
-**Phase:** Claude streaming provider. The `try/finally` abort pattern must be in every streaming code path from the start.
-
----
-
-### Pitfall 13: Ollama Model Not Found — `404` Treated as Transient Error
-
-**What goes wrong:**
-Ollama returns HTTP 404 with body `{"error":"model 'codellama' not found, try pulling it first"}` when the requested model has not been pulled. If the AI service layer treats all non-200 Ollama responses as transient errors (and retries), it will retry the 404 forever, looping until a timeout. This burns server resources and delays the error report to the user.
-
-**Prevention:**
-- Distinguish Ollama error types:
-  - `404`: Model not found — permanent until `ollama pull` is run. Set `AIProviderStatus: 'unavailable'` and do not retry.
-  - `503` / ECONNREFUSED: Ollama not running — permanent for this session. Set `'unavailable'`, do not retry.
-  - `500`: May be transient. Retry once with backoff, then set `'unavailable'`.
-- On server startup, probe `/api/tags` and log available models. If the configured model is not in the list, log a warning: `[ai-peer] Ollama model 'codellama' not found. Run: ollama pull codellama`.
-- Surface model availability in the ModelSelector frontend component via a `/api/ai/providers` endpoint.
-
-**Phase:** Ollama provider implementation + ModelSelector UI.
-
----
-
-## Minor Pitfalls
-
-### Pitfall 14: `AISuggestion.model` Field — Stale Values in Existing Y.Doc
-
-**What goes wrong:**
-`ai-types.ts` currently defines `AIModel` as `'claude-3-5-sonnet' | 'claude-3-haiku' | 'ollama-local'`. PROJECT.md notes that `claude-sonnet-4-20250514` must be added. Any existing Hocuspocus SQLite databases (from dev sessions) that have `Y.Map("ai-suggestions")` entries with old model values will cause TypeScript type assertion failures if the frontend's model display logic uses exhaustive switch statements.
-
-**Prevention:**
-- When extending `AIModel`, add a `string` catch-all branch to all switch statements that handle model values.
-- Treat `AISuggestion.model` as a display string, not a discriminated union, in the frontend.
-- Include a DB migration note in the phase spec: clear the SQLite `documents` table when the schema changes.
-
-**Phase:** Contract extension phase (before any implementation).
-
----
-
-### Pitfall 15: Express 5 `async` Route Handler — Unhandled Promise Rejection Crashes Server
-
-**What goes wrong:**
-Express 4 does not catch unhandled rejections from `async` route handlers. Express 5 (in use here) adds auto-wrapping of async routes, but only for the main request handler — not for nested `io.on('connection', async ...)` callbacks in Socket.io. An unhandled rejection inside `socket.on('ai:suggest', async ...)` will crash the Express process in Node.js 22 (which has `--experimental-default-unhandled-rejections=throw` behavior).
-
-**Prevention:**
-- Wrap all `socket.on` async handlers with an explicit try/catch that emits an error event rather than rejecting:
-  ```typescript
-  socket.on('ai:suggest', async (projectId, context) => {
-    try {
-      await handleAISuggest(projectId, context, socket, io)
-    } catch (err) {
-      console.error('[ai-socket] Unhandled error:', err)
-      socket.emit('ai:status', 'error')
-    }
-  })
-  ```
-- Add a global `process.on('unhandledRejection', ...)` handler that logs and emits metrics without crashing the process.
-
-**Phase:** Express AI socket handler. This pattern is already used correctly in `sandbox-socket.ts` — follow the same pattern.
+| Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
+|----------|-------------------|----------------|-----------------|
+| `lineStart: 0, lineEnd: 0` stub in AISuggestion | Unblocked streaming MVP | Every accept inserts at file start; cursor-aware insertion requires a full protocol redesign | Never — fix in v2.0 AI insertion phase |
+| `terminal:resize` handler logs only | Unblocked terminal MVP | Terminal output wraps incorrectly after any panel resize | Never — must be fixed in the resizable panels phase |
+| Chat messages ephemeral (Zustand, no persist) | Avoids hydration errors | Messages lost on refresh; no persistence guarantee | Acceptable until the chat persistence phase |
+| Hardcoded `http://localhost:3002` in ChatSidebar and SuggestionPanel | Simple for local dev | Breaks in any non-localhost deployment | Acceptable for dev; must move to env var before production |
+| No rate-limit feedback in ChatSidebar on 429 | Simplifies error handling | Users see generic `Failed to send request.` with no actionable information | Fix in AI UX polish phase |
 
 ---
 
@@ -508,35 +194,58 @@ Express 4 does not catch unhandled rejections from `async` route handlers. Expre
 
 | Integration | Common Mistake | Correct Approach |
 |-------------|----------------|------------------|
-| `HocuspocusProviderWebsocket` + Node.js | `url` on `HocuspocusProvider` when `websocketProvider` is set | `url` must be on `HocuspocusProviderWebsocket`; provider's `url` is silently ignored |
-| AIPeer destroy | `provider.destroy()` without clearing awareness | Call `awareness.setLocalState(null)` first, abort in-flight streams second, then `provider.destroy()` |
-| Claude SSE mid-stream error | Check HTTP status only | Handle error events from `for await` loop body; mid-stream errors arrive as thrown exceptions from the SDK iterator |
-| Ollama NDJSON chunks | `JSON.parse(chunk.toString())` | Maintain a line-accumulation buffer; split on `\n`, parse only complete lines |
-| Y.Text accept/apply | `ytext.delete()` then `ytext.insert()` outside transact | Always wrap in `doc.transact(() => { ... }, 'ai-peer')` to prevent observer double-fire |
-| `ai:status` broadcast | `socket.emit('ai:status', ...)` | `io.to('project:' + projectId).emit('ai:status', ...)` after explicit `socket.join(room)` |
-| Zustand chat store | Adding `persist` middleware | Chat messages are ephemeral — no `persist`. Use `skipHydration` + `useEffect` rehydration for any store that does persist |
-| AIPeer awareness timing | `setLocalStateField` in constructor | Call it inside the `provider.on('connect')` callback |
-| Ollama 404 | Retry on all non-200 | 404 = model not found (permanent); 5xx = transient; ECONNREFUSED = Ollama not running |
+| xterm.js + drag-handle panel resize | Call `fitAddon.fit()` synchronously in the drag callback | Debounce 150ms; guard `offsetWidth > 0`; emit `terminal:resize` only if cols/rows changed |
+| Monaco + Y.Text insert from server | Read cursor position client-side, send via HTTP, apply server-side | For v2.0: replace-whole-file via single `ydoc.transact()`; defer cursor-aware insert |
+| Zustand + Next.js 15 App Router | Add `persist` middleware for chat history | Y.Doc array OR `useEffect` load from Postgres — never `persist` middleware |
+| Hocuspocus project delete | Only delete from PostgreSQL | Also remove from SQLite via extension API; broadcast Socket.io disconnect event |
+| Monaco diff editor + MonacoBinding | Mount diff editor over the same Y.Text-backed model | Destroy binding before diff preview; recreate after accept/reject |
+| CSS zoom + xterm.js | Apply `transform: scale()` to the container | Change `terminal.options.fontSize` directly; call `fitAddon.fit()` after |
+| File rename + open Monaco tab (remote peer) | Trust that `renameTab` always fires before the editor effect reads the new path | Guard for `filesMap.has(path) === false` to avoid creating a silent empty Y.Text |
 
 ---
 
-## Phase-Specific Warnings
+## Performance Traps
 
-| Phase Topic | Likely Pitfall | Mitigation |
-|-------------|---------------|------------|
-| AIPeer class skeleton | Wrong `url` target — silent mismatch | Log resolved connection URL on `onConnect`; assert room name matches |
-| PeerManager implementation | Race condition creating two peers for same room | Use `Map<string, Promise<AIPeer>>` not `Map<string, AIPeer>` |
-| AIPeer destroy flow | Awareness ghost + in-flight stream write to destroyed doc | `setLocalState(null)` → `abortController.abort()` → `provider.destroy()`, in that order |
-| Claude streaming provider | Mid-stream errors silently swallowed | Error must propagate to fallback layer; never catch-and-swallow in the streaming consumer |
-| Claude streaming provider | AbortController listener leak | `try/finally` with `stream.controller.abort()` on every code path |
-| Ollama streaming provider | Chunk boundary JSON parse failure | Line-accumulation buffer is not optional; must be the first implementation detail |
-| Ollama availability check | ECONNREFUSED crashes server | Probe on startup; set `AIProviderStatus: 'unavailable'`; never throw to process |
-| Y.Text accept flow | Wrong line-to-offset on live document | Re-read `ytext.toString()` at accept time; always transact |
-| Express AI socket handler | `socket.emit` instead of `io.to(room).emit` | All `ai:status` events must be room-scoped |
-| SSE streaming route | Response buffered until stream ends | `flushHeaders()` + `X-Accel-Buffering: no` in initial implementation |
-| Zustand chat store | Accidental `persist` adds hydration error | Document "no persist" as a hard requirement in the ChatSidebar phase spec |
-| AIPeer awareness schema | `isAI` field handled inconsistently | Define `AwarenessState` in `yjs-schema.ts` before implementing either AIPeer or SuggestionPanel |
-| Contract extension | Old model values in SQLite crash frontend | Add catch-all to model switch statements; note SQLite clear in migration |
+| Trap | Symptoms | Prevention | When It Breaks |
+|------|----------|------------|----------------|
+| ResizeObserver fires on every drag-handle animation frame | Terminal flickers; excessive `terminal:resize` Socket.io events | Debounce fit+emit; emit only on delta | Immediate — every resize interaction |
+| Storing full chat history in Y.Doc without a cap | Y.Doc grows unbounded; Hocuspocus SQLite row grows per session | Cap at last N messages (e.g., 100) or persist to PostgreSQL instead | At ~500 messages or multi-hour sessions |
+| `SuggestionPanel` re-renders on every Y.Map observe event | UI jank during AI streaming | Acceptable for a handful of suggestions; problematic if history is never pruned | At ~50+ accumulated suggestions |
+| Monaco model cache never invalidated after remote file delete | Memory leak | `closeTabByPath` already disposes models — verify all delete paths (including remote peer delete) call it | Continuous editing sessions with frequent file churn |
+
+---
+
+## Security Mistakes
+
+| Mistake | Risk | Prevention |
+|---------|------|------------|
+| No auth check on `/api/ai/accept` and `/api/ai/reject` | Any unauthenticated HTTP caller can accept/reject AI suggestions for any project | Add session verification to Express AI routes |
+| Project ID used directly as Hocuspocus room name | Enumerable room names — any authenticated user can join any project's room by guessing the UUID | Validate project membership in Hocuspocus `onAuthenticate` hook (check PostgreSQL) |
+| Socket.io `terminal:input` accepted from any socket in the project room | Any user in the room can send arbitrary shell commands | Intentional design for collaborative sandbox; document explicitly |
+
+---
+
+## UX Pitfalls
+
+| Pitfall | User Impact | Better Approach |
+|---------|-------------|-----------------|
+| "Sandbox: stopped" status during AI generation | Confusing — user thinks sandbox is not ready | Status dot is for sandbox only; add a separate AI streaming indicator |
+| Toast fires for every remote file delete during a folder or project delete | Notification spam when deleting a folder with many files | Suppress individual file delete toasts when a batch operation is in progress |
+| Sidebar collapse/expand animates through zero-width — Monaco may not reflow | Editor appears clipped until next interaction | Monaco's `automaticLayout: true` uses ResizeObserver; confirm the sidebar transition does not pass through `width: 0` which suppresses observer callbacks |
+| Inline diff preview blocks collaborative editing for other peers | Peer B cannot edit while Peer A reviews a diff | Make diff preview a local-only overlay; never write to shared Y.Text until the user explicitly accepts |
+
+---
+
+## "Looks Done But Isn't" Checklist
+
+- [ ] **Resizable terminal panel:** `terminal:resize` Socket.io event wired AND PTY `exec.resize()` called server-side — not just the frontend debounce.
+- [ ] **AI code insertion:** "Replace file" applies as a single `ydoc.transact()` delete+insert — not two separate operations that peers can observe mid-replacement.
+- [ ] **Chat persistence:** Messages visible after hard refresh AND after the AIPeer 30s idle teardown.
+- [ ] **Project delete:** Hocuspocus SQLite row removed AND all connected sockets redirected — not just the PostgreSQL row.
+- [ ] **File rename:** Remote rename (another peer) correctly migrates the open Monaco tab without creating an empty Y.Text.
+- [ ] **Inline diff:** Binding teardown and recreate cycle tested with two simultaneous users — not just single-user.
+- [ ] **Zoom control:** Terminal cursor click-to-position correct at all zoom levels — not just visual text scaling.
+- [ ] **Toast notifications:** Batch delete operations fire a single summary toast — not one per file.
 
 ---
 
@@ -544,36 +253,46 @@ Express 4 does not catch unhandled rejections from `async` route handlers. Expre
 
 | Pitfall | Recovery Cost | Recovery Steps |
 |---------|---------------|----------------|
-| Wrong URL on `HocuspocusProviderWebsocket` | LOW | Move `url` from provider to socket constructor; redeploy |
-| Ghost AI presence avatars | LOW | Fix `setLocalState(null)` before destroy; existing ghosts clear in 30s |
-| Suggestions stuck in `'pending'` | MEDIUM | Add mid-stream error handler + `status: 'error'` write; clear affected suggestions from SQLite |
-| Ollama chunk parse crash | LOW | Add line-accumulation buffer; no data migration needed |
-| Wrong Y.Text apply offset | HIGH (data integrity) | Requires per-file audit of applied suggestions; add `contextHash` validation going forward |
-| SSE buffered in production | LOW-MEDIUM | Add `X-Accel-Buffering: no` header + Nginx config change; no code rewrite needed |
-| Zustand hydration error | LOW | Remove `persist` from chat store; clear localStorage in affected browsers |
-| Two AIPeer instances for same room | MEDIUM | Add promise-keyed map to PeerManager; existing duplicate suggestions in Y.Map must be deduplicated |
+| Wrong charOffset on AI accept | MEDIUM | Use replace-whole-file as fallback; clear the AISuggestion from Y.Map; user re-requests |
+| Stale Y.Text after remote rename | HIGH | Hard refresh; Hocuspocus SQLite state is authoritative and restores correct content |
+| Orphaned Hocuspocus room after project delete | LOW | Delete the SQLite rows and restart the Hocuspocus server; or implement a one-time admin endpoint |
+| Hydration mismatch from persist middleware | MEDIUM | Remove persist middleware; clear localStorage; redeploy |
+| Terminal cols/rows mismatch after panel resize | LOW | Disconnect/reconnect Socket.io or hard-refresh; bash session restarts with correct dimensions |
+| Binding not recreated after diff preview dismiss | HIGH | Hard refresh; Y.Doc state recovers from Hocuspocus but the editor loses all unsaved view state |
+
+---
+
+## Pitfall-to-Phase Mapping
+
+| Pitfall | Prevention Phase | Verification |
+|---------|------------------|--------------|
+| terminal:resize debounce + PTY resize | Resizable panels phase | `stty size` inside terminal matches visible terminal dimensions at multiple panel heights |
+| AI accept charOffset / replace-whole-file | AI code insertion phase | Accept suggestion while second peer is typing; content is correct for both |
+| Chat persistence hydration mismatch | Chat history persistence phase | Hard-refresh after sending 3 messages; all 3 visible; no hydration console error |
+| Monaco diff editor / MonacoBinding conflict | Inline diff phase | Two users open same file; User A enters diff preview; User B continues typing; no corruption for either |
+| File rename stale Y.Text (remote peer) | File rename/delete phase | Remote rename while User B is editing; content survives; no empty-file regression |
+| Project delete Y.Doc orphan | Project management phase | Delete project; navigate to `/editor/{id}` directly; server returns 404 (not stale content) |
+| PeerManager teardown vs. chat write | Chat persistence phase | Send message; wait 31s idle; hard-refresh; message persists |
+| CSS zoom + xterm.js character cell misalignment | Zoom control phase | Click terminal character at zoom 1.2x; cursor lands on clicked character |
 
 ---
 
 ## Sources
 
-- [Hocuspocus issue #582 — Document new WebsocketProvider usage vs WebsocketPolyfill](https://github.com/ueberdosis/hocuspocus/issues/582)
-- [Anthropic API Errors — mid-stream error behavior](https://platform.claude.com/docs/en/api/errors)
-- [Anthropic Rate Limits — retry-after header, tier limits](https://platform.claude.com/docs/en/api/rate-limits)
-- [Ollama NDJSON streaming — integration failure (oh-my-opencode#1120)](https://github.com/code-yeongyu/oh-my-opencode/issues/1120)
-- [Ollama NDJSON streaming — integration failure (oh-my-opencode#1124)](https://github.com/code-yeongyu/oh-my-opencode/issues/1124)
-- [Ollama ECONNREFUSED issue tracker](https://github.com/ollama/ollama/issues/2513)
-- [Yjs Awareness Documentation — 30-second timeout, state cleanup](https://docs.yjs.dev/api/about-awareness)
-- [Yjs — clientID conflict warning (two docs same ID)](https://docs.yjs.dev/api/faq)
-- [Yjs community — Y.Text replace and concurrent delete/insert pitfalls](https://discuss.yjs.dev/t/is-it-possible-to-force-a-y-text-deletion-and-or-have-a-special-replace-method/2690)
-- [Zustand persist + Next.js hydration error (issue #1377)](https://github.com/pmndrs/zustand/issues/1377)
-- [Zustand persist + SSR discussion (#1382)](https://github.com/pmndrs/zustand/discussions/1382)
-- [Anthropic SDK AbortController listener leak (claude-code#2629)](https://github.com/anthropics/claude-code/issues/2629)
-- [Node.js AbortController memory leak (nodejs/node#55328)](https://github.com/nodejs/node/issues/55328)
-- [SSE buffering behind Nginx — X-Accel-Buffering header](https://oneuptime.com/blog/post/2025-12-16-server-sent-events-nginx/view)
-- [Socket.io Rooms — join/leave and broadcast patterns](https://socket.io/docs/v3/rooms/)
+- Direct codebase inspection: `CollaborativeEditor.tsx`, `EditorShell.tsx`, `ChatSidebar.tsx`, `SuggestionPanel.tsx`, `TerminalPanel.tsx`, `AIPeer.ts`, `PeerManager.ts`, `useFileTree.ts`, `useMonacoTabs.ts`, `useYjsProvider.ts`, `sandbox-socket.ts`, `useAIStore.ts`
+- [PROJECT.md](../../.planning/PROJECT.md) — documented key decisions (no Zustand persist, two-port architecture, cancelStream vs destroy)
+- [xterm.js: Character size computation affected by CSS transforms — Issue #2488](https://github.com/xtermjs/xterm.js/issues/2488) — confirmed unresolved
+- [xterm.js: Character selection affected by CSS scaling — Issue #3242](https://github.com/xtermjs/xterm.js/issues/3242)
+- [xterm.js: Set fontSize causes abnormal display — Issue #4886](https://github.com/xtermjs/xterm.js/issues/4886)
+- [xterm.js: FitAddon resizes incorrectly — Issue #4841](https://github.com/xtermjs/xterm.js/issues/4841)
+- [xterm.js: Fit addon width=1 bug — Issue #5320](https://github.com/xtermjs/xterm.js/issues/5320)
+- [xterm.js: FitAddon does not fit exactly to parent element dimensions — Discussion #5299](https://github.com/xtermjs/xterm.js/discussions/5299)
+- [Hocuspocus: provider.destroy() reopens connection — Issue #803](https://github.com/ueberdosis/hocuspocus/issues/803)
+- [Liveblocks: Why you can't delete Yjs documents](https://liveblocks.io/docs/guides/why-you-cant-delete-yjs-documents)
+- [Zustand + Next.js hydration — pmndrs/zustand Discussion #1382](https://github.com/pmndrs/zustand/discussions/1382)
+- [Monaco: Diff editor does not dispose correctly — Issue #672](https://github.com/microsoft/monaco-editor/issues/672)
+- [y-monaco: Multiple files pattern — Yjs Community](https://discuss.yjs.dev/t/y-monaco-multiple-files/289)
 
 ---
-
-*Pitfalls research for: iTECify v1.2 — AI Peer Integration*
-*Researched: 2026-03-29*
+*Pitfalls research for: v2.0 UI/UX & Feature Polish milestone — Monaco+Y.js+Hocuspocus+xterm.js collaborative sandbox*
+*Researched: 2026-03-30*

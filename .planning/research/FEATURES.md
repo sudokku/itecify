@@ -1,329 +1,329 @@
-# Feature Landscape: AI Peer Integration (v1.2)
+# Feature Research
 
-**Domain:** AI coding assistant features for real-time collaborative editor
-**Milestone scope:** v1.2 — AI Peer Integration (Dev 3)
-**Researched:** 2026-03-29
-**Overall confidence:** HIGH for streaming/chat patterns (official SDK docs + multiple verified sources); MEDIUM for Y.js server-side peer pattern (official docs verified, but AI-as-peer is niche application); MEDIUM for provider fallback UX (patterns well-documented, specific implementation is context-dependent)
+**Domain:** UI/UX & Feature Polish for a collaborative AI-powered web IDE
+**Milestone:** v2.0 — UI/UX & Feature Polish
+**Researched:** 2026-03-30
+**Confidence:** HIGH for layout/toast/project-management patterns (VS Code official docs + verified implementations); MEDIUM for inline diff (Monaco + y-monaco interaction is niche); MEDIUM for chat history persistence approach (multiple viable patterns, choice depends on consistency preference)
 
 ---
 
-## Milestone Focus
+## Context: What Already Exists
 
-This file covers exclusively the six feature areas being introduced in v1.2. Prior research for the collaborative editor (v1.1) and sandbox (v1.1) remains valid and is not repeated. Dev 3 builds independently on top of two delivered systems:
+Before categorizing features, the current state matters:
 
-**Depends on Dev 1 (feat-collab):** Hocuspocus room on port 3001, Y.Doc initialized with `ai-suggestions` Y.Map, Monaco editor, presence/awareness infrastructure.
-
-**Depends on Dev 2 (feat-sandbox):** Express + Socket.io server on port 3002, `ai:suggest` and `ai:status` socket events defined in `socket-events.ts`.
-
-The six feature categories:
-
-1. AI-as-CRDT-peer: server-side Y.js client writing to `ai-suggestions` Y.Map
-2. Claude API streaming + Ollama fallback provider layer
-3. Suggestion panel UI: accept/edit/reject workflow
-4. Chat sidebar with streaming display
-5. Model selector with provider availability indicators
-6. Standalone HTML test page at `/ai-test`
+- Terminal is in the **right sidebar bottom half**, sharing space with the AI panel (which occupies the top half). This is the primary layout problem.
+- The left sidebar (file tree) has a toggle button in the top bar but **no right-side AI panel toggle** — the right panel is always visible.
+- Chat messages are stored in **Zustand with no persistence** — explicitly disabled because the `persist` middleware caused Next.js 15 App Router hydration errors.
+- AI suggestions stored in `Y.Map("ai-suggestions")` — **accept currently replaces the entire file content** (see `/api/ai/accept`). The AI writes the full rewritten file; accept is a whole-file replacement.
+- `sonner` is already imported in `EditorShell.tsx` (`toast.info`, `toast.success`) — the Toaster provider is **already wired in**.
+- File rename and delete exist in the file tree via context menu — but **not in the dashboard** and not on the project name itself.
+- The dashboard ProjectCard has no action buttons — it is a plain link to the editor.
+- The `sandbox:error` event fires with the message "Execution timed out after 30s" but the container is **not released** after timeout (UAT-4 known bug: `sandbox:status` goes to `idle` but `pool.release()` is never called on timeout path).
 
 ---
 
 ## Feature Landscape
 
-### Category 1: AI-as-CRDT-Peer (AIPeer + PeerManager)
+### Table Stakes (Users Expect These)
 
-The AI connects to the Hocuspocus room as a first-class Y.js peer, not a REST endpoint writing to a database. It reads current file content from `Y.Map("files")`, runs inference, and writes a structured `AISuggestion` object into `Y.Map("ai-suggestions")`. All connected human clients observe the map update in real time via Y.js CRDT sync.
+Features users assume exist in a code editor environment. Missing these makes the product feel unfinished.
 
-#### Table Stakes
+| Feature | Why Expected | Complexity | Notes |
+|---------|--------------|------------|-------|
+| Terminal at bottom (VS Code layout) | Every developer tool since 2015 puts the terminal below the editor, not beside it. Side terminal is disorienting and wastes horizontal space. | MEDIUM | Requires replacing the current fixed flex layout with a vertical `ResizablePanelGroup` (react-resizable-panels, already in shadcn/ui). The xterm.js `FitAddon` + `ResizeObserver` already handles dynamic sizing — the panel just needs to be repositioned. |
+| Resizable terminal/editor split | Users resize constantly. A fixed-height bottom panel is immediately frustrating. | LOW | `ResizableHandle` with `withHandle` from shadcn provides the drag handle. Must wire min/max sizes (terminal min ~100px, editor min ~200px). |
+| Right sidebar (AI panel) toggle | The file tree has a toggle; the AI panel does not. Asymmetry is jarring. Users need the full editor width when writing. | LOW | Mirror the existing `sidebarCollapsed` pattern. Add `aiPanelCollapsed` state. Wire to a button in the top bar (right side). |
+| Toast notifications for user actions | File created/renamed/deleted, link copied, project renamed — all need brief confirmation. Silence after an action creates doubt. | LOW | `sonner` is already imported and used in two places. Extend to cover all mutations systematically. No new dependency needed. |
+| File rename confirmation flow | Right-click rename exists, but the UX is inline input already (via `RenameInput.tsx`). Expected pattern works; just needs to be wired for consistency. | LOW | Already implemented. Ensure it triggers a toast on completion. |
+| File delete with confirmation dialog | Deleting a file is destructive. Users expect a "Are you sure?" confirm, especially for directories. | LOW | A `Dialog` confirmation is already used for directory delete in `FileTree.tsx`. Verify it covers all delete paths and is consistent. |
+| Project rename | Users name projects hastily. Every project management tool allows rename. Missing this forces creating a new project. | MEDIUM | Requires a Prisma `project.update` call. Can be a dashboard-level action (inline edit on card or dialog) and an in-editor action (click the project name in the top bar). |
+| Project delete | Users accumulate test projects. No delete = a cluttered dashboard they cannot manage. | MEDIUM | Requires Prisma `project.delete`. Must cascade-delete associated Y.doc (SQLite Hocuspocus persistence), all containers in the pool for that projectId, and chat history. Requires a confirmation dialog — this is irreversible. |
+| AI chat code blocks with syntax highlighting | AI responses contain code. Rendering it as plain text is unreadable. Every AI chat UI (ChatGPT, Claude.ai, Cursor) renders code blocks with syntax highlighting. | MEDIUM | The chat currently uses `<p className="whitespace-pre-wrap">` for all content. Need to detect markdown code fences and render them with a syntax highlighter (react-syntax-highlighter is already installed for SuggestionPanel). Need streaming-safe rendering — code blocks should render even before the closing fence arrives. |
+| Copy button on code blocks | Standard expectation in any AI chat UI since 2023. Users copy code into the editor. | LOW | Wraps code block component. Use `navigator.clipboard.writeText`. Show "Copied!" confirmation for 2 seconds. No new dependency. |
+| Sandbox timeout error display (UAT-4) | Executing an infinite loop should show a clear red error in the terminal. This is already partially implemented (the error event fires) but the visual display in the terminal is not confirmed working per UAT-4 deferral notes. | LOW | The `sandbox:error` handler in `TerminalPanel.tsx` already writes `\x1b[31mError: ${message}\x1b[0m` in red ANSI. The bug is that the container is **not released** after timeout — `pool.release()` is never called in the timeout branch. Fix is in `sandbox-socket.ts`: add `pool.release(entry.containerId, entry.language)` + `sessions.delete(projectId)` in the timeout handler. |
 
-| Feature | Why Expected | Complexity | Dependency on Existing Work |
-|---------|--------------|------------|----------------------------|
-| Server-side Y.js WebSocket client connecting to Hocuspocus | The AI must participate in the shared document as a peer. Without this, AI suggestions are delivered out-of-band (REST/Socket.io) and not CRDT-merged — breaking the core product promise | HIGH | Requires Hocuspocus room (Dev 1 phase 6) to be running. Uses `y-websocket` `WebsocketProvider` with Node.js `ws` polyfill. The AI peer authenticates with the same JWT mechanism as human clients — requires `AUTH_SECRET` from the shared env. |
-| Writing `AISuggestion` objects to `Y.Map("ai-suggestions")` | This is the delivery mechanism for all suggestions. The Y.Map key is the suggestion ID; the value is the `AISuggestion` struct from `yjs-schema.ts`. Human clients observe the map — no polling required | MEDIUM | Requires the `AISuggestion` schema to be extended: current `yjs-schema.ts` is missing `explanation` and `author` fields noted in PROJECT.md. Contract extension must be agreed before Dev 3 writes to the map. |
-| Lazy per-room peer lifecycle (PeerManager) | A single global AI process is insufficient. Each project room needs its own connected peer that can be spun up on first `ai:suggest` request and torn down on inactivity | MEDIUM | No existing infrastructure — Dev 3 builds this. PeerManager maps `projectId → AIPeer`. Peers connect to `ws://localhost:3001/[projectId]` (Hocuspocus room URL pattern). |
-| AI awareness state (`isAI: true`, name, color) | The presence bar (Dev 1) reads `awareness.getStates()`. The AI peer should appear as a named collaborator with a distinct visual indicator, not as a ghost entry | LOW | Requires Dev 1 awareness implementation to be running. AI peer sets `awareness.setLocalStateField("user", { name: "AI Peer", color: "#a855f7", isAI: true })` after connecting. The `isAI` flag is not in the current `AISuggestion` type — needs schema addition noted in PROJECT.md. |
+### Differentiators (Competitive Advantage)
 
-#### Complexity Pitfalls
-
-- **Y.js server-side connection requires `ws` polyfill.** `WebsocketProvider` in y-websocket uses the browser `WebSocket` global. In Node.js, pass `WebSocketPolyfill: require('ws')` as a constructor option. Missing this silently fails to connect.
-- **Connecting to a Hocuspocus room requires the auth token.** The AI peer must obtain a valid JWT (signed with `AUTH_SECRET`) before connecting. This is the same secret Auth.js uses — Dev 3 needs the secret in the server environment and must sign a service-account JWT (not a user JWT).
-- **Y.js map writes must happen after the provider syncs.** The `synced` event on `WebsocketProvider` signals that the initial document state has been received. Writing to the map before sync means the AI peer may overwrite state from the server. Always await `provider.once("synced", ...)` before writing.
-- **PeerManager must handle Hocuspocus reconnects.** Hocuspocus can restart or disconnect. The `WebsocketProvider` has auto-reconnect built in, but the peer should re-set its awareness state on reconnect (observe the `status` event).
-
----
-
-### Category 2: AI Provider Layer (Claude + Ollama Streaming)
-
-The provider layer abstracts inference calls behind a shared `AsyncGenerator<string>` interface. Claude is the primary provider; Ollama is the local fallback. The system auto-detects availability at request time and falls back silently.
-
-#### Table Stakes
-
-| Feature | Why Expected | Complexity | Dependency on Existing Work |
-|---------|--------------|------------|----------------------------|
-| Claude API streaming via `@anthropic-ai/sdk` | Streaming is the baseline expectation for any LLM interface. A response that waits until completion before rendering feels broken. The Anthropic SDK `messages.stream()` method returns an async iterable of delta events | MEDIUM | None — pure `packages/ai-peer` implementation. The `AIModel` enum in `ai-types.ts` needs `claude-sonnet-4-20250514` added (PROJECT.md contract extension). |
-| Ollama local fallback streaming | Provides inference when Claude API is unavailable (no key, rate limit, network). `ollama` npm package or direct fetch to `http://localhost:11434/api/generate` with `stream: true`. Health check via `GET /api/tags` before attempting | LOW | None — local-only. Availability check is a simple fetch with `AbortController` timeout (2s). If Ollama is unreachable, skip to error state rather than hanging. |
-| AsyncGenerator interface shared by both providers | Both providers must expose the same `AsyncGenerator<string>` signature so the AIPeer class calls one interface regardless of which backend is active. Simplifies provider switching and testing | MEDIUM | None — internal to `packages/ai-peer`. |
-| Prompt templates (generate, fix, explain) | The three prompt types map to distinct use cases. "Generate" = write code from context; "fix" = repair error output from sandbox; "explain" = describe selected code. Each needs a different system prompt and context injection | MEDIUM | "Fix" prompt benefits from sandbox error output (Dev 2's `sandbox:error` Socket.io event). The `AIServiceRequest` in `ai-types.ts` carries `context: string` — the prompt template constructs the system/user messages from this. |
-| Automatic fallback (Claude → Ollama → error) | Users should not see an error when Claude is unavailable if Ollama is running locally. Fallback must be transparent in the UI — the model indicator updates to show which provider is actually serving | MEDIUM | Feeds into ModelSelector (Category 5). The Socket.io `ai:status` event already exists in `socket-events.ts` — extend with fallback state notification. |
-
-#### Differentiators
+Features that elevate iTECify above a basic collaborative editor. These align with the core value proposition of AI as a first-class collaborator.
 
 | Feature | Value Proposition | Complexity | Notes |
 |---------|-------------------|------------|-------|
-| Fix prompt pre-populated from sandbox error output | When a run fails (Dev 2 emits `sandbox:error`), the AI peer can be triggered automatically with the stderr as context. The "fix" prompt is pre-loaded rather than requiring the user to manually copy error text | MEDIUM | Requires Socket.io coordination: Dev 2's `sandbox:error` event on port 3002 triggers `ai:suggest` with the error context. This wiring happens in the Express server, not in the frontend. |
-| Context-aware generation (active file + cursor position) | The suggestion is scoped to `lineStart`/`lineEnd` from `AIServiceRequest` — the AI receives only the relevant code window, not the entire file. Reduces context window consumption and improves suggestion precision | MEDIUM | The `AIServiceRequest` contract already supports this (`file`, `lineStart`, `lineEnd`, `context`). Implemented in the prompt template construction. |
+| Inline diff view for AI suggestions | Cursor and GitHub Copilot show you exactly what the AI changed at the line level. Accept/reject is less scary when you can see the diff. Currently iTECify shows the full rewritten file in a card — users cannot see what changed. | HIGH | This is the hardest feature in the milestone. Monaco has a `DiffEditor` component but it conflicts with the existing `y-monaco` binding — you cannot have both active on the same model. The safe approach: use a **side-by-side or inline overlay diff without mounting a second Monaco instance on the live Y.Text model**. Use `monaco.editor.createDiffEditor` on a temporary unbound model for preview only. Accept/reject then applies changes to the Y.Text via the existing accept/reject API. Per-hunk accept/reject requires computing diff hunks (use `diff` npm package or `jsdiff`) and applying them selectively. |
+| Per-hunk accept/reject | Surgical AI acceptance — accept the function body but reject the import change. This matches Cursor's inline suggestion UX. | HIGH | Depends on the inline diff view being implemented first. Compute diff hunks client-side, render each hunk with individual accept/reject controls. Apply accepted hunks to Y.Text via `Y.Text.applyDelta`. Rejecting means not applying that hunk. |
+| AI code insertion modes (replace / insert at cursor / apply as diff) | Currently the only mode is "replace entire file" (what accept does). Insert at cursor places the code at the Monaco cursor position without replacing anything. Apply as diff shows the diff and lets the user decide. | HIGH | Three distinct behaviors. "Replace file" is the existing path. "Insert at cursor" requires reading Monaco's `editor.getPosition()` and applying a Y.Text delta insert at that offset. "Apply as diff" is the diff view feature above. These modes should be selectable on the suggestion card (radio buttons or dropdown). |
+| Chat history persistence (survives refresh) | In-session chat is lost on every refresh. Cursor and Replit persist chat history per project. For a tool where users return to projects over time, losing context is a workflow problem. | MEDIUM | The `persist` middleware in Zustand is ruled out (caused hydration errors per the v1.2 key decisions). Alternatives: (1) store messages in `Y.Map("chat-history")` on the shared Y.Doc — survives refresh, syncs across collaborators, but adds real-time overhead for historical data; (2) store in PostgreSQL via a new `ChatMessage` model — survives refresh and is the cleanest approach, but requires a server endpoint; (3) localStorage keyed by `projectId` — simple, per-browser, no server round-trip. **Recommended:** localStorage keyed by projectId. Avoids hydration issues, works immediately, can be upgraded to server-side later. Do NOT use the Zustand `persist` middleware — write localStorage directly in the store's `addMessage` action, load on mount with `useEffect`. |
+| In-app zoom control | VS Code has `Ctrl+=/−` zoom. Replit has a zoom control. For a collaborative tool used on monitors of different sizes, a zoom control that scales all text (editor font, terminal font, sidebar text) is a professional touch. | MEDIUM | Do not use `transform: scale()` on the root element — it breaks Monaco's internal hit-testing and xterm.js measurements. The correct approach: maintain a `zoom` state (steps: 0.8, 0.9, 1.0, 1.1, 1.25, 1.5), apply it as a CSS custom property (`--zoom-factor`), and apply it to: (a) Monaco `editor.updateOptions({ fontSize: BASE_FONT_SIZE * zoom })`, (b) xterm Terminal `terminal.options.fontSize = BASE_FONT_SIZE * zoom` + `fitAddon.fit()`, (c) sidebar/panel text via `font-size: calc(0.875rem * var(--zoom-factor))`. Store in localStorage for persistence across sessions. |
+| Better AI chat message UI (typography and bubbles) | The current chat renders user messages in `bg-secondary` and assistant in `bg-card border`. This is functional but not polished. Cursor and Claude.ai have distinct visual treatments for user vs. assistant messages. | LOW | Visual polish only. User messages: right-aligned with a branded background. Assistant messages: left-aligned with avatar indicator. Add timestamps. Add subtle animation on new message arrival. This requires no new dependencies — just CSS and layout changes to `ChatSidebar.tsx`. |
 
-#### Complexity Pitfalls
-
-- **Partial token buffering.** LLM APIs emit incomplete markdown, partial code fences, and cut-off words. The streaming consumer must buffer tokens before writing a final suggestion to the Y.Map. Do not write partial code to `ai-suggestions` on each token — write once when the stream completes.
-- **Context window overflow.** Sending the entire file as context is the easiest implementation but will overflow for large files and degrade suggestion quality. The `lineStart`/`lineEnd` window in `AIServiceRequest` enforces bounded context. Add a hard character limit (e.g., 8000 chars) as a safeguard regardless.
-- **AbortController required for Ollama.** Unlike the Anthropic SDK (which handles timeouts), raw Ollama fetch calls block indefinitely if the server is unresponsive. Wrap every Ollama request in `AbortController` with a 30s timeout matching the sandbox exec timeout.
-- **Rate limit 429s from Claude API should trigger Ollama fallback, not surface as user-visible errors.** The fallback logic must catch 429 and 5xx responses, not just network errors.
-
----
-
-### Category 3: Suggestion Panel UI (Accept / Edit / Reject)
-
-The SuggestionPanel is a React component that observes `Y.Map("ai-suggestions")` and renders one card per pending suggestion. Each card shows the suggested code with syntax highlighting, which file and line range it targets, which model generated it, and three action buttons: accept, edit (opens inline editor), reject.
-
-#### Table Stakes
-
-| Feature | Why Expected | Complexity | Dependency on Existing Work |
-|---------|--------------|------------|----------------------------|
-| Y.Map observer rendering suggestion cards | The panel must react to new suggestions written by the AI peer without polling. `ydoc.getMap("ai-suggestions").observe(event => ...)` fires whenever any peer adds, updates, or deletes a key | MEDIUM | Requires Dev 1's Y.Doc to be initialized with the `ai-suggestions` key. The placeholder AI panel slot in the editor layout (Dev 1 phase 7) is the mounting point. |
-| Accept action: applies code to Y.Text file | "Accept" means the suggested code replaces the targeted line range in `Y.Map("files").get(suggestion.file)` — the same Y.Text that Monaco is editing. The acceptance is a Y.js transaction, so all peers see the code applied instantly | HIGH | Requires Dev 1's Monaco + Y.js file binding to be in place. This is the highest-complexity interaction because it bridges two Y.js structures: the suggestion map and the file text. The operation is: get Y.Text for the file, apply `yText.delete(offset, length); yText.insert(offset, newCode)` within `ydoc.transact()`. |
-| Reject action: removes suggestion from Y.Map | "Reject" deletes the suggestion entry from `Y.Map("ai-suggestions")`. Simple — one `map.delete(id)` call. All peers' panels update immediately | LOW | No external dependency beyond Y.Map write access. |
-| Status update on accept/reject | The `AISuggestion.status` field tracks `'pending' | 'accepted' | 'rejected'`. On accept/reject, update the status field before deleting (for audit trail if needed in later milestones) | LOW | Requires the current `AISuggestion` schema. No new dependencies. |
-| Syntax-highlighted code preview | The suggestion card must show a readable code preview, not a raw string. Use Monaco's `editor.colorize()` static API or a lightweight library (e.g., `highlight.js` or Shiki) — no full Monaco editor instance needed | MEDIUM | Monaco is already loaded on the page (Dev 1). Use the `monaco.editor.colorize()` API to produce highlighted HTML without mounting a new editor instance. |
-
-#### Differentiators
-
-| Feature | Value Proposition | Complexity | Notes |
-|---------|-------------------|------------|-------|
-| Edit action: inline code editor before accepting | Instead of accepting verbatim, the user can modify the suggestion in a small inline editor before applying it. This is the "edit" state — the card switches from a static preview to an editable Monaco instance | HIGH | Spawns a minimal Monaco editor instance inside the card with the suggestion code pre-loaded. On "Apply" it commits the edited version to the Y.Text file. Complexity: lifecycle management of the inline editor (mount/unmount), keyboard shortcuts (Cmd+Enter to apply, Esc to cancel). |
-| Suggestion attribution (model + author) | Each card shows which model generated it and at what time. This helps users calibrate trust — "Claude suggested this" vs "Ollama suggested this" | LOW | Requires `author` and model fields in `AISuggestion` (contract extension noted in PROJECT.md). Pure display — no logic complexity. |
-| Broadcast awareness when AI is "thinking" | The AI peer sets `awareness.setLocalStateField("isThinking", true)` while inference runs. Human clients can show a "AI is thinking..." indicator in the presence bar | LOW | Awareness is already established (Dev 1). Purely additive state field. |
-
-#### Anti-Features (Do Not Build in v1.2 M1)
+### Anti-Features (Commonly Requested, Often Problematic)
 
 | Feature | Why Requested | Why Problematic | Alternative |
 |---------|---------------|-----------------|-------------|
-| Inline diff view (red/green hunks like Cursor/Copilot) | Inline diff is the SOTA pattern for accept/reject (Cursor, GitHub Copilot Edits, VS Code) | Requires Monaco diff editor instance and mapping suggestion line ranges to editor decorations. The Monaco diff editor is a separate component from the standard editor — adding it without breaking the existing Y.js Monaco binding is a non-trivial integration. Estimated 2–3x complexity increase over a card-based panel | Use a card-based panel with a static code preview for M1. Inline diff is a strong v2 target once the acceptance mechanism is proven stable. |
-| Per-hunk accept/reject (partial suggestion acceptance) | Users want to cherry-pick lines from a suggestion | Requires parsing the suggestion into diff hunks, tracking which hunks are selected, and applying only selected ranges to the Y.Text. Multiply the complexity of the full acceptance operation by N hunks | Full accept or full reject only in M1. Partial acceptance is v2+. |
-| Suggestion history / undo trail | Users want to undo an accepted suggestion | Y.js has built-in `UndoManager` per Y.Text, so accepted changes are already undoable via Ctrl+Z in Monaco. A separate history UI adds no unique value in M1 | Rely on Y.js UndoManager. Surface "accepted change is undoable" in onboarding. |
-| Multiple simultaneous AI suggestions across files | A batch suggestion mode covering several files at once | Writing to multiple Y.Texts in one transaction requires careful ordering and the Y.Map display becomes a multi-item queue. Interaction model becomes complex (which suggestion do you act on first?) | One suggestion at a time per trigger. Queue is implicit — new suggestions appear as cards. Batch mode is v2+. |
-
----
-
-### Category 4: Chat Sidebar with Streaming Display
-
-The ChatSidebar is a persistent panel where users send freeform messages to the AI. Responses stream token-by-token. The chat history is local to the session (not persisted to Y.Doc or PostgreSQL in M1 — see anti-features below). State is managed by Zustand.
-
-#### Table Stakes
-
-| Feature | Why Expected | Complexity | Dependency on Existing Work |
-|---------|--------------|------------|----------------------------|
-| Message send → streaming response display | Streaming is the baseline expectation. Waiting for a full response before rendering feels broken. Users have been trained by ChatGPT/Claude.ai to expect token-by-token display | MEDIUM | Requires port 3002 Socket.io connection (Dev 2). The `ai:status` event sequence (`thinking → streaming → done`) is defined in `socket-events.ts`. Dev 3 adds streaming token events to the socket contract. |
-| Abort/cancel streaming response | Users need to stop a generation mid-stream. Missing this is a visible gap — users feel trapped when the AI generates a long irrelevant response | LOW | `AbortController` on the server side cancels the Anthropic stream. Socket.io emits a cancel event from client → server. The Anthropic SDK `stream.controller.abort()` terminates the async generator. |
-| Zustand store for chat history (messages array) | Chat state must survive panel close/reopen without resetting. Zustand provides a simple client-side store without boilerplate. The store shape: `{ messages: Message[], isStreaming: boolean, streamingContent: string }` | LOW | No external dependency — pure frontend state. Zustand is already in the dependency list as the intended state manager. |
-| Code block rendering in chat responses | AI responses contain fenced code blocks. Rendering them as plain text is unacceptable. Use a Markdown renderer with syntax highlighting (e.g., `react-markdown` + `rehype-highlight` or the Monaco colorize API) | MEDIUM | Monaco is already loaded. `react-markdown` + a highlight plugin is the standard pattern. Partial code block buffering is required — do not render a closing fence before it arrives (incomplete ``` causes layout thrash). |
-| Auto-scroll to latest message | The chat view must scroll to the bottom as tokens stream in. Naive implementation re-scrolls on every render, causing jank. Use `useRef` on the scroll container and only scroll when near the bottom or when a new user message is sent | LOW | Pure React pattern. No external dependency. |
-
-#### Differentiators
-
-| Feature | Value Proposition | Complexity | Notes |
-|---------|-------------------|------------|-------|
-| Active file context injected into chat system prompt | The AI receives the currently open file's content as background context for chat messages. "Explain this" or "What's wrong here?" queries become more accurate without requiring the user to paste code | MEDIUM | Reads `Y.Map("files").get(activeFile)` from the shared Y.Doc and injects it as a system prompt prefix. Requires the active file path to be accessible from the chat sidebar — either passed as a prop or read from a shared Zustand store. |
-| "Ask about selection" action in Monaco context menu | Right-clicking selected code adds an option to send it directly to chat. Reduces friction for the most common ask-about-code workflow | MEDIUM | Monaco context menu extension: `editor.addAction({ id: "ask-ai", label: "Ask AI about selection", contextMenuGroupId: "ai", ... })`. Reads `editor.getSelection()` and emits to chat store. Requires the editor instance to be accessible from a context that also has the chat store. |
-
-#### Anti-Features (Do Not Build in v1.2 M1)
-
-| Feature | Why Requested | Why Problematic | Alternative |
-|---------|---------------|-----------------|-------------|
-| Persistent chat history (Y.Doc or PostgreSQL) | Users want chat to survive page refresh | Persisting chat to Y.Doc adds unbounded growth to the shared document — every message from every user accumulates forever. Persisting to PostgreSQL requires a new schema migration, API route, and loading state. Neither is justified for M1 when the collaboration value comes from suggestions, not chat history | Session-scoped Zustand store. History resets on page reload. Persistence is v2+. |
-| Inline code application from chat responses | Users want to click "Apply" on code blocks in chat responses and have them applied to the editor | Bridges the chat sidebar with the Y.Text file layer — same complexity as the suggestion accept interaction, but without the structured suggestion format (no `lineStart`/`lineEnd`) to target the right location | Use the suggestion panel for structured code changes. Chat is for explanation and freeform queries only in M1. |
-| Multi-turn conversation memory beyond the current session | Users want the AI to remember previous sessions | Requires session storage, a summarization step, and context injection on reconnect. Not a Day 1 feature for any AI coding tool | In-session multi-turn context is supported (messages array is injected into the prompt). Cross-session memory is v2+. |
-| Voice input | Some AI tools support speech-to-text | No existing infrastructure; adds a media permissions flow; niche use case for a developer coding tool | Text-only input in M1. |
-
----
-
-### Category 5: Model Selector with Provider Availability Indicators
-
-The ModelSelector is a dropdown/combobox component that lets users choose between available AI models. It displays a status badge per provider (available / unavailable / fallback-active). Availability is checked by polling a server health endpoint.
-
-#### Table Stakes
-
-| Feature | Why Expected | Complexity | Dependency on Existing Work |
-|---------|--------------|------------|----------------------------|
-| Dropdown/combobox listing available models | Users need to see which models exist and select one. Standard in every multi-provider AI tool. Models: `claude-3-5-sonnet`, `claude-3-haiku`, `ollama-local` (from `ai-types.ts`), plus the new `claude-sonnet-4-20250514` | LOW | shadcn/ui `Select` or `Command` (combobox) component. Already initialized in the project. No backend dependency — model list is static from the `AIModel` type. |
-| Provider status badge (available / unavailable / fallback) | Users need to understand why a model might not be responding. The `AIProviderStatus` type in `ai-types.ts` already defines the three states. A coloured dot or badge next to each model conveys status at a glance | LOW | Pure display component using the existing `AIProviderStatus` type. Badge colors: green = available, yellow = fallback, red = unavailable. |
-| Server-side availability check endpoint (`GET /api/ai/status`) | The frontend polls a server endpoint that checks Claude API reachability and Ollama `GET /api/tags` in parallel. Returns `{ claude: AIProviderStatus, ollama: AIProviderStatus }` | MEDIUM | Requires a new Express route on port 3002 (Dev 2 delivered the Express server). Dev 3 adds the `/api/ai/status` route. Claude availability: attempt a minimal API call with a 3s timeout. Ollama availability: `GET http://localhost:11434/api/tags` with a 2s timeout. |
-| Polling interval for availability refresh | Status can change (API key expires, Ollama process restarts). A 30s polling interval via `setInterval` or `useEffect` with a cleanup keeps the indicators fresh without hammering the server | LOW | Standard `useEffect` + `fetch` pattern. Poll every 30s. Clear interval on component unmount. No library needed. |
-| Persist selected model to Zustand store | The selected model must be accessible to the chat sidebar and suggestion trigger without prop drilling | LOW | Same Zustand store as chat state. Add `selectedModel: AIModel` and `setModel(model: AIModel)` to the store. |
-
-#### Differentiators
-
-| Feature | Value Proposition | Complexity | Notes |
-|---------|-------------------|------------|-------|
-| Automatic model downgrade notification | When Claude becomes unavailable mid-session and the system falls back to Ollama, show a transient toast: "Switched to Ollama — Claude API unavailable". Users understand why response quality might differ | LOW | Toast from shadcn/ui `sonner` (already in the project as a shadcn component). Triggered by comparing previous and current provider status after a poll. |
-| Latency indicator (response time badge) | Show approximate response time per model based on previous requests. Helps users choose between speed (Ollama local, no network) and quality (Claude API) | MEDIUM | Track time-to-first-token per provider in the Zustand store. Display as "~Xms" badge next to provider name. Requires timing instrumentation in the streaming consumer. |
-
-#### Anti-Features (Do Not Build in v1.2 M1)
-
-| Feature | Why Requested | Why Problematic | Alternative |
-|---------|---------------|-----------------|-------------|
-| Real-time provider availability via WebSocket push | Avoids polling delay when a provider goes down | Requires a server-side health monitoring loop that pushes events over the existing Socket.io connection. Adds state management complexity and a new event type to the socket contract | 30s polling is imperceptible latency for a status indicator. Push-based availability is v2+. |
-| API key configuration UI in the app | Users want to enter their Anthropic API key in the browser | Storing API keys in frontend state or localStorage is a security anti-pattern. Keys must live in the server `.env` | Document env configuration in CLAUDE.md. No in-app key management in M1. |
-| Support for additional providers (OpenAI, Gemini, Cohere) | Users want model diversity | Each provider needs a streaming adapter and availability check. The `AIModel` type in `ai-types.ts` is the authoritative list — adding providers requires a contract extension and team sign-off | Claude + Ollama covers the production + local development use cases. Multi-provider is v2+ with a proper provider plugin system. |
-
----
-
-### Category 6: Standalone Test Page (`/ai-test`)
-
-A single HTML file served by Express at `/ai-test` that allows Dev 3 to test all AI features without requiring Next.js, React build pipeline, Monaco editor, or Hocuspocus. Mirrors the `/sandbox-test` pattern delivered by Dev 2 (phase 14).
-
-#### Table Stakes
-
-| Feature | Why Expected | Complexity | Dependency on Existing Work |
-|---------|--------------|------------|----------------------------|
-| No-auth, no-Monaco, no-React HTML page | Isolates the AI pipeline from all other systems. Critical for debugging: if suggestions don't appear, is it the Y.js peer? The provider? The UI observer? The test page removes the UI layer from the equation | LOW | Pattern directly mirrors Dev 2's `/sandbox-test` page. The Express server on port 3002 serves a static HTML file from a route handler. No build step. |
-| Trigger `ai:suggest` via button + display Y.Map state | A form with project ID and context inputs. "Suggest" button emits the Socket.io event. Below it, a live display of the current `ai-suggestions` Y.Map content (raw JSON dump) updates as the AI peer writes | MEDIUM | Requires Socket.io client CDN import in the HTML file. Also requires a lightweight Y.js WebSocket client (y-websocket UMD build) to observe the Y.Map directly in the browser without React. |
-| Display `ai:status` event stream | Show the status sequence (`thinking → streaming → done`) as a live log, verifying the Socket.io event pipeline | LOW | Simple Socket.io `on("ai:status", ...)` listener appending to a `<pre>` element. |
-| Provider status display | Show which provider is active (Claude or Ollama) by calling the `/api/ai/status` endpoint | LOW | Plain `fetch("/api/ai/status")` call on page load and after each suggestion trigger. |
+| Zustand `persist` middleware for chat history | Simplest way to persist Zustand state | Causes hydration errors in Next.js 15 App Router. Already validated as broken in v1.2. The `persist` middleware tries to read from localStorage during SSR and causes a mismatch between server and client render. | Write to localStorage directly in store actions; read on mount in a `useEffect`. |
+| Monaco `DiffEditor` mounted on live Y.Text model | Natural choice for showing AI diffs — Monaco has a built-in diff editor | y-monaco binding owns the model. Mounting a second editor (DiffEditor) on the same Y.Text model will cause conflicting edit operations — both editors will fight over the content. This can corrupt the Y.Doc CRDT state. | Create a temporary unbound Monaco model for the "original" content. Use DiffEditor with that temporary model as original and the live model as modified, but in read-only mode for the diff view. Accept writes through the normal Y.Text API. |
+| `transform: scale()` root zoom | Simple one-liner that scales everything visually | Breaks Monaco's internal coordinate system (hit testing for cursor placement, selection) and xterm.js's cell measurement (FitAddon calculates wrong terminal dimensions). Both editors use absolute pixel measurements internally. | Zoom each component independently: Monaco via `editor.updateOptions({ fontSize })`, xterm via `terminal.options.fontSize` + `fitAddon.fit()`, UI text via CSS custom property. |
+| Soft delete for projects | Prevents accidental loss, easier to recover | Adds complexity (filter all queries, add `deletedAt` to schema, add a "trash" UI). For a v2 polish milestone, this is over-engineering — users expect the delete to be permanent with a confirmation dialog. | Show a confirmation dialog before delete. Make the delete hard. No soft delete for now. |
+| Real-time chat broadcast to collaborators | Other users could see the AI chat in real time | Chat is currently per-user (stored in Zustand). Broadcasting it via Y.Doc would make everyone see everyone else's AI queries, which may not be desired. Adds significant complexity to the chat model. | Store chat in localStorage (per user, per project). If collaborative chat is later desired, it becomes a deliberate feature decision, not a side effect of persistence. |
 
 ---
 
 ## Feature Dependencies
 
 ```
-[AIPeer — Y.js WebSocket client]
-    └──requires──> [Hocuspocus room (Dev 1 phase 6)]
-    └──requires──> [ai-suggestions Y.Map initialized in Y.Doc (Dev 1 phase 6)]
-    └──requires──> [AUTH_SECRET in server environment for JWT signing]
-    └──requires──> [AISuggestion schema extended with explanation + author (contract)]
-    └──produces──> [AISuggestion entries visible to all human clients in real time]
+[Terminal at bottom]
+    └──requires──> [ResizablePanelGroup replacing flex layout]
+                       └──depends on──> [react-resizable-panels (shadcn resizable already available)]
 
-[PeerManager — per-room AIPeer lifecycle]
-    └──requires──> [AIPeer class]
-    └──requires──> [Socket.io ai:suggest event (Dev 2 phase 12 socket contract)]
-    └──triggered by──> [Socket.io ai:suggest emission from frontend]
+[Inline diff view]
+    └──requires──> [Diff computation (jsdiff or similar)]
+    └──requires──> [Temporary unbound Monaco model for original content]
+    └──enables──> [Per-hunk accept/reject]
+    └──enables──> [AI insertion mode: apply as diff]
 
-[Claude Provider]
-    └──requires──> [ANTHROPIC_API_KEY in server environment]
-    └──requires──> [AIModel extended with claude-sonnet-4-20250514 (contract)]
-    └──exposes──> [AsyncGenerator<string> streaming interface]
+[Per-hunk accept/reject]
+    └──requires──> [Inline diff view]
+    └──requires──> [Y.Text delta application knowledge (not trivial)]
 
-[Ollama Provider]
-    └──requires──> [Ollama process running at localhost:11434]
-    └──health-checked via──> [GET http://localhost:11434/api/tags (2s timeout)]
-    └──exposes──> [AsyncGenerator<string> streaming interface]
+[AI code insertion modes]
+    └──requires──> [Inline diff view] (for "apply as diff" mode)
+    └──requires──> [Monaco cursor position API] (for "insert at cursor" mode)
+    └──"replace file" mode already works via existing /api/ai/accept endpoint
 
-[Provider Fallback Logic]
-    └──requires──> [Claude Provider + Ollama Provider]
-    └──notifies──> [Socket.io ai:status event (fallback state)]
-    └──feeds──> [ModelSelector status badge]
+[Chat history persistence]
+    └──independent──> (no other feature depends on it)
+    └──enhances──> [Better chat UI] (history visible with better rendering)
 
-[SuggestionPanel]
-    └──requires──> [ai-suggestions Y.Map via HocuspocusProvider (Dev 1)]
-    └──requires──> [Placeholder AI panel slot in editor layout (Dev 1 phase 7)]
-    └──accept action requires──> [Y.Text for target file via Y.Map("files") (Dev 1)]
-    └──accept action must use──> [ydoc.transact() for atomic write]
+[Better chat UI / code blocks]
+    └──enhances──> [Chat history persistence] (more history → more code blocks)
+    └──independent from all layout changes]
 
-[ChatSidebar]
-    └──requires──> [Socket.io connection to port 3002 (Dev 2)]
-    └──requires──> [ai:status Socket.io event (defined in socket-events.ts)]
-    └──state managed by──> [Zustand store (shared with ModelSelector)]
-    └──active file context from──> [Y.Map("files") active file (Dev 1)]
+[Project rename + delete]
+    └──requires──> [Server action or API endpoint + Prisma schema update]
+    └──project delete requires──> [Cascade cleanup: Y.doc SQLite, container pool, chat history]
 
-[ModelSelector]
-    └──requires──> [GET /api/ai/status route (Dev 3 adds to Express server)]
-    └──state managed by──> [Zustand store (shared with ChatSidebar)]
-    └──feeds──> [provider selection into PeerManager request]
+[In-app zoom]
+    └──independent from all other features]
+    └──conflicts with──> [transform: scale() approach] (breaks Monaco + xterm)
 
-[/ai-test standalone page]
-    └──requires──> [Express server on port 3002 (Dev 2)]
-    └──requires──> [Socket.io events wired (PeerManager + providers)]
-    └──requires──> [y-websocket UMD build accessible via CDN or static serve]
-    └──no dependency on──> [Next.js, React, Monaco, Hocuspocus direct client]
+[Right sidebar toggle]
+    └──enables──> [Terminal at bottom] (with sidebar hidden, terminal gets full width at bottom)
+    └──independent implementation from terminal relayout]
+
+[UAT-4 timeout fix]
+    └──independent from UI features]
+    └──fix location: sandbox-socket.ts timeout handler]
+    └──fix: add pool.release() + sessions.delete() in the setTimeout callback]
 ```
 
-### Critical Dependency Notes
+### Dependency Notes
 
-- **Schema contract extension is a blocking dependency.** `AISuggestion` in `yjs-schema.ts` needs `explanation` and `author` fields. `AIModel` in `ai-types.ts` needs `claude-sonnet-4-20250514`. The AI peer cannot write valid objects to the Y.Map until this is done and agreed on. This must be resolved before any other Dev 3 phase begins.
-- **The suggestion accept action is the highest-risk integration point.** It writes to both `Y.Map("ai-suggestions")` (delete key) and `Y.Map("files")` (modify Y.Text) in the same transaction. If the Y.Text position calculation is wrong (e.g., line start offset off by one), the code is inserted at the wrong position for all peers. This requires careful line-offset-to-character-offset conversion using the Y.Text content.
-- **PeerManager connects to Hocuspocus at `ws://localhost:3001/[projectId]`.** The Hocuspocus room URL must match exactly — Dev 1 sets the room name equal to the `projectId`. If the format changes, the AI peer connects to a different room.
-- **Port 3001 is exclusively Hocuspocus.** The AI peer's Y.js WebSocket connection goes to port 3001. All Socket.io AI events go to port 3002. Dev 3 must not conflate these. The AI peer process lives in `packages/ai-peer` and connects to both ports for different purposes.
-- **The Zustand store must be initialized before the editor mounts.** If `ModelSelector` and `ChatSidebar` share a Zustand store, the store must be created at the app level, not inside either component, to avoid initialization race conditions.
+- **Inline diff requires careful Monaco model management:** The live Y.Text-bound model must never be the "original" in a DiffEditor. Only the "modified" slot can use the live model, and only in display/read-only mode. Accept must bypass the diff editor and go through the Y.Text API directly.
 
----
+- **Terminal at bottom is a layout restructure, not a component change:** `TerminalPanel.tsx` itself does not need to change. The change is in `EditorShell.tsx` — replacing the `flex` layout with `ResizablePanelGroup`. The `ResizeObserver` inside `TerminalPanel.tsx` will automatically respond to the new container size.
 
-## MVP Definition for v1.2
+- **Project delete requires cascade order:** (1) Release any active container for this projectId from the pool, (2) delete the Y.doc from Hocuspocus SQLite (or at minimum, disconnect all providers for this room), (3) delete ChatMessages from PostgreSQL (once persistence is added), (4) delete the Project row from PostgreSQL. If done out of order, orphaned containers or Y.doc state will accumulate.
 
-### Build in This Milestone (M1 Core)
+- **Chat persistence must come before code blocks for full value:** Code blocks in AI responses are only meaningful to re-read if the history survives. Implement persistence before polishing the rendering, or the improved rendering only applies to the current session.
 
-Minimum set needed to validate the AI-as-peer concept end-to-end.
-
-- [ ] `packages/ai-peer`: `AIPeer` class connecting to Hocuspocus room via y-websocket with `ws` polyfill, authenticated with service-account JWT
-- [ ] `packages/ai-peer`: `PeerManager` mapping `projectId → AIPeer`, lazy init on first `ai:suggest` event
-- [ ] `packages/ai-peer`: Claude streaming provider (`AsyncGenerator<string>`) using `@anthropic-ai/sdk`
-- [ ] `packages/ai-peer`: Ollama streaming provider (`AsyncGenerator<string>`) using raw fetch to `localhost:11434`
-- [ ] `packages/ai-peer`: Fallback logic (Claude → Ollama → error) with availability pre-check
-- [ ] `packages/ai-peer`: Three prompt templates (generate, fix, explain) with bounded context window (8000 char max)
-- [ ] Express route `POST /api/ai/suggest` (triggers PeerManager) and `GET /api/ai/status` (provider health)
-- [ ] Socket.io events wired: `ai:suggest` triggers PeerManager; `ai:status` broadcasts status
-- [ ] `SuggestionPanel` React component observing `ai-suggestions` Y.Map, rendering cards with accept/reject
-- [ ] Accept action: Y.js transaction writing suggestion code to Y.Text at target line range
-- [ ] Reject action: delete key from `ai-suggestions` Y.Map
-- [ ] Syntax-highlighted code preview in suggestion cards (Monaco `colorize` API or `highlight.js`)
-- [ ] `ChatSidebar` React component with Zustand store, streaming token display, abort button
-- [ ] `ModelSelector` React component with status badges, 30s availability polling
-- [ ] `/ai-test` standalone HTML page: trigger `ai:suggest`, observe Y.Map output, display `ai:status` log
-- [ ] Schema contract extensions: `AISuggestion.explanation`, `AISuggestion.author`, `AIModel` with `claude-sonnet-4-20250514`
-
-### Defer to M2 / v2+
-
-- [ ] Inline diff view (red/green hunks) — high complexity, v2+
-- [ ] Per-hunk accept/reject — requires diff parsing, v2+
-- [ ] Chat history persistence (Y.Doc or PostgreSQL) — v2+
-- [ ] Inline code application from chat — v2+
-- [ ] AI context menu in Monaco ("Ask AI about selection") — nice to have, add if time allows in M1
-- [ ] Fix prompt auto-trigger from sandbox error — wiring complexity, M2 after integration proven
-- [ ] Multi-provider support (OpenAI, Gemini) — v2+ with plugin architecture
-- [ ] Push-based provider availability (vs polling) — v2+
-- [ ] Voice input — v2+
+- **Zoom is independent but order matters for terminal:** If zoom is implemented before terminal relayout, the xterm `fitAddon.fit()` call that the zoom triggers will re-calculate based on the current (side) container size. After terminal relayout, the container changes. Ensure `fitAddon.fit()` is called after both zoom changes AND layout changes.
 
 ---
 
-## Complexity Summary (for Phase Scoping)
+## MVP Definition
 
-| Feature Category | Complexity | Key Risk |
-|-----------------|------------|---------|
-| AI-as-CRDT-peer (AIPeer + PeerManager) | HIGH | Y.js sync timing; JWT for service account; reconnect handling |
-| Provider layer (Claude + Ollama + fallback) | MEDIUM | Token buffering; AbortController; context window limits |
-| Suggestion accept action (Y.Text write) | HIGH | Line-offset-to-char-offset mapping; atomic Y.js transaction across two structures |
-| Suggestion panel UI (observe + render cards) | MEDIUM | Y.Map observer pattern; Monaco colorize API |
-| Chat sidebar (streaming display + Zustand) | MEDIUM | Partial markdown buffering; abort on unmount; functional setState in async callbacks |
-| Model selector (health polling + badges) | LOW | Standard polling pattern; shadcn/ui components already available |
-| Standalone test page | LOW | UMD builds; no React — same pattern as Dev 2's sandbox-test |
+### Launch With (v2.0 — this milestone)
+
+The non-negotiable items that move the product from "functional but rough" to "production-ready":
+
+- [ ] Terminal at bottom with resizable drag handle — removes the biggest layout complaint
+- [ ] Right sidebar (AI panel) toggle — completes the sidebar symmetry
+- [ ] Toast notifications for all mutations — file operations, project operations, link copy
+- [ ] AI chat code blocks with syntax highlighting and copy button — AI responses are unreadable without this
+- [ ] Better chat message bubble UI — visual polish that matches the AI-first product positioning
+- [ ] Project rename from dashboard — table stakes for any project management
+- [ ] Project delete with confirmation — required for dashboard housekeeping
+- [ ] UAT-4 fix: sandbox timeout red error + container release — known bug from v1.1, must not ship to v2.0 still broken
+
+### Add After Core Layout Is Stable (v2.0 or v2.1)
+
+- [ ] Chat history persistence via localStorage — requires layout to be stable first (hydration concerns are layout-adjacent)
+- [ ] In-app zoom control — polish feature, implement after layout restructure settles
+- [ ] AI insertion modes: replace / insert at cursor — builds on existing accept path, easier once layout is stable
+- [ ] File rename / delete toast confirmation — low effort, add alongside project management
+
+### Defer to v2.1+ (High Complexity, High Value)
+
+- [ ] Inline diff view — HIGH complexity due to y-monaco conflict. Requires careful implementation and dedicated research phase
+- [ ] Per-hunk accept/reject — depends on inline diff view
+- [ ] Apply as diff insertion mode — depends on inline diff view
+
+---
+
+## Feature Prioritization Matrix
+
+| Feature | User Value | Implementation Cost | Priority |
+|---------|------------|---------------------|----------|
+| Terminal at bottom | HIGH | MEDIUM | P1 |
+| Right sidebar toggle | HIGH | LOW | P1 |
+| Toast notifications (systematic) | MEDIUM | LOW | P1 |
+| AI chat code blocks + copy button | HIGH | MEDIUM | P1 |
+| Project rename | HIGH | MEDIUM | P1 |
+| Project delete | HIGH | MEDIUM | P1 |
+| UAT-4 fix (container release + red error) | HIGH | LOW | P1 |
+| Better chat bubble UI | MEDIUM | LOW | P2 |
+| Chat history persistence | MEDIUM | MEDIUM | P2 |
+| In-app zoom | MEDIUM | MEDIUM | P2 |
+| AI insertion modes (replace/insert/diff) | HIGH | HIGH | P2 |
+| File rename/delete toast | LOW | LOW | P2 |
+| Inline diff view | HIGH | HIGH | P3 |
+| Per-hunk accept/reject | HIGH | HIGH | P3 |
+
+**Priority key:**
+- P1: Must ship in v2.0
+- P2: Should ship in v2.0 if time permits, otherwise v2.1
+- P3: Future milestone — requires dedicated research and planning
+
+---
+
+## Competitor Feature Analysis
+
+| Feature | VS Code | Cursor | Replit | Our Approach |
+|---------|---------|--------|--------|--------------|
+| Terminal position | Bottom panel, resizable via drag handle at top edge | Bottom panel (identical to VS Code) | Bottom panel with toggle button | Move to bottom with shadcn ResizableHandle |
+| Sidebar toggle | Ctrl+B toggles left sidebar; secondary sidebar toggle is separate | Same as VS Code | Toggle buttons visible in toolbar | Buttons in top bar (already have left toggle, add right) |
+| AI code blocks | N/A (extension-dependent) | Syntax highlighted with copy button, file path in header | Plain text in chat | react-syntax-highlighter (already installed) with copy button |
+| AI diff view | GitHub Copilot shows inline diffs | Inline diff with accept/reject per hunk; "Apply" model handles integration | Not prominent in Replit chat | Whole-file diff first (DiffEditor), per-hunk deferred |
+| Chat history | Per-workspace SQLite (Copilot) | Persisted per project in VS Code workspace state | Session-based with multi-session management | localStorage keyed by projectId |
+| Project management | Rename/delete via OS file system | Same | Rename/delete in dashboard with confirmation | Dialog for rename, confirmation dialog for delete |
+| Zoom | Ctrl+= / Ctrl+- / Ctrl+scroll; scales editor + UI | Same | Slider in settings | Per-component zoom via CSS custom property + Monaco/xterm API |
+| Toast notifications | Native VS Code notifications (bottom-right toast) | Same | Toast at top of screen | sonner (already wired), bottom-right |
+
+---
+
+## Concrete Behavior Specifications
+
+These describe the exact expected behavior, concrete enough to write requirements from.
+
+### Terminal at Bottom
+
+- The editor area splits horizontally: editor above, terminal below, draggable handle between them.
+- Default split: editor 70%, terminal 30% of the content area height.
+- Minimum terminal height: 80px (enough to see 3-4 lines). Maximum: 80% of content area.
+- The right AI panel remains on the right side (full height, not split by the terminal).
+- Layout: `[Left sidebar] | [ResizablePanelGroup vertical: [Editor top] [Handle] [Terminal bottom]] | [AI panel right]`
+- The drag handle shows a visible grip (shadcn `withHandle`).
+- Terminal height persists in localStorage across sessions.
+
+### Sidebar Toggles
+
+- Left toggle (file tree): already exists. Ensure it emits `toast.info("File tree hidden")` / `toast.info("File tree shown")` — actually, **no** — toggles should NOT toast. They are visual state changes the user can see immediately. No toast needed.
+- Right toggle (AI panel): add a `ChevronLeft`/`ChevronRight` button to the top-right of the top bar. When collapsed, the full editor width is available. Transition: `transition-all duration-200 ease-in-out`, mirroring the left sidebar.
+- State persists for the session (no need for localStorage on sidebar visibility).
+
+### In-App Zoom
+
+- Zoom levels: 80%, 90%, 100% (default), 110%, 125%, 150%.
+- Controls: `+` and `−` buttons in the top bar, or keyboard shortcut `Ctrl+=` / `Ctrl+-`.
+- Current zoom level shown as a label (e.g., "100%") between the buttons.
+- Effect: Monaco `editor.updateOptions({ fontSize })`, xterm `terminal.options.fontSize` + `fitAddon.fit()`, UI text via `--zoom: <factor>` CSS custom property applied to the root `div` of `EditorShell`.
+- Persists in localStorage under key `itecify:zoom`.
+
+### AI Chat Code Blocks
+
+- Detect markdown code fences in message content (``` ``` with optional language identifier).
+- Render code blocks with `react-syntax-highlighter` (vscDarkPlus theme, already used in `SuggestionPanel.tsx`) inside the message bubble.
+- Show a "Copy" button (clipboard icon) at the top-right of each code block.
+- On copy: button label changes to "Copied!" for 1.5 seconds, then reverts. No toast for this — the inline feedback is sufficient.
+- Streaming messages: render partial code blocks during streaming. If a code fence is open but not yet closed, render what's available as plain code without the fence syntax.
+- Non-code content in messages: paragraphs with `whitespace-pre-wrap`, `break-words`.
+
+### AI Code Insertion Modes
+
+The suggestion card in `SuggestionPanel.tsx` gains a mode selector when a suggestion is in `done` or `pending` status:
+
+- **Replace file** (current behavior): calls `POST /api/ai/accept` which calls `AIPeer.applyAccept()`. The AIPeer replaces the entire Y.Text content.
+- **Insert at cursor**: does NOT call the server accept endpoint. Instead, reads `monacoEditor.getPosition()` for the active file, converts cursor position to a character offset in the Y.Text, and inserts the suggestion's code at that position via `yText.insert(offset, code)`. Marks the suggestion as `accepted` via `POST /api/ai/accept` (or a new endpoint).
+- **Apply as diff**: opens the diff view for this suggestion (see inline diff section). Deferred to v2.1.
+
+The default mode is "Replace file" (backward compatible).
+
+### Chat History Persistence
+
+- On `addMessage`: after adding to Zustand state, write the full `chatMessages` array to `localStorage` under key `itecify:chat:${projectId}`.
+- On mount (in `ChatSidebar.tsx`): in a `useEffect` with `[projectId]` dependency, read from localStorage and hydrate the store via a new `loadMessages(projectId, messages)` action. Do this client-side only (never during SSR). This avoids the hydration error that Zustand `persist` caused.
+- Maximum stored messages: 100 per project (trim oldest when exceeded).
+- Messages stored: role, content, status, timestamp. Do not store `suggestionId` — it becomes stale after page reload.
+
+### Project Rename
+
+- Dashboard: each `ProjectCard` gets a dropdown menu (three-dot icon, appears on hover). "Rename" opens an inline edit on the card title, or a small Dialog with a text input pre-filled with the current name.
+- In-editor: clicking the project name in the top bar (`<span className="text-base font-semibold truncate">{projectId}</span>`) transitions it to an inline text input. On Enter or blur: `POST /api/projects/:id` with `{ name }`.
+- Currently the top bar shows `{projectId}` (the UUID). After rename, it should show `{project.name}`. This requires fetching the project name on editor load (currently it is not fetched — fix needed alongside rename).
+- On success: `toast.success("Project renamed")`.
+- On error: `toast.error("Failed to rename project")`.
+
+### Project Delete
+
+- Dashboard: dropdown menu on `ProjectCard` includes "Delete". Clicking opens a confirmation `Dialog`: "Delete [project name]? This cannot be undone." with a red "Delete" button.
+- On confirm: `DELETE /api/projects/:id`. Server must: release any active container for this projectId from the pool (send event via Socket.io or directly), delete Y.doc persistence from Hocuspocus SQLite (Hocuspocus stores docs in SQLite by room name = projectId), delete the Prisma `Project` row (cascades to any relations).
+- On success: remove the card from the dashboard grid. `toast.success("Project deleted")`.
+- Do NOT redirect to dashboard from within the editor on delete — the user would have already navigated from the dashboard to confirm.
+
+### Sandbox Timeout Fix (UAT-4)
+
+Current bug in `sandbox-socket.ts` timeout handler (line 121-127):
+```
+entry.timeoutHandle = setTimeout(() => {
+  const current = sessions.get(projectId)
+  if (current?.version !== version) return
+  current.bashStream?.write('\x03')   // sends SIGINT
+  io.to(room).emit('sandbox:error', projectId, 'Execution timed out after 30s')
+  io.to(room).emit('sandbox:status', projectId, 'idle')
+  // BUG: pool.release() and sessions.delete() are never called here
+}, SANDBOX.EXEC_TIMEOUT_MS)
+```
+
+Fix: after emitting `sandbox:status` idle, also call `pool.release(entry.containerId, entry.language)` and `sessions.delete(projectId)`. Change status from `idle` to `error` on timeout (red dot in terminal status bar).
+
+The terminal's existing `sandbox:error` handler already writes the red ANSI error. No frontend changes needed — just verify the message appears correctly after the backend fix.
+
+### Toast Notification Coverage
+
+All mutations that currently happen silently should emit toasts. Current coverage (already in EditorShell):
+- Link copied: `toast.success('Link copied')` ✓
+- File deleted by another user: `toast.info(...)` ✓
+
+Missing coverage (add in v2.0):
+- File created: `toast.success('File created')`
+- File renamed: `toast.success('Renamed to [name]')`
+- File deleted (by self): `toast.success('[name] deleted')`
+- Project renamed: `toast.success('Project renamed')`
+- Project deleted: `toast.success('Project deleted')`
+- AI suggestion accepted: `toast.success('Applied to [filename]')`
+- AI suggestion rejected: `toast.info('Suggestion dismissed')`
+- Connection lost: `toast.warning('Disconnected — reconnecting...')` (tie to socket disconnect event)
+- Connection restored: `toast.success('Reconnected')`
 
 ---
 
 ## Sources
 
-- [Anthropic TypeScript SDK — npm](https://www.npmjs.com/package/@anthropic-ai/sdk) — official registry listing, verified 2026-03-29
-- [Anthropic Streaming Messages API](https://docs.anthropic.com/claude/reference/messages-streaming) — official Anthropic docs
-- [Ollama JavaScript library — GitHub](https://github.com/ollama/ollama-js) — official Ollama org
-- [Ollama API reference](https://github.com/ollama/ollama/blob/main/docs/api.md) — official Ollama docs (health endpoint: `GET /api/tags`)
-- [y-websocket — Yjs Docs](https://docs.yjs.dev/ecosystem/connection-provider/y-websocket) — official Yjs docs (WebSocketPolyfill option)
-- [y-websocket — GitHub](https://github.com/yjs/y-websocket) — official Yjs repo
-- [Inline diff acceptance UX — Claude Code issue #31395](https://github.com/anthropics/claude-code/issues/31395) — community feature request surfacing current UX gap
-- [GitHub Copilot inline suggestions — VS Code docs](https://code.visualstudio.com/docs/copilot/ai-powered-suggestions) — official Microsoft docs
-- [Streaming LLM UI patterns — DEV Community](https://dev.to/pockit_tools/the-complete-guide-to-streaming-llm-responses-in-web-applications-from-sse-to-real-time-ui-3534) — MEDIUM confidence: community article, patterns verified against SDK behavior
-- [AI Chat UI best practices — DEV Community](https://dev.to/greedy_reader/ai-chat-ui-best-practices-designing-better-llm-interfaces-18jj) — MEDIUM confidence: community article
-- [LLM provider fallback patterns — Statsig](https://www.statsig.com/perspectives/providerfallbacksllmavailability) — MEDIUM confidence: vendor blog, patterns independently confirmed
-- [Claude API circuit breaker — SitePoint](https://www.sitepoint.com/claude-api-circuit-breaker-pattern/) — MEDIUM confidence: community article
-- [shadcn/ui AI model selector component](https://www.shadcn.io/ai/model-selector) — official shadcn/ui component registry
+- [VS Code Custom Layout docs](https://code.visualstudio.com/docs/configure/custom-layout) — terminal panel positioning and resizable behavior
+- [VS Code User Interface docs](https://code.visualstudio.com/docs/getstarted/userinterface) — sidebar toggle behavior (Ctrl+B)
+- [shadcn/ui Resizable component](https://ui.shadcn.com/docs/components/radix/resizable) — react-resizable-panels v4, ResizablePanelGroup/Panel/Handle API
+- [react-resizable-panels npm](https://www.npmjs.com/package/react-resizable-panels) — persistence support, min/max size constraints
+- [shadcn/ai code block component](https://www.shadcn.io/ai/code-block) — Shiki-powered code blocks with copy button pattern for AI chat
+- [Vercel AI SDK markdown chatbot with memoization](https://ai-sdk.dev/cookbook/next/markdown-chatbot-with-memoization) — streaming-safe markdown rendering pattern
+- [Monaco inline diff with accept/reject (GitHub)](https://github.com/Dimitri-WEI-Lingfeng/monaco-inline-diff-editor-with-accept-reject-undo) — reference implementation for Monaco diff with accept/reject
+- [Monaco IDiffEditorBaseOptions](https://microsoft.github.io/monaco-editor/typedoc/interfaces/editor.IDiffEditorBaseOptions.html) — DiffEditor API
+- [y-monaco GitHub](https://github.com/yjs/y-monaco) — MonacoBinding constraints and known issues
+- [sonner GitHub](https://github.com/emilkowalski/sonner) — already-installed toast library, API reference
+- [shadcn/ui Sonner docs](https://www.shadcn.io/ui/sonner) — Toaster provider wiring
+- [MDN CSS zoom property](https://developer.mozilla.org/en-US/docs/Web/CSS/zoom) — zoom vs transform:scale cross-browser behavior
+- [Cursor features page](https://cursor.com/features) — AI diff view, inline suggestion patterns
+- [Replit 2025 in review](https://blog.replit.com/2025-replit-in-review) — chat persistence, project management patterns
+- [Next.js Server Actions with Prisma](https://www.hashbuilds.com/articles/next-js-server-actions-with-prisma-complete-crud-tutorial) — rename/delete CRUD pattern
 
 ---
-
-*Feature research for: iTECify v1.2 — AI Peer Integration (AIPeer + CRDT peer + suggestion/chat UI)*
-*Researched: 2026-03-29*
-*Supersedes: v1.1 FEATURES.md (retained in git history; prior content was Dev 1 scope)*
+*Feature research for: v2.0 UI/UX & Feature Polish — iTECify collaborative web IDE*
+*Researched: 2026-03-30*
