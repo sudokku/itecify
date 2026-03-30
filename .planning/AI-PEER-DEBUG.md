@@ -1,148 +1,87 @@
-# AI Peer Streaming — Debug Handoff
+# AI Peer — Current State (as of 2026-03-30)
 
-## Current Status
-Phase 18 UAT in progress. AI panel UI works, Express server runs, Hocuspocus runs.
-Chat submission reaches the server but **streaming never starts** — the Anthropic API
-is never called.
+## Status
+Full pipeline is **working**. All layers connect and stream correctly.
+Current blocker is **OpenRouter free-tier rate limits** — transient, not a code issue.
 
-## Root Cause (Confirmed)
-`AIPeer.connect()` times out after 10s. Hocuspocus **never logs a Connect entry for
-the AI service** — meaning the WebSocket from the Express process never reaches
-port 3001, even though the browser connects to the same port fine.
+## What Works
+- `AIPeer.connect()` — WebSocket → Hocuspocus → auth → `onSynced` → ready ✓
+- `streamSuggestion()` — writes initial Y.Doc entry, calls OpenRouter, streams tokens ✓
+- Y.Doc updates broadcast via Hocuspocus → browser observer fires → chat bubble updates ✓
+- Errors are caught and written to Y.Doc with friendly messages → shown in chat bubble ✓
+- Abort (`cancelStream`) works via AbortController ✓
 
-This is a **WebSocket connectivity issue at the Node.js layer**, not a Hocuspocus
-auth or protocol issue.
+## Current Rate Limit Situation
+OpenRouter free tier has two separate limits:
 
-## Error in Express Logs
-```
-[ai-socket] triggerSuggestion error for <projectId>: Error: AIPeer connection timeout
-for room <projectId> — is Hocuspocus running on port 3001?
-```
+| Limit | Behavior | Reset |
+|-------|----------|-------|
+| OpenRouter account (`@ratelimit/too-many-requests`) | Hits when many requests fired quickly | ~1 minute |
+| Upstream provider (Venice) per-model | `model:free is temporarily rate-limited upstream` | Hours, unpredictable |
 
-## Fixes Already Committed (branch: feat-ai)
-| Commit | Fix |
-|--------|-----|
-| `06e7ea5` | express.ts loads root .env via dotenv (AUTH_SECRET fix) |
-| `35bc060` | CORS middleware added to Express HTTP routes |
-| `d76dae0` | Empty fileKey allowed in /api/ai/suggest; ChatSidebar throws on non-2xx |
-| `8d4cca0` | AIPeer: 10s timeout, working abort via AbortController, _destroyed race fix, getExisting() for abort handler |
-
-## What Needs Investigation Next
-
-### Step 1 — Verify Node.js can reach Hocuspocus WebSocket
-Run from terminal while `npm run dev` is active:
-```bash
-node -e "
-const { WebSocket } = require('ws');
-const ws = new WebSocket('ws://localhost:3001');
-ws.on('open', () => { console.log('CONNECTED'); ws.close(); });
-ws.on('error', (e) => console.error('ERROR:', e.message));
-setTimeout(() => { console.log('TIMEOUT'); ws.close(); }, 5000);
-"
-```
-- If **CONNECTED** → WebSocket works, issue is in HocuspocusProvider config
-- If **ERROR** or **TIMEOUT** → deeper network/binding issue
-
-### Step 2 — Check onSynced receives state:true
-`onSynced` in @hocuspocus/provider v3.4.4 fires with `{ state: boolean }` for BOTH
-synced and unsynced transitions. Our handler ignores `state`. Fix:
-
-In `packages/ai-peer/src/AIPeer.ts` line ~55, change:
-```typescript
-onSynced() {
-  settle(() => {
-    ...
-    resolve(new AIPeer(...))
-  })
-},
-```
-to:
-```typescript
-onSynced({ state }: { state: boolean }) {
-  if (!state) return  // not yet synced
-  settle(() => {
-    ...
-    resolve(new AIPeer(...))
-  })
-},
-```
-(May not be the cause since we never see a Connect log, but fix it anyway.)
-
-### Step 3 — Check ws package vs Node 22 built-in WebSocket
-`packages/ai-peer/src/AIPeer.ts` imports `WebSocket` from `ws` package:
-```typescript
-import { WebSocket } from 'ws'
-```
-Node 22 has a built-in `WebSocket` globally. Try switching to:
-```typescript
-// Remove the import, use globalThis.WebSocket directly:
-const wsProvider = new HocuspocusProviderWebsocket({
-  url: `ws://localhost:${PORTS.HOCUSPOCUS}`,
-  // Remove WebSocketPolyfill entirely — Node 22 has native WebSocket
-})
-```
-OR try with the built-in:
-```typescript
-// No import needed
-const wsProvider = new HocuspocusProviderWebsocket({
-  url: `ws://localhost:${PORTS.HOCUSPOCUS}`,
-  WebSocketPolyfill: globalThis.WebSocket,
-})
-```
-
-### Step 4 — Check how the browser's Hocuspocus hook connects (for comparison)
-```
-apps/web/src/hooks/useYjsProvider.ts  (or similar)
-```
-Compare the HocuspocusProvider options used there vs what AIPeer uses.
-
-### Step 5 — Check HocuspocusProviderWebsocket connect option
-In v3.x, `HocuspocusProviderWebsocket` may not auto-connect. Try:
-```typescript
-const wsProvider = new HocuspocusProviderWebsocket({
-  url: `ws://localhost:${PORTS.HOCUSPOCUS}`,
-  WebSocketPolyfill: WebSocket as unknown as typeof globalThis.WebSocket,
-  connect: true,  // explicit
-})
-```
+**Workaround:** Use `openrouter/free` (the default) — it auto-routes to whichever upstream has capacity. Wait ~1 min between bursts of requests.
 
 ## Key Files
 | File | Role |
 |------|------|
-| `packages/ai-peer/src/AIPeer.ts` | connect(), streamSuggestion(), cancelStream() |
-| `packages/ai-peer/src/providers/anthropic.ts` | Anthropic SDK wrapper with AbortSignal |
-| `packages/ai-peer/src/PeerManager.ts` | getOrCreate(), getExisting() |
-| `apps/server/src/ai-socket.ts` | triggerSuggestion(), ai:abort handler |
-| `apps/server/src/express.ts` | CORS, dotenv, route wiring |
-| `apps/server/src/hocuspocus.ts` | JWT auth, onAuthenticate |
-| `apps/web/src/components/editor/ChatSidebar.tsx` | Chat UI, Y.Map observer |
-| `apps/web/src/components/editor/SuggestionPanel.tsx` | Suggestion cards |
-| `apps/web/src/components/editor/ModelSelector.tsx` | 30s status polling |
-| `apps/web/src/lib/ai/useAIStore.ts` | Zustand: selectedModel, chatMessages |
+| `packages/ai-peer/src/AIPeer.ts` | `connect()`, `streamSuggestion()`, `cancelStream()`, `friendlyErrorMessage()` |
+| `packages/ai-peer/src/providers/openrouter.ts` | OpenAI-SDK wrapper pointing at `https://openrouter.ai/api/v1` |
+| `packages/ai-peer/src/PeerManager.ts` | `getOrCreate()`, `getExisting()`, idle-timeout cleanup |
+| `apps/server/src/ai-socket.ts` | `triggerSuggestion()` (fire-and-forget), `ai:abort` handler |
+| `apps/server/src/routes/ai.router.ts` | POST `/api/ai/suggest` (extracts `model` from body), GET `/api/ai/status` |
+| `apps/server/src/express.ts` | CORS, dotenv, route wiring, service JWT generation |
+| `apps/server/src/hocuspocus.ts` | JWT auth (`onAuthenticate`), room seeding |
+| `apps/web/src/components/editor/AIPanelTabs.tsx` | Thin wrapper — renders ChatSidebar directly (no tabs) |
+| `apps/web/src/components/editor/ChatSidebar.tsx` | Chat UI, Y.Map observer, submit/abort |
+| `apps/web/src/components/editor/ModelSelector.tsx` | Dropdown, 30s status polling |
+| `apps/web/src/lib/ai/useAIStore.ts` | Zustand: `selectedModel`, `chatMessages` |
 
 ## Architecture
 ```
-Browser POST /api/ai/suggest
+Browser POST /api/ai/suggest  { projectId, prompt, fileKey, model }
   → Express ai.router.ts → triggerSuggestion() (fire-and-forget)
     → PeerManager.getOrCreate(projectId)
-      → AIPeer.connect() ← HANGS HERE (WebSocket to ws://localhost:3001)
-        → HocuspocusProvider onSynced → AIPeer instance ready
-    → peer.streamSuggestion(suggestionId, prompt, fileKey)
-      → AnthropicProvider.generate() → tokens stream
-      → each token: ydoc.transact() → suggestionsMap.set()
-        → Hocuspocus broadcasts Y.js update to browser
-          → ChatSidebar Y.Map observer fires → updateMessage()
+      → AIPeer.connect()
+          new HocuspocusProvider({ url: ws://localhost:3001, token: serviceJwt })
+          onSynced({ state }) → resolve(peer) when state=true
+    → peer.streamSuggestion(suggestionId, prompt, fileKey, model)
+      → OpenRouterProvider.generate(prompt, model)
+          openai SDK → POST https://openrouter.ai/api/v1/chat/completions (stream)
+          yields tokens as AsyncGenerator<string>
+      → each token: ydoc.transact() → suggestionsMap.set({ code: accumulated })
+          → Hocuspocus broadcasts Y.js update to all browser clients
+              → ChatSidebar Y.Map observer fires → updateMessage()
+      → on complete: suggestionsMap.set({ status: 'done' })
+      → on error: suggestionsMap.set({ code: friendlyErrorMessage(err), status: 'done' })
 ```
 
-## UAT Status (18-UAT.md)
-- Test 1 (AI Panel tabs): PASS
-- Test 2 (Model selector): PASS
-- Test 3 (Chat submission): BLOCKED — streaming never starts
-- Tests 4-7: BLOCKED by same root cause
+## Provider Config
+- **SDK:** `openai` package with `baseURL: https://openrouter.ai/api/v1`
+- **Env var:** `OPENROUTER_API_KEY` in root `.env`
+- **Headers sent:** `HTTP-Referer: https://itecify.dev`, `X-Title: iTECify`
+- **AbortSignal:** passed as second argument to `stream()` options — `{ signal }` ✓
+
+## Available Models (free tier)
+| Selector label | Model ID |
+|---|---|
+| Auto (best available free) — **default** | `openrouter/free` |
+| Qwen3 Coder 480B | `qwen/qwen3-coder:free` |
+| Hermes 3 405B | `nousresearch/hermes-3-llama-3.1-405b:free` |
+| Llama 3.3 70B | `meta-llama/llama-3.3-70b-instruct:free` |
 
 ## Environment
 - All secrets in root `.env` (single source of truth)
-- `apps/server/.env` deleted
+- `OPENROUTER_API_KEY` — OpenRouter key (get at openrouter.ai/keys, no credit card)
+- `AUTH_SECRET` — used to sign service JWT for Hocuspocus auth
 - Both `express.ts` and `hocuspocus.ts` load root `.env` via dotenv
-- `AUTH_SECRET` and `ANTHROPIC_API_KEY` confirmed present in root `.env`
-- Models show green dots (status endpoint works, ANTHROPIC_API_KEY loaded correctly)
+
+## Fixed Bugs (this session)
+| Bug | Fix |
+|-----|-----|
+| `HocuspocusProviderWebsocket` never attached — `onSynced` never fired | Replaced split construction with `HocuspocusProvider({ url })` directly |
+| `signal` passed in request body instead of options arg — abort broken | Moved to second arg: `stream(body, { signal })` |
+| Anthropic free tier — zero API usage, billing gate | Replaced `@anthropic-ai/sdk` with `openai` SDK pointing at OpenRouter |
+| `onSynced` fired for both sync and unsync — resolved too early | Added `if (!state) return` guard |
+| Chat bubble empty on error — catch block wrote `code: ''` | Catch block now writes `friendlyErrorMessage(err)` to Y.Doc |
+| Tabs UI — Chat and Suggestions were separate tabs | Removed tabs, `AIPanelTabs` now renders `ChatSidebar` directly |
+| `model` selection ignored — always used hardcoded default | Wired `model` from POST body through `triggerSuggestion` → `streamSuggestion` → `generate()` |
