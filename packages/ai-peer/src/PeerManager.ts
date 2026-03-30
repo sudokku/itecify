@@ -7,6 +7,10 @@ export class PeerManager {
 
   constructor(private serviceJwt: string) {}
 
+  getExisting(projectId: string): Promise<AIPeer> | null {
+    return this.peers.get(projectId) ?? null
+  }
+
   async getOrCreate(projectId: string): Promise<AIPeer> {
     const existing = this.peers.get(projectId)
     if (existing) {

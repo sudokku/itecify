@@ -64,14 +64,23 @@ export function registerAISocket(
       }
     })
 
-    socket.on('ai:abort', async ({ projectId, suggestionId }) => {
-      try {
-        const peer = await peerManager.getOrCreate(projectId)
-        peer.cancelStream()
+    socket.on('ai:abort', ({ projectId, suggestionId }) => {
+      // Use getExisting — never await getOrCreate here, as that promise may be
+      // the same hanging connection that the user is trying to cancel.
+      const peerPromise = peerManager.getExisting(projectId)
+      if (peerPromise) {
+        peerPromise
+          .then((peer) => {
+            peer.cancelStream()
+            io.to(projectId).emit('ai:status', projectId, 'done')
+            console.log(`[ai-socket] ai:abort: project=${projectId} suggestion=${suggestionId}`)
+          })
+          .catch((err) => {
+            console.error('[ai-socket] ai:abort error:', err)
+          })
+      } else {
+        // No peer yet — still unblock the UI
         io.to(projectId).emit('ai:status', projectId, 'done')
-        console.log(`[ai-socket] ai:abort: project=${projectId} suggestion=${suggestionId}`)
-      } catch (err) {
-        console.error('[ai-socket] ai:abort error:', err)
       }
     })
   })

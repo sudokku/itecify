@@ -23,12 +23,14 @@ export class AnthropicProvider {
     prompt: string,
     model: AIModel = 'claude-sonnet-4-6',
     systemPrompt = 'Respond with code only. No markdown fences. No explanation.',
+    signal?: AbortSignal,
   ): AsyncGenerator<string> {
     const stream = this.client.messages.stream({
       model,
       max_tokens: 4096,
       system: systemPrompt,
       messages: [{ role: 'user', content: prompt }],
+      signal,
     })
 
     try {
@@ -41,6 +43,9 @@ export class AnthropicProvider {
         }
       }
     } catch (err) {
+      if (err instanceof Anthropic.APIUserAbortError) {
+        return // clean cancellation — caller already flushed Y.Map
+      }
       if (err instanceof RateLimitError) {
         throw new AIProviderError('Rate limited', 429, true)
       }
