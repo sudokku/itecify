@@ -321,7 +321,7 @@ Phase 5 must complete first. Phase 6 depends on Phase 5. Phase 7 depends on Phas
 | 14. End-to-End Validation | v1.1 Dev 2 | 1/1 | Complete | 2026-03-29 |
 | 15. Shared Contracts and Package Installation | v1.2 Dev 3 | 0/1 | Complete    | 2026-03-29 |
 | 16. AI Service Layer | v1.2 Dev 3 | 1/1 | Complete    | 2026-03-30 |
-| 17. AIPeer, PeerManager, and Express AI Routes | v1.2 Dev 3 | 2/2 | Complete   | 2026-03-30 |
+| 17. AIPeer, PeerManager, and Express AI Routes | v1.2 Dev 3 | 2/2 | Complete    | 2026-03-30 |
 | 18. Frontend AI Panel | v1.2 Dev 3 | 0/? | Not started | - |
 | 19. Standalone AI Test Page | v1.2 Dev 3 | 0/? | Not started | - |
 | 2. Real-Time Collaboration Core | Future | 0/? | Future milestone | - |
