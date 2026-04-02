@@ -1,150 +1,80 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.1
-milestone_name: Both milestones complete — Collaborative Editor Core (Dev 1) + Sandbox Execution Engine (Dev 2)
-status: complete
-stopped_at: Merged feat-collab (phases 5-8) and feat-sandbox (phases 9-14) to main
-last_updated: "2026-03-29T08:32:32.834Z"
-last_activity: 2026-03-29
+milestone: v2.0
+milestone_name: UI/UX & Feature Polish
+status: in_progress
+stopped_at: Phase 19 not started
+last_updated: "2026-03-30T00:00:00Z"
+last_activity: 2026-03-30
 progress:
-  total_phases: 11
-  completed_phases: 11
-  total_plans: 27
-  completed_plans: 27
-  percent: 100
+  total_phases: 4
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-03-29)
+See: .planning/PROJECT.md (updated 2026-03-30)
 
-**Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, not just a sidebar tool.
-**Current focus:** Both v1.1 milestones complete and merged to main. Next: Dev 3 AI peer milestone.
+**Core value:** Real-time multi-user code collaboration with live, sandboxed execution — where an AI peer participates as a first-class collaborator, writing directly into the shared document.
+**Current focus:** v2.0 — UI/UX & Feature Polish (Phase 19 next)
 
 ## Current Position
 
-Phase: All complete (Phase 14 was the last executed phase)
-Plan: All plans complete
-Status: Both milestones delivered — merged to main 2026-03-29
+Phase: 19 — Layout Restructure and DB Foundation
+Plan: — (not started)
+Status: Roadmap complete, ready to plan Phase 19
+Last activity: 2026-03-30 — v2.0 roadmap created (4 phases, 21 requirements mapped)
 
-Branches merged:
-- feat-collab (Dev 1): Phases 5-8 — Auth, Hocuspocus, Monaco editor, dashboard
-- feat-sandbox (Dev 2): Phases 9-14 — Sandbox images, Docker execution, Express/Socket.io, terminal
+Progress: [░░░░░░░░░░] 0% (0/4 phases complete)
 
-Progress: [##########] 100%
+## Shipped Milestones
 
-## Performance Metrics
+| Milestone | Phases | Plans | Shipped |
+|-----------|--------|-------|---------|
+| v1.0 Scaffold | 1 | 5 | 2026-03-28 |
+| v1.1 Collab + Sandbox | 5-14 | 16 | 2026-03-29 |
+| v1.2 AI Peer | 15-18 | 6 | 2026-03-30 |
 
-**Velocity:**
+## v2.0 Phase Map
 
-- Total plans completed: 27 across both milestones
-- Average duration: ~3 min/plan (Phase 1); variable per plan (Phases 5-14)
-- Total execution time: multiple sessions
-
-**By Phase:**
-
-| Phase | Plans | Total | Avg/Plan |
-|-------|-------|-------|----------|
-| Phase 1 (v1.0) | 5 | ~15 min | ~3 min |
-| Phase 05-auth-foundation-and-ws-token-bridge P01 | 15 | 2 tasks | 13 files |
-| Phase 05-auth-foundation-and-ws-token-bridge P02 | 2 | 2 tasks | 5 files |
-| Phase 05-auth-foundation-and-ws-token-bridge P03 | 5 | 1 task | 1 file |
-| Phase 06 P01 | 2 | 2 tasks | 5 files |
-| Phase 06-hocuspocus-server P02 | 1 | 1 tasks | 1 files |
-| Phase 07-collaborative-editor-file-system-and-presence P01 | 10 | 2 tasks | 10 files |
-| Phase 07 P03 | 4 | 3 tasks | 7 files |
-| Phase 07 P04 | 2 | 1 tasks | 4 files |
-| Phase 08 P02 | 1 | 1 tasks | 1 files |
-| Phase 08-dashboard-and-project-management P01 | 3 | 2 tasks | 13 files |
-| Phase 09-sandbox-images-and-socket-contracts P01 | 1m 24s | 2 tasks | 3 files |
-| Phase 09-sandbox-images-and-socket-contracts P02 | 51s | 2 tasks | 1 files |
-| Phase 10 P02 | 111s | 2 tasks | 2 files |
-| Phase 11-container-pool P01 | 2m 41s | 2 tasks | 4 files |
-| Phase 11-container-pool P02 | 3m | 1 tasks | 1 files |
-| Phase 12-express-and-socket-io-server P01 | 89s | 2 tasks | 3 files |
-| Phase 13 P01 | 118s | 2 tasks | 3 files |
-| Phase 13 P02 | 88s | 2 tasks | 3 files |
-| Phase 14 P01 | 1min | 2 tasks | 2 files |
-
-**Recent Trend:**
-
-- Last 5 plans: Phases 12-14 (Dev 2 pipeline completion)
-- Trend: Consistent sub-2min execution per plan
-
-*Updated after each plan completion*
+| Phase | Name | Requirements | Status |
+|-------|------|--------------|--------|
+| 19 | Layout Restructure and DB Foundation | LAYOUT-01..05 | Not started |
+| 20 | AI Chat and Code Insertion | AICHAT-01..04, AIINS-01..03 | Not started |
+| 21 | Project and File Management | PROJ-01..05 | Not started |
+| 22 | Polish and Bug Fixes | LAYOUT-06, POLISH-01..03 | Not started |
 
 ## Accumulated Context
 
-### Decisions
+### Architecture (non-negotiable)
+- Two-port architecture: 3001=Hocuspocus only (Y.js WebSocket binary protocol), 3002=Express+Socket.io
+- AI peer connects to Hocuspocus as a Y.js peer; suggestions live in Y.Map("ai-suggestions")
+- tar-stream@^2.2.0 override must remain (dockerode transitive dep conflict)
+- No persist middleware in Zustand stores (Next.js 15 App Router hydration error — validated broken in v1.2)
 
-- [Phase 1]: npm workspaces only — no Turborepo; reduces onboarding friction
-- [Phase 1]: Two-port split (3001 Hocuspocus / 3002 Socket.io) — binary-incompatible protocols
-- [Phase 1]: Live-types pattern for @itecify/shared — no build step in scaffold phase
-- [Phase 1]: moduleResolution: node for server tsconfig — CommonJS Node.js runtime requirement
-- [Phase 1]: @db.Text on OAuth token fields — prevents PostgreSQL VARCHAR(255) truncation
-- [v1.1 roadmap]: Auth.js split config mandatory from Phase 5 day one — retrofitting after RSC/middleware exists requires touching every file calling auth()
-- [v1.1 roadmap]: WS token bridge (/api/auth/ws-token) is the sole coupling point between Next.js and Hocuspocus — both share only AUTH_SECRET
-- [Phase 05]: Prisma v7 breaking change: datasource URL moved to prisma.config.ts defineConfig() — schema.prisma datasource block no longer accepts url field
-- [Phase 05]: Auth.js split config mandatory: auth.config.ts (Edge-safe, no Prisma) + auth.ts (full, PrismaAdapter + JWT)
-- [Phase 05]: Next.js apps override declaration:false in tsconfig — base tsconfig has declaration:true for packages, not apps
-- [Phase 05 Plan 02]: proxy.ts exports named 'proxy' (not 'middleware') — Next.js 16 changed the convention for route protection
-- [Phase 05 Plan 02]: Login error display inline on card (no dedicated /error page) — avoids extra route complexity
-- [Phase 05 Plan 03]: Minimal JWT claims (sub + exp only) for WS token — Hocuspocus needs only user identity, no extra claims
-- [Phase 05 Plan 03]: AUTH_SECRET is the sole shared secret between Next.js and Hocuspocus — no additional WS-specific secret needed
-- [Phase 06]: Skip SQLite WAL mode: @hocuspocus/extension-sqlite@3.4.4 uses sqlite3 async driver, WAL non-trivial and unnecessary at 2-5 users
-- [Phase 06]: tsconfig ignoreDeprecations:6.0 added to suppress TypeScript 6.x moduleResolution:node deprecation error in apps/server
-- [Phase 06]: onUpgrade hook placed before onAuthenticate: transport layer rejects bare connections, protocol layer remains defense-in-depth
-- [Phase 06]: throw undefined (not throw new Error) in onUpgrade: falsy suppresses Hocuspocus handleUpgrade without process-level uncaught exception
-- [Phase 07]: Token-as-function for HocuspocusProvider: prevents stale JWT on reconnect — function called on each (re)connect cycle
-- [Phase 07]: AI_PEER_COLOR_INDEX = 5 (Violet #8b5cf6) reserved in cursor palette — matches AI_PEER.COLOR constant in packages/shared
-- [Phase 07]: Sonner Toaster placed inside Providers wrapper in root layout — ensures theme context available for toast customization
-- [Phase 07 Plan 02]: switchingRef boolean guard in CollaborativeEditor prevents stale MonacoBinding from rapid tab switching (doubled chars / orphaned Y.Text listeners)
-- [Phase 07 Plan 02]: Model cache survives tab close — fast re-open without Y.Text re-init; only view state cleared on close
-- [Phase 07 Plan 02]: CSS.escape on user.name in EditorCursorStyles prevents XSS via awareness content injection
-- [Phase 07 Plan 02]: itecify-dark Monaco theme: bg #09090b, gutter #0f0f12, lineHighlight #18181b, selection #6366f140, cursor #e4e4e7
-- [Phase 07]: Flat nodes array rebuilt to tree on every Y.Array.observe — avoids stale nested state; cost negligible at <1000 files
-- [Phase 07]: hashCode(email) for stable user color — deterministic per user, avoids color flicker on reconnect
-- [Phase 07]: deleteFile returns { deletedPaths } so EditorShell can call closeTabByPath for each deleted file path
-- [Phase 07]: duplicateFile restricted to file nodes only — directory duplication not needed for UI-06
-- [Phase 07]: Copy name pattern 'basename (copy).ext' matching common IDE conventions for duplicate files
-- [Phase 08-02]: buttonVariants + cn used to style Next.js Link as ghost/icon button — base-ui Button has no asChild prop unlike shadcn Slot pattern
-- [Phase 08]: DashboardHeader split into Server parent + client UserMenu island — signOut server action co-located, DropdownMenu client hooks isolated
-- [Phase 08]: NewProjectDialog uses router.push (not redirect()) — redirect() cannot be called from client components after Server Action resolves
-- [Phase 09]: language: 'node' | 'python' union enforced at compile time for sandbox:run — TypeScript catches unknown languages early
-- [Phase 09]: files: Record<string, string> inline in sandbox:run — no named alias, consistent with Y.Map<Y.Text> string exposure pattern
-- [Phase 09]: Sandbox images use unpinned global installs — freshness > reproducibility for dev sandboxes
-- [Phase 09]: tar-stream@^2.2.0 override in npm overrides field — prevents dockerode transitive v3 resolution that breaks putArchive
-- [Phase 09]: build:sandbox-images is inline sequential docker build in package.json — fails fast, no extra tooling
-- [Phase 10]: pending-${Date.now()} used as pre-creation status ID for creating/error events before container ID available
-- [Phase 10]: ReadonlyRootfs: false explicitly set in HostConfig — required for CodeExecutor.writeFiles() putArchive
-- [Phase 10]: container.stop() errors silently ignored — remove({ force: true }) is the authoritative cleanup action
-- [Phase 11-container-pool]: ContainerPool uses composition over inheritance — private SandboxManager instance
-- [Phase 11-container-pool]: release() accepts language as second param — avoids async Docker inspect call
-- [Phase 11-container-pool]: SANDBOX_POOL_SIZE=1 set at top of integration test file (before imports) to control pool size
-- [Phase 12-express-and-socket-io-server]: io.to(room).emit() for all Socket.io broadcasts — sender must also receive terminal output (not socket.to)
-- [Phase 12-express-and-socket-io-server]: startBashSession uses Tty:true with no demuxStream — TTY mode merges stdout+stderr
-- [Phase 12-express-and-socket-io-server]: SessionEntry.version = Date.now() as stale-stream guard for concurrent sandbox:run replacement
-- [Phase 13]: Async dynamic import of @xterm/xterm inside useEffect — belt-and-suspenders SSR guard even with use client
-- [Phase 13]: sandbox:status listener consolidated to outer useEffect — avoids duplicate subscriptions from async terminal init effect
-- [Phase 13]: Socket state initialized to null — RunButton and TerminalPanel only render when socket is non-null, preventing prop type violations before connection
-- [Phase 13]: io() query param passes projectId for server-side room assignment
-- [Phase 14]: PROJECT_ID = 'sandbox-test' hardcoded constant — no auth, no project lookup for test page
-- [Phase 14]: No auth wrapper on /sandbox-test route — intentional for UAT without session setup
+### v2.0 Critical Decisions
+- terminal:resize is currently a server-side no-op in sandbox-socket.ts — PTY exec.resize() must be wired in Phase 19 at the same time as the drag handle, with 150ms debounce
+- AIPeer.acceptSuggestion has a lineStart:0 bug — client-side Y.Text write via ydoc.transact() replaces server-side accept in Phase 20
+- Monaco DiffEditor cannot coexist with y-monaco — use react-diff-view (outside Monaco) for diff preview in Phase 20
+- Chat history goes to PostgreSQL (new ChatMessage Prisma model + Next.js App Router API routes) — NOT localStorage, NOT Zustand persist
+- CSS zoom via transform:scale() breaks xterm.js character cell geometry — use terminal.options.fontSize + editor.updateOptions in Phase 22
+- Project delete must cascade: PostgreSQL row + Hocuspocus SQLite document + Socket.io project:deleted broadcast to redirect open tabs
+- File rename has a race window in fileTree observer — filesMap.has(path) guard required in Phase 21
 
-### Pending Todos
+### New Dependencies for v2.0
+- react-resizable-panels@^4.8.0 — install via `npx shadcn add resizable` (Phase 19)
+- react-diff-view@^3.x — per-hunk diff rendering outside Monaco (Phase 20)
+- diff@^5.x — pure-JS unified diff string computation feeding react-diff-view (Phase 20)
+- sonner, lucide-react, react-syntax-highlighter — already installed, need wiring only
 
-- Post-merge integration testing: UAT-4 (infinite loop timeout) deferred — requires both Dev 1 and Dev 2 features on same branch
-- Dev 3 milestone planning: AI peer (packages/ai-peer) using Anthropic Claude API with Ollama local fallback
-
-### Blockers/Concerns
-
-- Phase 4 (future): openDirectConnection() behavior under concurrent AI + human writes is undocumented; a focused research spike is recommended before Phase 4 planning begins.
-- Post-merge: MonacoBinding destroy + model.dispose() on rapid tab switching has documented edge cases — add two-user rapid tab-switch stress test as acceptance criterion when integrating Dev 1 and Dev 2 work.
+### UAT Carryover
+- UAT-4: container not released after exec timeout in sandbox-socket.ts — pool.release() and sessions.delete() never called in the timeout branch — fix in Phase 22
 
 ## Session Continuity
 
-Last session: 2026-03-29T08:32:32.834Z
-Stopped at: Merged feat-collab (phases 5-8) and feat-sandbox (phases 9-14) to main
-Resume file: None
+Next action: `/gsd:plan-phase 19`

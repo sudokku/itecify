@@ -1,3 +1,5 @@
+import type { AIModel } from './ai-types'
+
 export const YDOC_KEYS = {
   FILES: 'files',
   FILE_TREE: 'fileTree',
@@ -11,9 +13,12 @@ export interface AISuggestion {
   lineStart: number
   lineEnd: number
   code: string
-  model: string
+  model: AIModel
   timestamp: number
-  status: 'pending' | 'accepted' | 'rejected'
+  status: 'pending' | 'accepted' | 'rejected' | 'streaming' | 'done'
+  explanation?: string
+  author?: string
+  contextHash?: string
 }
 
 export interface FileNode {
@@ -22,4 +27,10 @@ export interface FileNode {
   type: 'file' | 'directory'
   parentId: string | null
   path: string
+}
+
+export interface AwarenessState {
+  name: string
+  color: string
+  isAI?: boolean
 }

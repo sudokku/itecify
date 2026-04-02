@@ -1,0 +1,11 @@
+version: "3"                                                                                                                                               
+tunnels:                                                                                                                                                   
+  web:                                                                                                                                                     
+    proto: http                                                                                                                                            
+    addr: 3000                                                                                                                                             
+  hocuspocus:                        
+    proto: http                      
+    addr: 3001                       
+  express:                           
+    proto: http
+    addr: 3002

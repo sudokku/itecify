@@ -1,4 +1,4 @@
-export type AIModel = 'claude-3-5-sonnet' | 'claude-3-haiku' | 'ollama-local'
+export type AIModel = string
 
 export type AIProviderStatus = 'available' | 'unavailable' | 'fallback'
 

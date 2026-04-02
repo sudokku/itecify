@@ -1,593 +1,482 @@
 # Architecture Research
 
-**Domain:** Real-time collaborative code editor — milestone v1.1 integration (Hocuspocus + Monaco + Auth.js v5)
-**Researched:** 2026-03-28
-**Confidence:** HIGH (all critical integration points verified against official Hocuspocus, Auth.js, and y-monaco docs)
+**Domain:** UI/UX & Feature Polish — integrating layout, zoom, AI insertion, chat persistence, project management, and file CRUD into the existing iTECify v1.2 architecture.
+**Researched:** 2026-03-30
+**Confidence:** HIGH — based on direct codebase inspection of all relevant files.
 
 ---
 
-## Context: What Already Exists vs What This Milestone Adds
-
-| Layer | Existing (Phase 01) | This Milestone Adds |
-|-------|---------------------|---------------------|
-| Port 3001 | Stub: bare `createServer().listen(3001)` | Full Hocuspocus Server with SQLite + JWT auth |
-| Port 3002 | Stub: bare `createServer().listen(3002)` | Unchanged — Dev 2 scope |
-| apps/web | Next.js 15, Tailwind, shadcn/ui shell | Auth.js v5, Monaco+Y.js editor, file tree, presence |
-| packages/shared | YDOC_KEYS, FileNode, AISuggestion, socket events, constants | Unchanged — read-only contracts |
-| PostgreSQL + Prisma | User, Project, Session models | Add Account model (OAuth requires it) |
-
----
-
-## System Overview
+## System Overview (Current State — v1.2)
 
 ```
-┌───────────────────────────────────────────────────────────────────────────┐
-│                        Browser (port 3000 — Next.js)                       │
-│                                                                             │
-│  ┌──────────────────────┐   ┌────────────────────────────────────────────┐ │
-│  │  Server Components   │   │  "use client" — CollaborativeEditor        │ │
-│  │                      │   │                                            │ │
-│  │  auth() → session    │   │  ┌─────────────┐  ┌─────────────────────┐ │ │
-│  │  middleware → guard  │   │  │ MonacoPane  │  │  FileTree sidebar   │ │ │
-│  │  dashboard           │   │  │ (dynamic,   │  │  Y.Array CRUD on    │ │ │
-│  │  editor/[id] layout  │   │  │  ssr:false) │  │  YDOC_KEYS.FILE_TREE│ │ │
-│  └──────────────────────┘   │  └──────┬──────┘  └─────────┬───────────┘ │ │
-│                              │  MonacoBinding          Y.Array ops        │ │
-│                              │         │                   │              │ │
-│                              │  ┌──────▼───────────────────▼────────────┐ │ │
-│                              │  │       Y.Doc (local CRDT)               │ │ │
-│                              │  │  files (Y.Map<Y.Text>)                 │ │ │
-│                              │  │  fileTree (Y.Array<FileNode>)          │ │ │
-│                              │  │  ai-suggestions (Y.Map) — placeholder  │ │ │
-│                              │  │  metadata (Y.Map)                      │ │ │
-│                              │  └────────────────┬───────────────────────┘ │ │
-│                              │                   │                          │ │
-│                              │  HocuspocusProvider({ token, name, doc })   │ │
-│                              │  token ← GET /api/auth/ws-token             │ │
-│                              │                   │                          │ │
-│                              │  PresenceBar      │                          │ │
-│                              │  reads awareness  │                          │ │
-│                              └───────────────────┼──────────────────────────┘ │
-└──────────────────────────────────────────────────┼──────────────────────────┘
-                                                    │ WS :3001
-                                      ┌─────────────▼──────────────┐
-                                      │  Hocuspocus Server          │
-                                      │  (apps/server port 3001)    │
-                                      │                              │
-                                      │  onAuthenticate(token)       │
-                                      │  → jwtVerify(AUTH_SECRET)    │
-                                      │  → return { user }           │
-                                      │                              │
-                                      │  onLoadDocument              │
-                                      │  → SQLite fetch              │
-                                      │  → seed Y.Doc if new doc     │
-                                      │                              │
-                                      │  onChange (debounced)        │
-                                      │  → SQLite store              │
-                                      │                              │
-                                      │  onAwarenessUpdate           │
-                                      │  → broadcast { name, color } │
-                                      └──────────────┬───────────────┘
-                                                     │
-                                             ┌───────▼───────┐
-                                             │  SQLite        │
-                                             │  db.sqlite     │
-                                             │  (Y.Doc state) │
-                                             └───────────────┘
+Browser (port 3000 — Next.js 15 App Router)
+  EditorShell.tsx
+    │
+    ├── [left] FileTree (w-[240px], collapsible)
+    │
+    ├── [center] TabBar + CollaborativeEditor
+    │     Monaco bound to Y.Map('files') via y-monaco
+    │
+    └── [right panel, w-[280px]]
+          ├── AIPanelTabs → ChatSidebar  ← top half
+          └── TerminalPanel              ← bottom half (CURRENT)
 
-Separate (UNCHANGED):
-  Port 3002  — Express+Socket.io stub (Dev 2 fills this)
-  Port 5432  — PostgreSQL via Prisma (User, Project, Account, Session)
+Socket.io (port 3002 — Express)
+  sandbox:run / terminal:input / terminal:output
+  ai:suggest / ai:abort / ai:status
+
+Hocuspocus (port 3001 — EXCLUSIVE Y.js WebSocket)
+  Y.Doc: files (Y.Map<Y.Text>)
+         fileTree (Y.Array<FileNode>)
+         ai-suggestions (Y.Map<AISuggestion>)
+         metadata (Y.Map<any>)
+
+PostgreSQL (port 5432)
+  User / Account / Session / VerificationToken / Project
 ```
 
 ---
 
-## Component Responsibilities
+## Integration Analysis by Feature
 
-| Component | Status | Responsibility | Contract |
-|-----------|--------|----------------|----------|
-| `apps/server/src/hocuspocus.ts` | REPLACE stub | Full Hocuspocus Server: JWT auth, SQLite persistence, Y.Doc seeding | Imports `YDOC_KEYS` from `@itecify/shared`; verifies JWT signed with `AUTH_SECRET` |
-| `apps/server/src/express.ts` | UNCHANGED | Express stub — Dev 2 scope | Do not touch |
-| `apps/web/src/auth.ts` | NEW | Auth.js v5 config: GitHub OAuth, Prisma adapter, JWT strategy, jwt/session callbacks | Exports `auth`, `handlers`, `signIn`, `signOut` |
-| `apps/web/src/middleware.ts` | NEW | Route protection — unauthenticated → redirect `/login` | Wraps `auth` export; guards `/dashboard`, `/editor/*` |
-| `apps/web/src/app/api/auth/[...nextauth]/route.ts` | NEW | OAuth callback handler | Re-exports `handlers` from `auth.ts` |
-| `apps/web/src/app/api/auth/ws-token/route.ts` | NEW | Issues short-lived signed JWT for Hocuspocus | Reads `auth()` session, signs HS256 with `AUTH_SECRET` via `jose` |
-| `apps/web/src/components/editor/CollaborativeEditor.tsx` | NEW | HocuspocusProvider + Y.Doc glue; owns provider lifecycle | Fetches ws-token, creates provider, passes awareness + ydoc to children |
-| `apps/web/src/components/editor/MonacoPane.tsx` | NEW | Monaco editor + `y-monaco` MonacoBinding; awareness cursor rendering | `"use client"`, loaded via `dynamic(..., { ssr: false })` |
-| `apps/web/src/components/editor/PresenceBar.tsx` | NEW | Renders connected user avatars from awareness states | Listens to `awarenessUpdate` on provider; `"use client"` |
-| `apps/web/src/components/file-tree/FileTree.tsx` | NEW | File tree CRUD via `fileTree` Y.Array | Uses `YDOC_KEYS.FILE_TREE` and `FileNode` from `@itecify/shared`; `"use client"` |
-| `apps/web/src/app/editor/[id]/page.tsx` | REPLACE stub | Editor layout with placeholder panels for terminal (Dev 2) and AI (Dev 3) | Server Component; passes session user data to CollaborativeEditor |
-| `packages/shared/*` | UNCHANGED | Integration contracts (YDOC_KEYS, FileNode, constants) | Read-only this milestone |
+### 1. Layout Restructure: Terminal to Bottom Panel
+
+**Current structure in EditorShell.tsx:**
+```
+<div className="flex flex-1 overflow-hidden">       ← content row
+  [left]  FileTree sidebar
+  [center] TabBar + Editor
+  [right]  AIPanelTabs (top) + TerminalPanel (bottom)
+```
+
+**Target structure:**
+```
+<div className="h-screen flex flex-col overflow-hidden">
+  [top bar]
+  <div className="flex flex-1 overflow-hidden">     ← main row
+    [left]  FileTree sidebar
+    [center + right] flex-1 flex-col
+      <div className="flex flex-1 overflow-hidden"> ← editor row
+        [center] TabBar + Editor
+        [right]  AIPanelTabs (full height)
+      </div>
+      <div className="h-[200px] shrink-0">          ← bottom panel
+        TerminalPanel
+      </div>
+  </div>
+```
+
+**Component changes:**
+- `EditorShell.tsx` — MODIFIED: restructure JSX only, no logic changes.
+  - Remove `TerminalPanel` from the right panel.
+  - Add a new bottom panel `<div>` below the main editor row.
+  - Add a drag handle `<div>` between the editor row and the bottom panel.
+  - Right panel `AIPanelTabs` expands to full height (remove the top/bottom split).
+- `TerminalPanel.tsx` — NO CHANGE: the component itself is agnostic to its container.
+
+**Drag handle implementation:**
+Use a controlled height via `useState<number>(200)` and a `onMouseDown` / `onMouseMove` `useEffect` in `EditorShell`. CSS `cursor-row-resize` on the drag divider. No new library needed.
+
+**Key constraint respected:** TerminalPanel still receives the same `socket` prop (Socket.io on port 3002). The move is purely cosmetic/layout.
 
 ---
 
-## Recommended Project Structure
+### 2. In-App Zoom: CSS Custom Properties + Context
 
+**No existing infrastructure.** This is a greenfield addition.
+
+**Approach:** CSS custom property `--editor-font-size` set on the root `<html>` element or a wrapper `<div>` using `document.documentElement.style.setProperty`. Zustand store or a React context holds the zoom level (e.g., `0.8` to `1.4`, step `0.1`).
+
+**Implementation pattern:**
 ```
-apps/
-├── server/
-│   └── src/
-│       ├── hocuspocus.ts          # REPLACE — full Server config
-│       └── express.ts             # UNCHANGED — Dev 2
-│
-└── web/
-    └── src/
-        ├── auth.ts                # NEW — Auth.js v5 root config
-        ├── middleware.ts          # NEW — route protection
-        ├── app/
-        │   ├── api/
-        │   │   └── auth/
-        │   │       ├── [...nextauth]/
-        │   │       │   └── route.ts  # NEW — OAuth handlers
-        │   │       └── ws-token/
-        │   │           └── route.ts  # NEW — issues WS JWT for Hocuspocus
-        │   ├── (auth)/
-        │   │   ├── layout.tsx        # EXISTING stub — unchanged
-        │   │   └── login/
-        │   │       └── page.tsx      # NEW — GitHub OAuth sign-in
-        │   ├── (dashboard)/
-        │   │   ├── layout.tsx        # EXISTING stub — unchanged
-        │   │   └── dashboard/
-        │   │       └── page.tsx      # NEW — project list + create
-        │   └── editor/
-        │       └── [id]/
-        │           └── page.tsx      # REPLACE stub — full editor layout
-        └── components/
-            ├── ui/                   # EXISTING — shadcn components, unchanged
-            ├── editor/
-            │   ├── CollaborativeEditor.tsx  # NEW — provider glue
-            │   ├── MonacoPane.tsx           # NEW — monaco + y-monaco binding
-            │   └── PresenceBar.tsx          # NEW — awareness avatars
-            └── file-tree/
-                └── FileTree.tsx             # NEW — Y.Array CRUD sidebar
+apps/web/src/lib/zoom/useZoom.ts        — Zustand slice: zoomLevel, increase, decrease, reset
+apps/web/src/components/editor/ZoomControls.tsx — + / − buttons in top bar
 ```
 
-### Structure Rationale
+**What respects zoom:**
+- Monaco font size — `editor.updateOptions({ fontSize: BASE * zoomLevel })` called in `CollaborativeEditor` via a `useEffect` watching zoom level.
+- Terminal font size — `terminal.options.fontSize = BASE * zoomLevel` called in `TerminalPanel` via the same pattern.
+- Panel widths (sidebar, right panel) — multiply base widths by zoomLevel.
+- shadcn/ui components — inherit from CSS custom property if Tailwind config uses it.
 
-- **`auth.ts` at web root:** Auth.js v5 convention — all auth primitives (`auth`, `handlers`, `signIn`, `signOut`) exported from one file, consumed by middleware, server components, and API routes without duplicating config.
-- **`ws-token` API route:** Auth.js stores sessions as encrypted JWE cookies that Hocuspocus cannot decode. A dedicated server-side endpoint mints a plain HS256 JWT from the verified session, giving Hocuspocus a token it can verify without knowing Auth.js internals.
-- **`components/editor/` as isolated subtree:** Every component in this folder is `"use client"` and loaded with `ssr: false`. Keeping them isolated prevents accidental import of these components in Server Components, which would break SSR.
-- **`components/file-tree/` separate from `editor/`:** The file tree operates on `YDOC_KEYS.FILE_TREE` (Y.Array), while Monaco binds to `YDOC_KEYS.FILES` (Y.Map<Y.Text>). Separate component subtrees reflect separate Y.Doc concerns and make it easier for Dev 3 to add an AI panel without touching editor layout.
+**Sidebar toggle buttons** (left/right):
+- Left sidebar toggle already exists in EditorShell (`sidebarCollapsed` state + `ChevronLeft/Right` button in top bar). No change needed in the toggle logic, but the button could be visually improved.
+- Right sidebar (AI panel) toggle: new `aiPanelCollapsed` state analogous to `sidebarCollapsed`. Add `w-0` / `w-[280px]` class toggle.
+
+**EditorShell changes:** Add `aiPanelCollapsed` state. Add toggle button for right panel in top bar. Pass zoom context to Monaco and terminal.
 
 ---
 
-## Architectural Patterns
+### 3. AI Code Insertion Modes
 
-### Pattern 1: WS Token Bridge (Auth.js → Hocuspocus)
+**Current accept flow (AIPeer.acceptSuggestion):**
+The server-side AIPeer writes `ytext.insert(charOffset, suggestion.code)` at `suggestion.lineStart`. This is a single insertion at a computed byte offset.
 
-**What:** Auth.js v5 stores the session as an encrypted JWE cookie (not a raw JWT). Hocuspocus `onAuthenticate` receives a `token` string and must verify it. A Next.js Route Handler (`/api/auth/ws-token`) reads the Auth.js session server-side via `auth()`, then mints a short-lived HS256 JWT signed with `AUTH_SECRET` using `jose`. The client fetches this token before opening the WebSocket connection.
+**Problem with current approach for "replace file" and "diff" modes:** The accept happens server-side in `AIPeer.ts` via `POST /api/ai/accept`. The server has no access to a Monaco editor instance or cursor position. Cursor-relative insertion requires the client to know the cursor position.
 
-**When to use:** Any time a non-Next.js WebSocket backend needs to verify user identity established by Auth.js.
+**Recommended approach for v2.0:**
 
-**Trade-offs:** One extra HTTP round-trip before WebSocket opens (typically 50–100ms). Token is short-lived (10 min) — must refresh on reconnect. The Hocuspocus server only needs to know `AUTH_SECRET`, not Auth.js internals.
+Move accept-side writes to the **client**. The client has the Monaco editor instance and can apply the change directly to the `Y.Text` via `ydoc.transact()`. The server's `POST /accept` becomes a status-only update (marks suggestion as 'accepted' in Y.Map without writing to Y.Text).
 
-**Example:**
-```typescript
-// apps/web/src/app/api/auth/ws-token/route.ts
-import { auth } from "@/auth"
-import { SignJWT } from "jose"
-import { NextResponse } from "next/server"
+Three insertion modes for the Accept button in `SuggestionPanel`:
 
-export async function GET() {
-  const session = await auth()
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
-  const token = await new SignJWT({
-    sub: session.user.id,
-    name: session.user.name,
-    color: session.user.color ?? "#6366f1",
-  })
-    .setProtectedHeader({ alg: "HS256" })
-    .setExpirationTime("10m")
-    .sign(new TextEncoder().encode(process.env.AUTH_SECRET!))
+| Mode | What Happens |
+|------|-------------|
+| Replace file | `ytext.delete(0, ytext.length); ytext.insert(0, suggestion.code)` |
+| Insert at cursor | `ytext.insert(cursorOffset, suggestion.code)` where `cursorOffset` comes from the Monaco editor via a prop |
+| Diff preview | Render a read-only Monaco diff editor (or a simple line-by-line diff); user confirms; then apply replace or insert |
 
-  return NextResponse.json({ token })
-}
+**Data flow for insert at cursor:**
 ```
-
-```typescript
-// apps/web/src/components/editor/CollaborativeEditor.tsx — "use client"
-const { token } = await fetch("/api/auth/ws-token").then(r => r.json())
-const provider = new HocuspocusProvider({
-  url: `ws://localhost:${PORTS.HOCUSPOCUS}`,
-  name: projectId,
-  document: ydoc,
-  token,
-})
-```
-
-```typescript
-// apps/server/src/hocuspocus.ts — onAuthenticate
-import { jwtVerify } from "jose"
-
-async onAuthenticate(data) {
-  const { payload } = await jwtVerify(
-    data.token,
-    new TextEncoder().encode(process.env.AUTH_SECRET!)
-  )
-  return { user: { id: payload.sub, name: payload.name, color: payload.color } }
-}
-```
-
-### Pattern 2: Y.Doc Seeding in onLoadDocument
-
-**What:** When Hocuspocus loads a document for the first time (nothing stored in SQLite), `onLoadDocument` must seed the Y.Doc with the default structure defined by `YDOC_KEYS`. Without seeding, `files` Y.Map and `fileTree` Y.Array do not exist as typed structures, causing the MonacoBinding and FileTree components to fail silently.
-
-**When to use:** First connection to any project document. The SQLite extension populates `data.document` automatically when a stored state exists; seeding only runs when the doc is new.
-
-**Trade-offs:** Seed logic lives on the server, not the client. Both sides must agree on the default structure — use `YDOC_KEYS` from `@itecify/shared` as the single source of truth.
-
-**Example:**
-```typescript
-// apps/server/src/hocuspocus.ts — onLoadDocument
-import * as Y from "yjs"
-import { YDOC_KEYS } from "@itecify/shared"
-
-async onLoadDocument(data) {
-  // SQLite extension already populated data.document if stored state exists.
-  // Check if this is a brand-new document and seed if so.
-  const metadata = data.document.getMap(YDOC_KEYS.METADATA)
-  if (!metadata.has("createdAt")) {
-    data.document.transact(() => {
-      metadata.set("createdAt", Date.now())
-      metadata.set("projectId", data.documentName)
-      // files and fileTree start empty — UI handles the empty state
-      data.document.getMap(YDOC_KEYS.FILES)           // ensure key exists
-      data.document.getArray(YDOC_KEYS.FILE_TREE)     // ensure key exists
-    })
-  }
-  return data.document
-}
-```
-
-### Pattern 3: MonacoBinding with Awareness
-
-**What:** `y-monaco` `MonacoBinding` takes a `Y.Text` from the `files` Y.Map, a Monaco `ITextModel`, the set of active Monaco editor instances, and `provider.awareness`. The binding handles bidirectional sync between the Monaco model and the Y.Text, and renders remote cursors as Monaco decorations when awareness is provided.
-
-**When to use:** Each time a file tab is opened or switched. A new binding is created per (file, editor) pair. The old binding must be destroyed before creating a new one.
-
-**Trade-offs:** Binding lifecycle must be managed carefully with React's `useEffect` cleanup. Monaco itself must be loaded with `dynamic(..., { ssr: false })` — it references `window` and Web Workers which do not exist in Node.js.
-
-**Example:**
-```typescript
-// apps/web/src/components/editor/MonacoPane.tsx — "use client"
-import { MonacoBinding } from "y-monaco"
-import { YDOC_KEYS } from "@itecify/shared"
-import * as Y from "yjs"
-
-useEffect(() => {
-  if (!editor || !ydoc || !awareness || !activeFile) return
-
-  const filesMap = ydoc.getMap<Y.Text>(YDOC_KEYS.FILES)
-  if (!filesMap.has(activeFile)) {
-    ydoc.transact(() => filesMap.set(activeFile, new Y.Text()))
-  }
-  const yText = filesMap.get(activeFile)!
-
-  const model = monaco.editor.createModel(yText.toString(), detectLanguage(activeFile))
-  editor.setModel(model)
-
-  const binding = new MonacoBinding(yText, model, new Set([editor]), awareness)
-
-  return () => {
-    binding.destroy()
-    model.dispose()
-  }
-}, [editor, ydoc, awareness, activeFile])
-```
-
-### Pattern 4: Awareness for Presence and Cursors
-
-**What:** Hocuspocus's HocuspocusProvider bundles the y-protocols Awareness instance. Setting `awareness.setLocalStateField("user", { name, color })` broadcasts that data to all connected peers. `MonacoBinding` reads the same awareness instance to render remote cursor decorations. `PresenceBar` subscribes to `awarenessUpdate` to render the list of connected user avatars.
-
-**When to use:** Immediately after the HocuspocusProvider connects, set the current user's awareness field. The same provider instance is passed as a prop to both `MonacoPane` and `PresenceBar`.
-
-**Example:**
-```typescript
-// apps/web/src/components/editor/CollaborativeEditor.tsx — "use client"
-provider.on("connect", () => {
-  provider.setAwarenessField("user", {
-    name: session.user.name,
-    color: session.user.color ?? "#6366f1",
-  })
-})
-
-// Pass to children:
-<PresenceBar awareness={provider.awareness} />
-<MonacoPane ydoc={ydoc} awareness={provider.awareness} activeFile={activeFile} />
-```
-
-```typescript
-// apps/web/src/components/editor/PresenceBar.tsx — "use client"
-useEffect(() => {
-  const handler = () => {
-    const states = Array.from(provider.awareness.getStates().values())
-    setUsers(states.map(s => s.user).filter(Boolean))
-  }
-  provider.awareness.on("update", handler)
-  return () => provider.awareness.off("update", handler)
-}, [provider.awareness])
-```
-
-### Pattern 5: File Tree via Y.Array Transactions
-
-**What:** The file tree is a flat `Y.Array<FileNode>` keyed by `YDOC_KEYS.FILE_TREE`. Hierarchy is expressed via `parentId` on each `FileNode`. All multi-step CRUD operations (create file + add to tree, rename + update path) must be wrapped in a single `ydoc.transact()` call to guarantee atomic delivery to peers.
-
-**When to use:** Every file/folder create, rename, delete, or move operation.
-
-**Trade-offs:** Iteration is O(n) for lookup by id. Acceptable at project file-tree scale (< 200 nodes typically). If scale becomes a concern, migrate to `Y.Map<FileNode>` keyed by id — but that is a contracts change requiring all three devs to update.
-
-**Example:**
-```typescript
-// apps/web/src/components/file-tree/FileTree.tsx — "use client"
-import { YDOC_KEYS } from "@itecify/shared"
-import type { FileNode } from "@itecify/shared"
-
-function addFile(ydoc: Y.Doc, name: string, parentId: string | null) {
+EditorShell → passes monacoEditorRef (RefObject<IStandaloneCodeEditor>) to AIPanelTabs → SuggestionPanel
+SuggestionPanel: on "Insert at cursor" click:
+  const position = monacoEditorRef.current?.getPosition()
+  const model = monacoEditorRef.current?.getModel()
+  const offset = model?.getOffsetAt(position) ?? 0
   ydoc.transact(() => {
-    const fileTree = ydoc.getArray<FileNode>(YDOC_KEYS.FILE_TREE)
-    fileTree.push([{
-      id: crypto.randomUUID(),
-      name,
-      type: "file",
-      parentId,
-      path: buildPath(ydoc, parentId, name),
-    }])
+    ytext.insert(offset, suggestion.code)
+    suggestionsMap.set(id, { ...suggestion, status: 'accepted' })
   })
+```
+
+**Server route change (POST /accept):**
+```typescript
+// apps/server/src/routes/ai.router.ts — MODIFIED (additive)
+// Add optional `insertionMode` and `cursorOffset` to body, but default behavior
+// is now just status update; client handles Y.Text write.
+// Alternatively: keep server-side accept for backward compat, add client-side
+// modes as a separate client-only path.
+```
+
+**Recommended:** For v2.0, add client-side insertion paths in `SuggestionPanel` using the Monaco ref. Keep `POST /accept` for the simple "replace at lineStart" path (backward compat). No new socket events needed.
+
+**New prop threading:**
+- `CollaborativeEditor` exposes `editorRef` via `useImperativeHandle` or a forwarded ref.
+- `EditorShell` holds the ref and passes it to `AIPanelTabs` → `SuggestionPanel`.
+
+**Socket contract changes required:** None. The insertion modes are purely client-side Y.Text writes.
+
+---
+
+### 4. Chat History Persistence
+
+**Current state:** `useAIStore` (Zustand, no persist middleware) holds `chatMessages`. Lost on page refresh. Intentional per v1.2 decision (persist middleware caused hydration errors in Next.js 15 App Router).
+
+**Requirement:** Survive page refresh, tied to project.
+
+**Analysis of storage options:**
+
+| Option | Pros | Cons |
+|--------|------|------|
+| Y.Doc `metadata` map | Zero new infra; auto-synced across peers | Y.Doc stores CRDT data forever; chat history grows unboundedly in SQLite; metadata map not designed for arrays |
+| PostgreSQL (new `ChatMessage` model) | Correct home for relational/persistent data; queryable; bounded by API route | Requires new Prisma model + migration + new API routes |
+| Both (Y.Doc for live session + DB for persistence) | Best UX | More complex; sync logic needed |
+
+**Recommendation: PostgreSQL only.**
+- Add `ChatMessage` model to Prisma schema (projectId, role, content, createdAt).
+- New API routes in Next.js App Router: `GET /api/projects/[id]/chat` and `POST /api/projects/[id]/chat`.
+- On `ChatSidebar` mount, fetch existing messages from the API and hydrate the Zustand store.
+- On each new message (user + assistant), POST to the API.
+
+**PeerManager idle teardown (30s) interaction:**
+The 30s idle teardown destroys the AIPeer HocuspocusProvider connection when no streaming is active. This has no bearing on chat history persistence since:
+1. Chat messages are now persisted to PostgreSQL, not Y.Doc.
+2. The 30s timer only affects the server-side AIPeer Y.js connection, not the client-side Zustand store or the PostgreSQL API.
+
+No conflict. PeerManager lifecycle is unchanged.
+
+**Zustand hydration fix:** Load from API in a `useEffect` on mount (runs client-side only), bypassing the hydration error that `persist` middleware causes. This is the correct Next.js 15 App Router pattern.
+
+**New API routes (Next.js App Router — apps/web/src/app/api):**
+```
+GET  /api/projects/[id]/chat        → returns ChatMessage[]
+POST /api/projects/[id]/chat        → creates a ChatMessage, returns created record
+```
+
+**New Prisma model:**
+```prisma
+model ChatMessage {
+  id        String   @id @default(cuid())
+  projectId String
+  role      String   // 'user' | 'assistant'
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 }
 ```
 
 ---
 
-## Data Flow
+### 5. Project Rename and Delete
 
-### Auth + WebSocket Connection Flow
+**Current state:**
+- `ProjectCard` is a plain `<Link>` with no actions.
+- `ProjectGrid` renders cards, no edit affordances.
+- Prisma `Project` model exists with `id`, `name`, `ownerId`, `createdAt`.
 
+**Required changes:**
+
+**Dashboard:**
+- `ProjectCard.tsx` — MODIFIED: add a `DropdownMenu` (shadcn) with "Rename" and "Delete" options.
+- A `RenameProjectDialog.tsx` — NEW: controlled dialog with a text input, `PATCH /api/projects/[id]`.
+- `DeleteProjectDialog.tsx` (or inline confirm) — NEW: confirm dialog, `DELETE /api/projects/[id]`.
+- `ProjectGrid.tsx` — may need `'use client'` conversion if it currently relies on server-rendered data and mutation revalidation requires client state. Use Next.js `router.refresh()` after mutation to revalidate server component data without a full page reload.
+
+**Editor (in-editor rename):**
+- `EditorShell.tsx` — MODIFIED: the project name in the top bar (currently renders `{projectId}` — should render project name). Clicking it opens an inline rename input or dialog.
+- Currently, the top bar shows `projectId` (cuid), not the human-readable project name. The `EditorLoader.tsx` fetches project data — pass `project.name` as a prop to EditorShell.
+
+**New API routes (Next.js App Router):**
 ```
-User navigates to /editor/[id]
-    ↓
-middleware.ts: auth() → no session? → redirect /login
-    ↓ (authenticated)
-Server Component (editor/[id]/page.tsx): renders layout, passes user to CollaborativeEditor
-    ↓
-CollaborativeEditor mounts (client)
-    ↓
-GET /api/auth/ws-token → auth() verifies session → signs HS256 JWT → { token }
-    ↓
-new HocuspocusProvider({ url: ws://localhost:3001, name: projectId, document: ydoc, token })
-    ↓
-Hocuspocus onAuthenticate: jwtVerify(token, AUTH_SECRET) → { user }
-    ↓
-Hocuspocus onLoadDocument: SQLite fetch OR seed → return Y.Doc
-    ↓
-Y.js sync handshake (SyncStep1 + SyncStep2) — Y.Doc consistent with server
-    ↓
-provider.setAwarenessField("user", { name, color })
-    ↓
-MonacoBinding(yText, model, editors, awareness) — editor ready
-    ↓
-PresenceBar renders connected users from awareness.getStates()
+PATCH  /api/projects/[id]    → body: { name: string } → prisma.project.update
+DELETE /api/projects/[id]    → prisma.project.delete (cascades to ChatMessage, via Prisma relation)
 ```
 
-### Collaborative Edit Flow
+**Auth guard:** All API routes must verify session via `auth()` and confirm `project.ownerId === session.user.id` before mutating.
 
-```
-User types in Monaco
-    ↓
-MonacoBinding → Y.Text mutation (local CRDT)
-    ↓
-HocuspocusProvider encodes Y.js update (binary) → WS :3001
-    ↓
-Hocuspocus broadcasts binary update to all other connected clients
-    ↓
-Peer clients: Y.Text updated → MonacoBinding rerenders Monaco model
-    ↓
-Hocuspocus onChange (debounced ~2s) → SQLite store
-```
-
-### File Tree CRUD Flow
-
-```
-User clicks "New File" in FileTree sidebar
-    ↓
-ydoc.transact(() => fileTree.push([newFileNode]))
-    ↓
-Y.Array update propagated via HocuspocusProvider to all peers
-    ↓
-All peers: Y.Array observeDeep fires → React state update → tree rerenders
-    ↓
-Hocuspocus onChange → document (including updated fileTree) saved to SQLite
-```
-
-### Cursor Awareness Flow
-
-```
-User moves cursor in Monaco
-    ↓
-MonacoBinding updates awareness state: { cursor: { index, length } }
-    ↓
-HocuspocusProvider sends awareness update (y-protocols type 1 frame) → :3001
-    ↓
-Hocuspocus broadcasts awareness to all other connected clients
-    ↓
-Other clients' MonacoBinding renders remote cursor decorations
-    ↓
-PresenceBar updates connected user list (same awarenessUpdate event)
-```
+**No Express server changes required.** Project name is PostgreSQL metadata; the collaborative Y.Doc document name is the project ID (immutable). Renaming a project does not rename the Hocuspocus room.
 
 ---
 
-## Integration Points: New vs Modified
+### 6. File Rename and Delete in File Tree
 
-### What Is New (created from scratch)
+**Current state:**
+- `useFileTree.ts` already implements `renameFile(id, newName)` and `deleteFile(id)` as Y.Array mutations inside `ydoc.transact()`.
+- `FileTree.tsx` and `FileTreeContextMenu.tsx` already exist.
+- `EditorShell.tsx` already wires `onRenameFile={renameFile}` and `onDeleteFile`.
 
-| File | Notes |
-|------|-------|
-| `apps/web/src/auth.ts` | Auth.js v5 root config |
-| `apps/web/src/middleware.ts` | Route guard |
-| `apps/web/src/app/api/auth/[...nextauth]/route.ts` | OAuth callback |
-| `apps/web/src/app/api/auth/ws-token/route.ts` | WS token bridge |
-| `apps/web/src/app/(auth)/login/page.tsx` | Login page |
-| `apps/web/src/app/(dashboard)/dashboard/page.tsx` | Project dashboard |
-| `apps/web/src/components/editor/CollaborativeEditor.tsx` | Provider + Y.Doc glue |
-| `apps/web/src/components/editor/MonacoPane.tsx` | Monaco + binding |
-| `apps/web/src/components/editor/PresenceBar.tsx` | Awareness avatars |
-| `apps/web/src/components/file-tree/FileTree.tsx` | Y.Array CRUD |
+**What is missing:**
+- Visual affordance for inline rename: `RenameInput.tsx` already exists in `apps/web/src/components/editor/RenameInput.tsx`. Verify it is wired to `FileTree`.
+- Delete confirmation (optional for v2.0 — the delete is instant; a confirm dialog or toast undo could be added).
 
-### What Is Replaced (stub → real implementation)
+**No server changes needed.** File tree operations are pure Y.Doc mutations that propagate via Hocuspocus to all peers. The Express server has no awareness of file tree state.
 
-| File | What Changes |
-|------|--------------|
-| `apps/server/src/hocuspocus.ts` | Replace bare HTTP server with full `@hocuspocus/server` Server config |
-| `apps/web/src/app/editor/[id]/page.tsx` | Replace placeholder div with real editor layout using CollaborativeEditor |
+**File rename mutation pattern (already in useFileTree.ts):**
+```
+ydoc.transact() {
+  1. Delete old FileNode at index i from Y.Array('fileTree')
+  2. Insert new FileNode (same id, new name, new path) at index i
+  3. Copy Y.Text content: filesMap.delete(oldPath); filesMap.set(newPath, newText)
+  4. For directories: update all descendant paths recursively
+}
+```
 
-### What Is Extended (existing, modified)
-
-| File | What Changes |
-|------|--------------|
-| `apps/server/prisma/schema.prisma` | Add `Account` model required by Auth.js Prisma adapter for OAuth |
-| `apps/web/package.json` | Add `next-auth`, `@auth/prisma-adapter`, `@hocuspocus/provider`, `y-monaco`, `@monaco-editor/react`, `yjs`, `jose` |
-| `apps/server/package.json` | Add `@hocuspocus/server`, `@hocuspocus/extension-sqlite`, `jose`, `yjs` |
-
-### What Is Unchanged
-
-| Component | Reason |
-|-----------|--------|
-| `apps/server/src/express.ts` | Dev 2 scope — not touched this milestone |
-| `packages/shared/src/*` | Contracts are locked; consumed as-is by this milestone |
-| `docker-compose.yml` | PostgreSQL service unchanged; may add `db.sqlite` volume mount |
+**Key observation:** The rename copies Y.Text content to a new key rather than moving it, because Y.Text instances are tied to their key identity in Y.Map. This means concurrent edits to the file during rename are NOT preserved — a known limitation documented in the existing code. Acceptable for v2.0.
 
 ---
 
-## Anti-Patterns
+## Component Responsibility Map (v2.0 Target)
 
-### Anti-Pattern 1: Mixing Protocols on Port 3001
+| Component | Status | Changes |
+|-----------|--------|---------|
+| `EditorShell.tsx` | MODIFIED | Layout restructure (terminal → bottom); add right panel toggle; pass Monaco ref to AI panel; show project name from prop |
+| `TerminalPanel.tsx` | NO CHANGE | Agnostic to container position |
+| `AIPanelTabs.tsx` | MODIFIED | Expands to full height after terminal removed; receives Monaco editor ref prop |
+| `ChatSidebar.tsx` | MODIFIED | Add fetch-on-mount for chat history from API; POST each message pair to API |
+| `SuggestionPanel.tsx` | MODIFIED | Add insertion mode buttons; accept client-side Y.Text writes; receive Monaco editor ref |
+| `CollaborativeEditor.tsx` | MODIFIED | Expose `editorRef` via forwarded ref or callback prop |
+| `FileTree.tsx` | LIKELY NO CHANGE | Already has rename/delete wired |
+| `ProjectCard.tsx` | MODIFIED | Add dropdown with rename/delete actions |
+| `ProjectGrid.tsx` | MODIFIED | Client conversion if needed for mutation feedback |
+| `DashboardHeader.tsx` | POSSIBLE MINOR | No structural change expected |
+| `ZoomControls.tsx` | NEW | Buttons for zoom in/out/reset in top bar |
+| `useZoom.ts` | NEW | Zustand slice for zoom level |
+| `RenameProjectDialog.tsx` | NEW | Dialog component for project rename |
+| `DeleteProjectDialog.tsx` | NEW | Confirm dialog for project delete |
 
-**What people do:** Add an Express HTTP handler or Socket.io listener on the same HTTP server that Hocuspocus uses.
+---
 
-**Why it's wrong:** Hocuspocus uses binary Y.js WebSocket frames (y-protocols sync/awareness types). Socket.io intercepts the HTTP upgrade event and wraps connections with Engine.IO framing. When a HocuspocusProvider connects, Socket.io's upgrade handler fires first and corrupts the connection. The two protocols are binary-incompatible — there is no transparent mux layer.
+## New API Routes Required
 
-**Do this instead:** Port 3001 is exclusively Hocuspocus. All other server events go to port 3002. This is a hard architectural constraint, not a preference.
+All routes live in `apps/web/src/app/api/` (Next.js App Router).
 
-### Anti-Pattern 2: Rendering Monaco Server-Side
+| Route | Method | Handler | Notes |
+|-------|--------|---------|-------|
+| `/api/projects/[id]` | PATCH | Update project name | Verify session + ownership |
+| `/api/projects/[id]` | DELETE | Delete project + cascade | Verify session + ownership |
+| `/api/projects/[id]/chat` | GET | Return ChatMessage[] for project | Verify session + ownership |
+| `/api/projects/[id]/chat` | POST | Create new ChatMessage | Verify session + ownership |
 
-**What people do:** Import `@monaco-editor/react` directly in a Server Component, or forget `{ ssr: false }` in the dynamic import.
+**No new Express routes on port 3002.** All new routes are Next.js API routes touching PostgreSQL only.
 
-**Why it's wrong:** Monaco references `window`, `navigator`, and Web Worker APIs which do not exist in Node.js. The Next.js build will fail or produce `ReferenceError: window is not defined` at runtime.
+---
 
-**Do this instead:**
-```typescript
-const MonacoPane = dynamic(
-  () => import("@/components/editor/MonacoPane"),
-  { ssr: false }
-)
+## New Socket Events Required
+
+**None.** All v2.0 features are either:
+- Pure layout/CSS changes (zoom, terminal relocation).
+- Y.Doc mutations via existing Hocuspocus connection (file operations).
+- Next.js API routes to PostgreSQL (chat persistence, project management).
+- Client-side Y.Text writes (AI insertion modes).
+
+The existing `socket-events.ts` contract is unchanged.
+
+---
+
+## Data Flow Paths
+
+### Chat Persistence Load Flow
+
 ```
-Every component that imports `y-monaco`, `@monaco-editor/react`, or `@hocuspocus/provider` must be a `"use client"` component loaded with `dynamic + ssr: false`.
+ChatSidebar mounts (client-side)
+  → useEffect: fetch GET /api/projects/[id]/chat
+  → response: ChatMessage[]
+  → useAIStore.setState({ chatMessages: [...existing] })
+  → component re-renders with hydrated history
+```
 
-### Anti-Pattern 3: Passing Auth.js Internal JWE to Hocuspocus
+### Chat Persistence Save Flow
 
-**What people do:** Try to read the Auth.js `session-token` cookie value directly and pass it as the Hocuspocus `token` parameter.
+```
+User submits prompt → addMessage(userMsg) to Zustand
+  → POST /api/projects/[id]/chat { role: 'user', content }
 
-**Why it's wrong:** Auth.js v5 session tokens are JWE (JSON Web Encryption) — encrypted with a key only Auth.js knows. Hocuspocus cannot decode them with `jwtVerify` — it will receive a decryption error. Even if the encryption were bypassed, the JWE payload shape is Auth.js-internal and subject to change.
+AI stream completes → updateMessage(id, { status: 'done' })
+  → POST /api/projects/[id]/chat { role: 'assistant', content: finalContent }
+  (POST happens after status becomes 'done', not during streaming)
+```
 
-**Do this instead:** Use the WS Token Bridge pattern. The `/api/auth/ws-token` route reads the session server-side via `auth()`, then mints a fresh HS256 JWT with `jose`. Both Next.js (issuer) and Hocuspocus (verifier) share only `AUTH_SECRET` — no Auth.js internals cross the boundary.
+### AI Insert at Cursor Flow
 
-### Anti-Pattern 4: Mutating Y.Doc Outside Transactions for Multi-Step Operations
+```
+User clicks "Insert at cursor" in SuggestionPanel
+  → read cursorOffset from monacoEditorRef.current
+  → ydoc.transact(() => {
+      ytext.insert(cursorOffset, suggestion.code)
+      suggestionsMap.set(id, { ...suggestion, status: 'accepted' })
+    })
+  → Hocuspocus broadcasts CRDT update to all peers
+  → Monaco y-monaco binding auto-applies change
+  → No server round-trip required
+```
 
-**What people do:** Call `fileTree.push([newNode])` and then `filesMap.set(filename, new Y.Text())` in separate statements without `ydoc.transact()`.
+### Project Rename Flow (Dashboard)
 
-**Why it's wrong:** Peers receive two separate binary updates. If the connection drops between them, the document ends up in a partial state — a file node in the tree with no corresponding Y.Text, or a Y.Text with no file tree entry. CRDT convergence guarantees eventual consistency within a transaction, not across separate updates.
+```
+User clicks "Rename" in ProjectCard dropdown
+  → RenameProjectDialog opens with current name
+  → User submits new name
+  → PATCH /api/projects/[id] { name: newName }
+  → Server: prisma.project.update + ownership check
+  → router.refresh() to revalidate server component data
+  → ProjectGrid re-renders with updated name
+```
 
-**Do this instead:** Wrap all related Y.Doc mutations in a single `ydoc.transact(() => { ... })`. The entire transaction is sent as one atomic update to all peers.
+### Terminal Bottom Panel Resize Flow
 
-### Anti-Pattern 5: Creating MonacoBinding Without Cleanup
-
-**What people do:** Create a new `MonacoBinding` on each file switch without calling `.destroy()` on the previous binding.
-
-**Why it's wrong:** The old binding continues listening to Y.Text changes and pushes updates to the disposed Monaco model. This causes memory leaks, phantom cursor positions, and stale event listeners that are difficult to debug.
-
-**Do this instead:** Always return a cleanup function from the `useEffect` that calls `binding.destroy()` and `model.dispose()` before creating a new binding.
+```
+User drags resize handle
+  → onMouseMove: compute deltaY from drag start
+  → setTerminalHeight(Math.max(80, Math.min(500, newHeight)))
+  → bottom panel <div> height updates via inline style
+  → TerminalPanel ResizeObserver fires fitAddon.fit()
+  → terminal.emit('terminal:resize', cols, rows) to socket
+```
 
 ---
 
 ## Build Order
 
-Dependencies drive this order. Each step unblocks the next.
+This order respects compilation dependencies and minimizes integration risk.
 
-```
-Step 1 — Auth.js v5 foundation
-  auth.ts, middleware.ts, [...nextauth] route, Prisma Account model migration
-  → All downstream components need a verifiable session
+**Phase A — Foundation (no UI impact, can be done first)**
 
-Step 2 — WS Token Bridge
-  /api/auth/ws-token route
-  → Hocuspocus auth depends on this endpoint existing
+1. **Prisma schema + migration** — Add `ChatMessage` model. Run migration. `apps/server/prisma/schema.prisma`.
+2. **Chat API routes** — `GET/POST /api/projects/[id]/chat`. No frontend dependency.
+3. **Project mutation API routes** — `PATCH/DELETE /api/projects/[id]`. No frontend dependency.
 
-Step 3 — Full Hocuspocus server
-  Replace apps/server/src/hocuspocus.ts stub
-  → Editor client cannot connect until server is running with auth + SQLite
+**Phase B — Layout restructure (high-impact, must precede AI insertion)**
 
-Step 4 — CollaborativeEditor scaffold
-  HocuspocusProvider wiring, Y.Doc init, awareness setup
-  → MonacoPane and FileTree depend on a connected provider
+4. **EditorShell layout restructure** — Move terminal to bottom panel with drag handle. This changes how `TerminalPanel` and `AIPanelTabs` are positioned. Do before anything else that modifies EditorShell.
+5. **Sidebar toggles + zoom controls** — Add right panel toggle state and `ZoomControls` to the top bar. `useZoom` Zustand slice.
 
-Step 5 — MonacoPane + MonacoBinding
-  Monaco dynamic import, y-monaco binding to files Y.Map, file tabs
-  → Depends on Step 4 (needs ydoc + awareness)
+**Phase C — AI interaction improvements (depends on layout + Monaco ref)**
 
-Step 6 — FileTree sidebar
-  Y.Array CRUD on fileTree using YDOC_KEYS
-  → Depends on Step 4 (needs ydoc)
+6. **CollaborativeEditor exposes Monaco ref** — Prerequisite for insertion modes.
+7. **AI insertion modes in SuggestionPanel** — Add insertion mode buttons; wire Monaco ref. Depends on step 6.
+8. **Chat history persistence in ChatSidebar** — Wire API routes from Phase A. Depends on steps 2 and layout from step 4.
 
-Step 7 — PresenceBar
-  Awareness state rendering, avatar list
-  → Depends on Step 4 (needs provider.awareness)
+**Phase D — Project and file management**
 
-Step 8 — Dashboard + protected routes (parallel track, starts after Step 1)
-  Login page, dashboard page, project listing, create project
-  → Depends on Step 1 only; runs in parallel with Steps 4–7
-```
+9. **ProjectCard dropdown + dialogs** — Rename/delete project. Wires PATCH/DELETE from step 3.
+10. **File tree rename/delete verification** — Confirm `RenameInput` and context menu delete are fully wired. Likely already working; validate and add toast feedback.
+
+**Phase E — Polish and bug fixes**
+
+11. **Toast notifications audit** — Add `toast.success/error` for all mutation paths: project rename, project delete, file rename, file delete, chat save failure, AI insertion.
+12. **UAT-4 fix** — sandbox timeout: ensure `sandbox:error` with "timed out" message displays in red in terminal (already happens per TerminalPanel code at line 114-118) AND container is released (bug in `sandbox-socket.ts` timeout handler — container not released after 30s SIGINT).
 
 ---
 
-## Scaling Considerations
+## Anti-Patterns to Avoid
 
-| Scale | Architecture Adjustments |
-|-------|--------------------------|
-| 0–50 concurrent sessions | SQLite + single Hocuspocus process is sufficient |
-| 50–500 concurrent sessions | Switch to `@hocuspocus/extension-database` backed by PostgreSQL; add Redis for awareness broadcast if multi-process |
-| 500+ concurrent sessions | Hocuspocus cluster with Redis extension; consider Tiptap Cloud as hosted Hocuspocus alternative |
+### Anti-Pattern 1: Storing Chat History in Y.Doc metadata
 
-### Scaling Priorities
+**What people do:** Add an array to `Y.Map('metadata')` and push chat messages into it.
+**Why it is wrong:** Y.Doc state in Hocuspocus SQLite is append-only in practice (deletions create tombstones in CRDT). Chat history is linear relational data, not collaborative. Metadata map is not designed for arrays. Unbounded growth corrupts the CRDT document over time.
+**Do this instead:** PostgreSQL via the `ChatMessage` model. Load on mount via API route.
 
-1. **First bottleneck — SQLite write contention:** Under high concurrent edits, `onChange` fires frequently. Fix: add 2–5 second debounce to `onChange` (standard practice; Hocuspocus docs recommend this). Switch to PostgreSQL extension for multi-process scenarios.
-2. **Second bottleneck — Single Hocuspocus process memory:** Large number of open documents held in memory simultaneously. Fix: document eviction + reload pattern, or Redis-backed store.
+### Anti-Pattern 2: Calling POST /api/ai/accept for Cursor-Relative Insertion
+
+**What people do:** Send cursor position to the server and have AIPeer apply the insert server-side.
+**Why it is wrong:** The server has no concept of "cursor position" — that is Monaco editor state. The server would need to accept an arbitrary character offset with no validation. The accept logic in AIPeer.acceptSuggestion already computes offset from `lineStart`, which may not match the editor cursor.
+**Do this instead:** Client-side `ydoc.transact()` with the cursor offset from Monaco. Server `POST /accept` is for status updates only.
+
+### Anti-Pattern 3: Socket.io Persist Middleware for Chat State
+
+**What people do:** Add `persist` middleware to `useAIStore` to localStorage.
+**Why it is wrong:** This was already descoped in v1.2 (`No persist middleware in useAIStore` key decision). Next.js 15 App Router causes hydration mismatches because server-rendered HTML has no localStorage access. The server renders empty state, but persist middleware rehydrates from localStorage on the client, causing a mismatch.
+**Do this instead:** Fetch from the chat API in a `useEffect` (client-only) and populate Zustand state without persist middleware.
+
+### Anti-Pattern 4: Renaming the Hocuspocus Room When Renaming a Project
+
+**What people do:** Try to rename the Hocuspocus document (the room) when the project name changes.
+**Why it is wrong:** The Hocuspocus room name is the project `id` (a cuid), not the human-readable name. Renaming the room would break all active collaborator connections and orphan the SQLite persistence record.
+**Do this instead:** Project name is PostgreSQL metadata only. The Hocuspocus room name (project id) never changes.
+
+### Anti-Pattern 5: Blocking EditorShell Render on Chat History Fetch
+
+**What people do:** Make ChatSidebar suspend or block render while fetching chat history from the API.
+**Why it is wrong:** Chat history is non-critical path. Blocking the editor render to load chat history degrades perceived performance.
+**Do this instead:** Render ChatSidebar immediately (possibly empty or with a skeleton). Fire the fetch in `useEffect`. Populate state when it resolves. The editor is usable immediately.
 
 ---
 
-## External Service Integration
+## Integration Boundaries Summary
 
-| Service | Integration Pattern | Notes |
-|---------|---------------------|-------|
-| GitHub OAuth | Auth.js v5 `GithubProvider` in `auth.ts`; OAuth callback at `[...nextauth]` route | Requires `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` env vars; callback URL must be registered on GitHub App |
-| PostgreSQL | Prisma via `@auth/prisma-adapter` for User/Account/Session tables | Auth.js requires an `Account` model for OAuth token storage — add this to existing Prisma schema |
-| SQLite | `@hocuspocus/extension-sqlite` — `database: "db.sqlite"` path in `apps/server/` | Y.Doc binary state only — not user data; file should be gitignored |
+| Boundary | Communication | Notes |
+|----------|---------------|-------|
+| EditorShell ↔ TerminalPanel | Props: `projectId`, `socket` (unchanged) | Terminal move is layout-only |
+| EditorShell ↔ AIPanelTabs ↔ SuggestionPanel | Props: add `editorRef` thread-through | New prop for cursor insertion |
+| ChatSidebar ↔ Next.js API | fetch GET/POST `/api/projects/[id]/chat` | No socket involvement |
+| ProjectCard ↔ Next.js API | fetch PATCH/DELETE `/api/projects/[id]` | Session-guarded |
+| FileTree ↔ Y.Doc | Direct `ydoc.transact()` via useFileTree hook (existing) | No server changes |
+| AIPeer ↔ Hocuspocus | Unchanged — ws://localhost:3001 | Two-port constraint preserved |
+| Socket.io ↔ Express (port 3002) | Unchanged — no new events for v2.0 | |
 
 ---
 
 ## Sources
 
-- [Hocuspocus Authentication Guide](https://tiptap.dev/docs/hocuspocus/guides/authentication) — onAuthenticate hook, token flow, readOnly mode (HIGH confidence)
-- [Hocuspocus Server Hooks Reference](https://tiptap.dev/docs/hocuspocus/server/hooks) — all hook signatures and payloads verified (HIGH confidence)
-- [Hocuspocus SQLite Extension](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite) — configuration options, default schema (HIGH confidence)
-- [Hocuspocus Awareness Guide](https://tiptap.dev/docs/hocuspocus/guides/awareness) — setAwarenessField API, awarenessUpdate event (HIGH confidence)
-- [y-monaco GitHub](https://github.com/yjs/y-monaco) — MonacoBinding constructor signature, awareness integration (HIGH confidence)
-- [Auth.js v5 Migration Guide](https://authjs.dev/getting-started/migrating-to-v5) — auth() function, session strategy, middleware pattern (HIGH confidence)
-- [Auth.js Third-Party Backend Integration](https://authjs.dev/guides/integrating-third-party-backends) — jwt callback, session.accessToken pattern (HIGH confidence)
-- [Auth.js Prisma Adapter](https://authjs.dev/getting-started/adapters/prisma) — @auth/prisma-adapter, Account model requirement (HIGH confidence)
-- [Monaco Editor Next.js SSR pattern](https://dev.to/swyx/how-to-add-monaco-editor-to-a-next-js-app-ha3) — dynamic import ssr:false requirement (MEDIUM confidence — older article, but confirmed by multiple current sources)
+Direct codebase inspection (confidence: HIGH):
+
+- `/apps/web/src/components/editor/EditorShell.tsx` — current layout structure, socket wiring, sidebarCollapsed state pattern
+- `/apps/web/src/components/editor/TerminalPanel.tsx` — component is container-agnostic, ResizeObserver drives fit
+- `/apps/web/src/components/editor/AIPanelTabs.tsx` — thin wrapper; currently passes all props to ChatSidebar
+- `/apps/web/src/components/editor/ChatSidebar.tsx` — Zustand state, no persist; streaming Y.Map observer pattern
+- `/apps/web/src/components/editor/SuggestionPanel.tsx` — Y.Map observer; accept/reject calls POST /api/ai/accept|reject
+- `/apps/web/src/lib/ai/useAIStore.ts` — no persist middleware; chatMessages and selectedModel
+- `/apps/web/src/lib/editor/useFileTree.ts` — full CRUD: renameFile, deleteFile, addFile, duplicateFile all as ydoc.transact()
+- `/apps/web/src/components/dashboard/ProjectCard.tsx` — plain Link with no actions; no dropdown
+- `/apps/web/src/app/(dashboard)/dashboard/page.tsx` — server component; fetches projects with Prisma
+- `/apps/server/src/routes/ai.router.ts` — POST /accept calls peer.acceptSuggestion server-side
+- `/packages/ai-peer/src/AIPeer.ts` — acceptSuggestion inserts at lineStart offset via ytext.insert; server-side only
+- `/apps/server/src/sandbox-socket.ts` — timeout at line 121-127: SIGINT sent, sandbox:error emitted, but container NOT released (UAT-4 bug confirmed)
+- `/apps/server/prisma/schema.prisma` — Project model has id/name/ownerId/createdAt; no ChatMessage yet
+- `/packages/shared/src/socket-events.ts` — confirmed: no new socket events needed for v2.0 features
+- `/packages/shared/src/yjs-schema.ts` — YDOC_KEYS confirmed; AISuggestion has file/lineStart/lineEnd for server-side insertion
 
 ---
-*Architecture research for: Hocuspocus + Monaco + Auth.js v5 integration into existing two-port monorepo*
-*Researched: 2026-03-28*
+
+*Architecture research for: iTECify v2.0 UI/UX & Feature Polish*
+*Researched: 2026-03-30*

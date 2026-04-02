@@ -1,321 +1,279 @@
 # Stack Research
 
-**Domain:** Real-time collaborative AI-powered coding sandbox (v1.1 — Collaborative Editor Core)
-**Researched:** 2026-03-28
-**Confidence:** HIGH (all versions verified against live npm registry)
+**Domain:** UI/UX & Feature Polish for collaborative coding sandbox (v2.0 milestone)
+**Researched:** 2026-03-30
+**Confidence:** HIGH (all libraries verified against current npm registry, shadcn docs, and GitHub)
 
 ---
 
-## Scope of This Document
+## Scope
 
-This file covers NEW packages needed for milestone v1.1. It does not re-document the existing monorepo
-scaffold (npm workspaces, Next.js 15/16, Prisma, PostgreSQL, docker-compose) which was validated in Phase 01.
+This file covers ONLY the new packages and patterns required for the v2.0 milestone.
+It does not re-document the validated v1.x baseline (Next.js, Hocuspocus, Monaco, y-monaco,
+xterm, NextAuth, Prisma, Socket.io, OpenRouter, Zustand).
 
-**Actual installed baseline (from package.json inspection):**
-- `next@16.2.1`, `react@19.2.4`, `react-dom@19.2.4` — already installed
-- `tailwindcss@^4`, `@tailwindcss/postcss@^4`, `shadcn@^4.1.1` — already installed
-- `typescript@^6.0.2`, `tsx@^4.21.0`, `concurrently@^9.2.1` — already installed
-- `@base-ui/react@^1.3.0`, `lucide-react@^1.7.0` — already installed
-- `@itecify/shared@*` — workspace package, already wired
+**Already installed in `apps/web` — do NOT reinstall:**
 
----
-
-## Critical Version Compatibility Warning
-
-The Y.js ecosystem manages a single shared `Y.Doc` instance across multiple packages. If `yjs` is
-duplicated in `node_modules` (different versions hoisted to different locations), CRDT merges silently
-fail — cursors stop syncing, awareness breaks, document state diverges. Enforce a single version
-at the monorepo root:
-
-```json
-// root package.json — add this
-{
-  "overrides": {
-    "yjs": "^13.6.30"
-  }
-}
-```
-
-**Do NOT use `@hocuspocus/server@4.0.0-rc.0`.** The RC requires `@y/y` — the unreleased rebranded
-yjs package — which is incompatible with the entire stable ecosystem (`y-monaco`, `y-websocket`,
-`@hocuspocus/provider`). Stick with `3.4.4`.
+| Package | Version | Used By |
+|---------|---------|---------|
+| `sonner` | `^2.0.7` | Toast notifications — already present, needs wiring only |
+| `zustand` | `^5.0.12` | AI chat store — already present |
+| `@monaco-editor/react` | `^4.7.0` | Monaco editor — diff view builds on this |
+| `react-syntax-highlighter` | `^16.1.1` | Code blocks in chat |
+| `lucide-react` | `^1.7.0` | Icons including sidebar toggle icons |
+| `tailwindcss` | `^4` | Design system |
 
 ---
 
-## New Packages Required for v1.1
+## Recommended Stack (New Additions Only)
 
-### Hocuspocus Collaboration Server (`apps/server`)
+### Core Technologies
 
-| Package | Version | Purpose | Why |
-|---------|---------|---------|-----|
-| `@hocuspocus/server` | `^3.4.4` | Y.js WebSocket collaboration backend on port 3001 | Built-in auth hooks, extension system, persistence — far more capable than bare `y-websocket-server`; 3.x is latest stable line |
-| `@hocuspocus/extension-sqlite` | `^3.4.4` | Persist Y.doc binary state to SQLite | Zero extra infrastructure; SQLite stores raw Y.doc `Uint8Array` and reconstructs on reconnect; use `@hocuspocus/extension-database` + Postgres only if deploying to ephemeral filesystems |
-| `yjs` | `^13.6.30` | CRDT shared types (Y.Doc, Y.Map, Y.Array, Y.Text) | Peer dep for both `@hocuspocus/server` (`^13.6.8`) and `y-monaco` (`^13.3.1`); 13.6.30 is latest satisfying both ranges |
-| `y-protocols` | `^1.0.7` | Y.js binary protocol (awareness, sync) | Peer dep of `@hocuspocus/server`; install explicitly to avoid hoisting conflicts |
+| Technology | Version | Purpose | Why Recommended |
+|------------|---------|---------|-----------------|
+| `react-resizable-panels` | `^4.8.0` | Editor/terminal split, sidebar widths | shadcn/ui's official backing library; v4.8.0 is current (npm, March 2026); React 19 + Next.js 15/16 confirmed compatible; shadcn's `<ResizablePanelGroup>` wrappers absorb all v4 API changes |
+| `react-diff-view` | `^3.x` | Standalone per-hunk diff rendering for AI inline diff view | Actively maintained; hunk-level architecture with per-hunk `customEvents` callbacks; does NOT require a second Monaco instance, safe alongside the existing y-monaco binding |
+| `diff` | `^5.x` | Compute unified diff strings from old/new content | Pure JS, no peer deps; feeds into `react-diff-view`'s `parseDiff()`; standard, well-maintained |
 
-### Monaco Editor + Y.js Client (`apps/web`)
+### Supporting Libraries
 
-| Package | Version | Purpose | Why |
-|---------|---------|---------|-----|
-| `@monaco-editor/react` | `^4.7.0` | Monaco React wrapper with SSR-safe lazy loading | v4.7.0 is the first stable release with React 19 peer dep support (verified: peer dep includes `^19.0.0`); earlier 4.6.x only supports React 18 |
-| `monaco-editor` | `^0.55.1` | Core VS Code editor engine | Peer dep of `@monaco-editor/react` (requires `>= 0.25.0 < 1`); 0.55.1 is the latest stable; includes syntax highlighting for 50+ languages |
-| `y-monaco` | `^0.1.6` | Bind Y.Text to Monaco `ITextModel` | `MonacoBinding` class wires CRDT updates to Monaco's model mutations and renders remote cursors via `Awareness`; handles undo/redo manager correctly (custom UndoManager prevents local undo of remote changes) |
-| `@hocuspocus/provider` | `^3.4.4` | Y.js WebSocket client for Hocuspocus | Use this instead of bare `y-websocket` when the server is Hocuspocus — it speaks the Hocuspocus auth handshake, handles reconnection with exponential backoff, and exposes `awareness` for presence |
-| `yjs` | `^13.6.30` | Same CRDT instance as server | Must match server-side version; enforced by the root `overrides` entry |
+| Library | Version | Purpose | When to Use |
+|---------|---------|---------|-------------|
+| `@types/diff` | `^5.x` | TypeScript declarations for `diff` | Always — `diff` does not ship its own types |
 
-### Authentication (`apps/web`)
+### Development Tools
 
-| Package | Version | Purpose | Why |
-|---------|---------|---------|-----|
-| `next-auth` | `5.0.0-beta.30` (install as `@beta`) | Auth.js v5 — GitHub OAuth, JWT sessions, middleware | v5 is required for Next.js App Router; v4 requires `getServerSession(authOptions)` in every Server Component, which is incompatible with the new RSC model; v5 uses `await auth()` with zero boilerplate |
-| `@auth/prisma-adapter` | `^2.11.1` | Persist sessions and accounts to Prisma/PostgreSQL | v5 changed adapter scope: `@next-auth/prisma-adapter` is deprecated; this is the replacement; supports Prisma 6.x |
-
-### Terminal Placeholder (`apps/web`)
-
-| Package | Version | Purpose | Why |
-|---------|---------|---------|-----|
-| `@xterm/xterm` | `^6.0.0` | Terminal emulator in browser | The unscoped `xterm` package is deprecated (last update 2023); `@xterm/xterm` is the official scoped successor; v6 is the current major |
-| `@xterm/addon-fit` | `^0.10.0` | Resize terminal canvas to container | Required companion; terminal without fit breaks on window resize |
+No new dev tooling required. TypeScript strict mode and existing ESLint config cover all additions.
 
 ---
 
-## Installation Commands by Workspace
+## Feature-by-Feature Decisions
 
-### `apps/server` — Hocuspocus backend
+### 1. Resizable Panels (editor/terminal split, sidebar widths)
+
+**Use:** `react-resizable-panels` v4 via shadcn/ui's component wrappers.
+
+Install the npm package and generate the shadcn component file:
 
 ```bash
-cd apps/server
-npm install @hocuspocus/server@^3.4.4 \
-            @hocuspocus/extension-sqlite@^3.4.4 \
-            yjs@^13.6.30 \
-            y-protocols@^1.0.7
-npm install -D @types/node@^25
+npm install react-resizable-panels --workspace=apps/web
+npx shadcn add resizable --cwd apps/web
+# generates: apps/web/src/components/ui/resizable.tsx
 ```
 
-The `tsx` runner is already installed at the root. No additional dev server tooling needed.
+The generated file exports `<ResizablePanelGroup>`, `<ResizablePanel>`, `<ResizableHandle>`. Use
+these wrappers — not the raw library primitives — so that future v4 API changes (rename exports,
+aria attribute changes) are isolated to the generated file.
 
-### `apps/web` — Monaco + Y.js + Auth
+**SSR / layout flicker:** On first render the server does not know panel sizes. Pass `defaultSize`
+from a server-read cookie to avoid flicker when navigating. The library documents this pattern
+explicitly for Next.js App Router SSR.
 
-```bash
-cd apps/web
-# Editor + collaboration
-npm install @monaco-editor/react@^4.7.0 \
-            monaco-editor@^0.55.1 \
-            y-monaco@^0.1.6 \
-            @hocuspocus/provider@^3.4.4 \
-            yjs@^13.6.30
+**Collapsible sidebar panels:** Use `collapsible` prop on `<ResizablePanel>` plus the imperative
+`panelRef.current.collapse()` / `expand()` API (added in v4) for the sidebar toggle buttons.
+No additional library needed for toggle behavior.
 
-# Authentication
-npm install next-auth@beta \
-            @auth/prisma-adapter@^2.11.1
-
-# Terminal placeholder (Dev 2 hooks in later)
-npm install @xterm/xterm@^6.0.0 \
-            @xterm/addon-fit@^0.10.0
-```
-
-### Root `package.json` — enforce yjs singleton
-
-```json
-{
-  "overrides": {
-    "yjs": "^13.6.30"
-  }
-}
-```
-
-After adding the override, run `npm install` from the root to rebuild the lockfile.
+**Compatibility confirmed:** Listed as "Works with React 19 using npm" on the shadcn React 19
+compatibility page. shadcn updated to v4 on February 2, 2025. v4.8.0 is the current npm release.
 
 ---
 
-## Version Compatibility Matrix
+### 2. Toast Notifications
 
-| Package | Version | Peer Deps Met By | Notes |
-|---------|---------|-----------------|-------|
-| `@hocuspocus/server@3.4.4` | stable | `yjs@^13.6.8`, `y-protocols@^1.0.6` | Latest stable; 3.4.4 verified on npm 2026-03-28 |
-| `@hocuspocus/extension-sqlite@3.4.4` | stable | same as server | Uses `sqlite3@^5.1.7` internally (native binding); node-gyp required if no prebuilt binary for your platform |
-| `@hocuspocus/provider@3.4.4` | stable | `yjs` (peer, no constraint declared) | Must use with Hocuspocus server, not a generic `y-websocket-server` |
-| `y-monaco@0.1.6` | stable | `yjs@^13.3.1`, `monaco-editor@>=0.20.0` | Last release was July 2024; stable, no active churn |
-| `@monaco-editor/react@4.7.0` | stable | `react@^19.0.0`, `monaco-editor@>=0.25.0 <1` | v4.7.0 is the first stable to include React 19 in peer deps (verified) |
-| `monaco-editor@0.55.1` | stable | — | 0.55.1 is within `>=0.25.0 <1` required by `@monaco-editor/react` |
-| `next-auth@5.0.0-beta.30` | beta | `next@>=14.0` | Beta tag on npm but production-grade; `beta.30` is latest as of 2026-03-28 |
-| `@auth/prisma-adapter@2.11.1` | stable | `@prisma/client@>=2.26.0` | v2.x supports Prisma 6; do NOT use `@next-auth/prisma-adapter` (deprecated v4 package) |
-| `@xterm/xterm@6.0.0` | stable | — | Unscoped `xterm` is deprecated; always use scoped `@xterm/xterm` |
-| `yjs@13.6.30` | stable | — | Latest satisfying all three range constraints: `^13.6.8` (hocuspocus), `^13.3.1` (y-monaco), `^13.5.6` (y-websocket) |
+**No new packages.** `sonner@^2.0.7` is already installed in `apps/web`.
 
----
+shadcn deprecated its own Radix-based `<Toast>` component in favor of Sonner. Sonner is the
+official shadcn toast. v2.0.7 was released August 2, 2025; 518,000+ npm projects use it.
 
-## Configuration Details
-
-### 1. Monaco Editor — SSR Disable Pattern (Next.js 16 App Router)
-
-Monaco cannot run server-side (no DOM). In the App Router every `dynamic()` call must be inside a
-`"use client"` boundary. Two-file split is the standard pattern:
+**All that is needed:** Add `<Toaster />` once to the root layout:
 
 ```tsx
-// apps/web/src/components/editor/EditorLoader.tsx
-"use client";
-import dynamic from "next/dynamic";
+// apps/web/src/app/layout.tsx
+import { Toaster } from 'sonner';
+// inside <body>:
+<Toaster richColors position="bottom-right" />
+```
 
-const CollabEditor = dynamic(
-  () => import("./CollabEditorInner"),
-  { ssr: false, loading: () => <div className="flex-1 bg-zinc-900" /> }
+Then call `toast.success()`, `toast.error()`, `toast.loading()` from any `'use client'` component.
+No import from shadcn required — import directly from `'sonner'`.
+
+---
+
+### 3. AI Inline Diff View with Per-Hunk Accept/Reject
+
+**Use:** `react-diff-view` (standalone React diff renderer) + `diff` (diff computation).
+
+**Why NOT Monaco `DiffEditor`:**
+Monaco's built-in diff editor (`IDiffEditor`) requires two separate model instances. Mounting
+a `<DiffEditor>` component while `y-monaco` has a binding on the same file's `Y.Text` creates
+conflicting model ownership — the Y.Doc binding and the diff editor both want to own the model.
+This causes unpredictable CRDT desync. The safe architectural boundary is: render diffs outside
+Monaco entirely, then apply accepted hunks back to the Y.Text explicitly.
+
+**Why NOT the `monaco-inline-diff-editor-with-accept-reject-undo` repo:**
+Not an npm package. Requires copy-paste of ~500 lines depending on Monaco internals at version
+0.54 (current is higher). No y-monaco compatibility stated. Maintenance risk is high.
+
+**How to implement per-hunk accept/reject with `react-diff-view`:**
+
+```tsx
+import { parseDiff, Diff, Hunk } from 'react-diff-view';
+import { createTwoFilesPatch } from 'diff';
+
+// 1. Compute diff string (outside Monaco)
+const diffText = createTwoFilesPatch(
+  filename, filename, oldContent, newContent
 );
 
-export default CollabEditor;
-```
+// 2. Parse into hunk data
+const [file] = parseDiff(diffText);
 
-```tsx
-// apps/web/src/components/editor/CollabEditorInner.tsx
-"use client";
-import Editor from "@monaco-editor/react";
-import { MonacoBinding } from "y-monaco";
-import { HocuspocusProvider } from "@hocuspocus/provider";
-import * as Y from "yjs";
-// ... MonacoBinding wiring here
-```
+// 3. Render with per-hunk buttons
+file.hunks.map((hunk) => (
+  <div key={hunk.content}>
+    <Hunk hunk={hunk} />
+    <button onClick={() => applyHunk(hunk)}>Accept</button>
+    <button onClick={() => rejectHunk(hunk)}>Reject</button>
+  </div>
+));
 
-**Turbopack is confirmed broken with Monaco** (tracked: vercel/next.js#72613). Always run
-`next dev` without `--turbopack`. Do not add `"dev": "next dev --turbopack"` to the web scripts.
-
-### 2. MonacoBinding + Awareness (Colored Cursors)
-
-`MonacoBinding` constructor signature:
-
-```ts
-new MonacoBinding(
-  yText: Y.Text,                            // Y.Map<Y.Text>.get(currentFile)
-  model: monaco.editor.ITextModel,          // editor.getModel()
-  editors: Set<monaco.editor.IStandaloneCodeEditor>,
-  awareness: Awareness                       // provider.awareness
-)
-```
-
-Remote cursor styling is done via injected CSS classes. `y-monaco` creates
-`.yRemoteSelection` and `.yRemoteSelectionHead` elements per client. To color
-by user, listen to `awareness.on("update", () => {...})` and inject
-`<style>` rules targeting `.yRemoteSelection-{clientID}` with the user's color.
-The user's color is stored in awareness state: `provider.setAwarenessField("user", { name, color })`.
-
-### 3. Hocuspocus Server Setup with SQLite
-
-```ts
-// apps/server/src/hocuspocus.ts
-import { Server } from "@hocuspocus/server";
-import { SQLite } from "@hocuspocus/extension-sqlite";
-
-const server = Server.configure({
-  port: Number(process.env.HOCUSPOCUS_PORT ?? 3001),
-  extensions: [
-    new SQLite({
-      database: "collab.sqlite",  // MUST specify a path — default is :memory: (wiped on restart)
-    }),
-  ],
-  async onAuthenticate({ token }) {
-    // Validate JWT from connection query param: ws://localhost:3001?token=JWT
-    // Throw to reject the connection
-  },
-  async onConnect({ documentName, context }) {
-    // documentName = project ID (used as the Y.doc name)
-  },
-});
-
-server.listen();
-```
-
-The `@hocuspocus/extension-sqlite` extension uses `sqlite3` internally (not `better-sqlite3`).
-`sqlite3` requires a native binding compiled with node-gyp. On Linux (Docker) this is automatic.
-On Windows, ensure `windows-build-tools` or VS Build Tools are installed, or the postinstall
-script will fail silently and load will error at runtime.
-
-### 4. HocuspocusProvider Client Setup
-
-```ts
-// In CollabEditorInner.tsx (client component)
-import { HocuspocusProvider } from "@hocuspocus/provider";
-import * as Y from "yjs";
-import { YDOC_KEYS } from "@itecify/shared";
-
-const doc = new Y.Doc();
-const provider = new HocuspocusProvider({
-  url: "ws://localhost:3001",
-  name: projectId,           // Y.doc name = project ID
-  document: doc,
-  token: session?.accessToken,   // JWT from NextAuth session
-});
-
-// Get the current file's Y.Text
-const fileText = doc.getText(`${YDOC_KEYS.FILES}/${currentFilePath}`);
-// Or use Y.Map<Y.Text> as defined in yjs-schema.ts
-const filesMap = doc.getMap<Y.Text>(YDOC_KEYS.FILES);
-```
-
-### 5. NextAuth.js v5 File Layout
-
-v5 consolidates auth into a single root file. v4 patterns (pages/api/auth) do NOT work.
-
-```
-apps/web/
-├── auth.ts                              # central config — exports { auth, handlers, signIn, signOut }
-├── middleware.ts                        # export { auth as middleware } from "@/auth"
-└── src/app/
-    └── api/
-        └── auth/
-            └── [...nextauth]/
-                └── route.ts             # export { GET, POST } from "@/auth"
-```
-
-**Environment variables (add to `.env.local` and `.env.example`):**
-
-```bash
-# v5 — AUTH_ prefix replaces NEXTAUTH_ prefix
-AUTH_SECRET="generate with: npx auth secret"    # required; encrypts JWT
-AUTH_GITHUB_ID="..."                             # GitHub OAuth App Client ID
-AUTH_GITHUB_SECRET="..."                         # GitHub OAuth App Client Secret
-# AUTH_URL is auto-detected in development; set explicitly in production
-```
-
-**Session access in Server Components:**
-
-```ts
-import { auth } from "@/auth";             // v5 pattern
-const session = await auth();              // no args; reads cookie automatically
-```
-
-**Middleware for protected routes:**
-
-```ts
-// middleware.ts
-export { auth as middleware } from "@/auth";
-export const config = {
-  matcher: ["/editor/:path*", "/dashboard/:path*"],
-};
-```
-
-### 6. xterm.js Terminal Placeholder
-
-The terminal panel is a placeholder in v1.1 (Dev 2 wires the real terminal later).
-Install the package but render a non-functional shell UI:
-
-```tsx
-// apps/web/src/components/terminal/TerminalPanel.tsx
-"use client";
-// Import @xterm/xterm only inside useEffect — SSR-safe
-import { useEffect, useRef } from "react";
-
-export function TerminalPanel() {
-  const containerRef = useRef<HTMLDivElement>(null);
-  // Terminal instantiation goes here in v1.2 (Dev 2 scope)
-  return (
-    <div ref={containerRef} className="h-full bg-zinc-950 p-2 font-mono text-sm text-zinc-400">
-      Terminal — coming in next milestone
-    </div>
-  );
+// 4. Apply accepted hunk back to Y.Text
+function applyHunk(hunk) {
+  const yText = ydoc.getText(filename);
+  // apply change lines to yText using Y.Text insert/delete
 }
 ```
 
-No active `Terminal` instance needed for v1.1. Having `@xterm/xterm` installed prevents
-Dev 2 from needing a dependency bump PR.
+The `react-diff-view` library exposes `customEvents` per hunk and a widget system for inline
+overlays — both are valid integration points for the accept/reject UI.
+
+```bash
+npm install react-diff-view diff --workspace=apps/web
+npm install -D @types/diff --workspace=apps/web
+```
+
+---
+
+### 4. In-App Zoom / Font Scale
+
+**No new packages.** Use CSS custom property + Monaco's `updateOptions` API.
+
+**Pattern (10 lines of code, no library):**
+
+```ts
+// In Zustand UIStore (new slice, same store pattern as useAIStore)
+interface UIStore {
+  fontSize: number;           // 12–24, default 14
+  setFontSize: (n: number) => void;
+}
+
+// On setFontSize:
+document.documentElement.style.setProperty('--editor-font-size', `${n}px`);
+monacoEditorRef.current?.updateOptions({ fontSize: n });
+localStorage.setItem('itecify-font-size', String(n));
+```
+
+**CSS side:** Tailwind `text-[var(--editor-font-size)]` on sidebar/chat text. Monaco handles
+its own font via `updateOptions`; no CSS needed for the editor area.
+
+**Persistence:** Store in `localStorage` (user preference, not project data). Read on mount with
+`useEffect` to avoid SSR hydration mismatch:
+
+```ts
+useEffect(() => {
+  const saved = localStorage.getItem('itecify-font-size');
+  if (saved) setFontSize(Number(saved));
+}, []);
+```
+
+Do NOT use Zustand `persist` middleware for zoom. PROJECT.md documents that `persist` causes
+Next.js 15 App Router hydration errors (validated in v1.2). Manual `localStorage` read in
+`useEffect` is the safe pattern.
+
+Monaco `editor.updateOptions({ fontSize })` is the only API for programmatic font change without
+remounting the editor instance. Verified in Monaco Editor docs.
+
+---
+
+### 5. Chat History Persistence
+
+**Use:** PostgreSQL via Prisma. New `ChatMessage` model. Fetch on editor mount; save after
+each AI response completes.
+
+**Why NOT localStorage:**
+- Chat is project-scoped and user-scoped — switching devices or browsers loses history
+- `useAIStore` explicitly has no `persist` middleware (documented v1.2 decision: causes
+  App Router hydration errors)
+- localStorage is appropriate for UI preferences (zoom), not relational project data
+
+**Why NOT Y.Doc (`ai-suggestions` Y.Map):**
+- Y.Doc is the live CRDT collaboration layer; chat history is an append-only log
+- Hocuspocus SQLite persistence is for Y.Doc state, not queryable chat records
+- Loading the full Y.Doc state to hydrate chat history is expensive and semantically wrong
+
+**Why PostgreSQL:**
+- Already in the stack; `Project` model with cuid PK already exists
+- A single Prisma migration adds the `ChatMessage` model
+- `GET /projects/:id/messages?limit=50` is a simple indexed query
+
+**Prisma schema addition (append to `apps/server/prisma/schema.prisma`):**
+
+```prisma
+model ChatMessage {
+  id        String   @id @default(cuid())
+  projectId String
+  role      String   // "user" | "assistant"
+  content   String   @db.Text
+  model     String?  // which AI model was used (e.g. "openai/gpt-4o-mini")
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+// Also add to Project model:
+// chatMessages ChatMessage[]
+```
+
+**API surface (Express routes, `apps/server/src/routes/`):**
+
+```
+GET  /api/projects/:id/messages?limit=50  — load history on editor mount
+POST /api/projects/:id/messages           — save after each AI response completes (fire-and-forget)
+```
+
+Load is triggered once in `ChatSidebar` on mount (after the socket and ydoc are ready). Save is
+fire-and-forget from the same location that currently emits `ai:suggest` — after the full
+streaming response is assembled in the Zustand store.
+
+---
+
+### 6. Sidebar Toggle Buttons
+
+**No new packages.** Use `lucide-react` (`PanelLeft`, `PanelRight` icons) + React `useState` +
+`react-resizable-panels` imperative API (`panelRef.current.collapse()` / `expand()`).
+
+Collapsing a `<ResizablePanel collapsible>` via its imperative handle animates the resize handle
+out of view correctly. No CSS hacks needed.
+
+---
+
+## Installation Summary
+
+```bash
+# New library: resizable panels (shadcn component + underlying library)
+npm install react-resizable-panels --workspace=apps/web
+npx shadcn add resizable --cwd apps/web
+
+# New libraries: standalone diff view + diff computation
+npm install react-diff-view diff --workspace=apps/web
+npm install -D @types/diff --workspace=apps/web
+
+# No new installs for:
+#   - Toast (sonner already at ^2.0.7)
+#   - Zoom/font scale (CSS var + updateOptions, no library)
+#   - Sidebar toggles (lucide-react already installed)
+#   - Chat persistence (Prisma migration only, no new npm dep)
+```
 
 ---
 
@@ -323,12 +281,16 @@ Dev 2 from needing a dependency bump PR.
 
 | Recommended | Alternative | Why Not |
 |-------------|-------------|---------|
-| `@hocuspocus/provider` | `y-websocket` client | `y-websocket` WebSocketProvider does not speak the Hocuspocus auth handshake; auth tokens are ignored; use `HocuspocusProvider` when server is Hocuspocus |
-| `@hocuspocus/extension-sqlite` | `@hocuspocus/extension-database` + pg | Postgres is overkill for Y.doc binary blobs; SQLite is zero-config and sufficient; switch to extension-database only if deploying to ephemeral filesystems |
-| `next-auth@beta` (v5) | `next-auth@4.x` | v4 has no first-class App Router support; requires `getServerSession(authOptions)` in every Server Component and `NEXTAUTH_` env prefix; v5 fixes both |
-| `@auth/prisma-adapter` | `@next-auth/prisma-adapter` | The v4-era package is unmaintained and incompatible with v5 session model |
-| `@xterm/xterm@6` | `xterm` (unscoped) | `xterm` (unscoped) is deprecated since 2023; `@xterm/xterm` is the official successor with active maintenance |
-| `@monaco-editor/react@4.7.0` | `react-monaco-editor` | `react-monaco-editor` requires webpack config rewiring which is incompatible with Next.js without ejecting; `@monaco-editor/react` uses AMD loader, no webpack changes needed |
+| `react-resizable-panels` v4 | `allotment` | Less actively maintained; no shadcn wrapper; more integration work for no benefit |
+| `react-resizable-panels` v4 | `re-resizable` | Element-level, not layout-level; doesn't handle panel group percentages or cookie persistence patterns |
+| `react-diff-view` | Monaco `DiffEditor` | Conflicts with y-monaco binding on the same Y.Text model; two Monaco instances per file is too expensive; CRDT desync risk |
+| `react-diff-view` | `diff2html` | Generates raw HTML strings; harder to attach React `onClick` handlers per hunk for accept/reject |
+| `react-diff-view` | `react-diff-viewer` (praneshr) | Abandoned — last published 6 years ago; no React 18+ support |
+| PostgreSQL (Prisma) | Y.Doc / `ai-suggestions` | Chat is append-only log, not CRDT; wrong abstraction; Hocuspocus SQLite is for Y.Doc state |
+| PostgreSQL (Prisma) | localStorage | Project-scoped data must survive device changes; hydration errors with Zustand persist in App Router |
+| CSS var + `updateOptions` | `react-zoom-pan-pinch` | That library is for canvas/image zoom, not font size scaling in a text editor |
+| Sonner (already installed) | `react-hot-toast` | Sonner is shadcn's official toast; already installed; adding a second toast library is wasteful |
+| Sonner (already installed) | shadcn legacy `<Toast>` | Deprecated by shadcn in favor of Sonner |
 
 ---
 
@@ -336,30 +298,41 @@ Dev 2 from needing a dependency bump PR.
 
 | Avoid | Why | Use Instead |
 |-------|-----|-------------|
-| `@hocuspocus/server@4.0.0-rc.0` | RC; requires `@y/y` (unreleased rebranded yjs); breaks `y-monaco` and `y-websocket` | `@hocuspocus/server@^3.4.4` |
-| `y-websocket@4.0.0-rc.2` (`syncstatus` tag) | RC; requires `@y/y` | `y-websocket@^3.0.0` if needed as a standalone client (but prefer `@hocuspocus/provider` for this project) |
-| `@next-auth/prisma-adapter` | Deprecated v4 package; not published for v5 | `@auth/prisma-adapter@^2` |
-| `next-auth@latest` (without `@beta`) | Resolves to v4.24.13 which is App Router-incompatible | `next-auth@beta` |
-| `xterm` (unscoped npm package) | Deprecated; last update 2023; broken with React 18+ | `@xterm/xterm@^6` |
-| `next dev --turbopack` | Monaco Editor breaks with Turbopack (open issue vercel/next.js#72613) | `next dev` (webpack mode) |
-| `@types/socket.io` | Socket.io v3+ ships its own declarations | Remove if present; do not add |
-| `react-monaco-editor` | Requires webpack config injection; incompatible with Next.js without ejecting | `@monaco-editor/react` |
-| Duplicate `yjs` versions across workspaces | CRDT merges silently fail; cursors desync; document diverges | Use root `overrides.yjs` to enforce single version |
+| Monaco `<DiffEditor>` for inline diff | Conflicts with y-monaco binding on the same file model; CRDT desync | `react-diff-view` — renders outside Monaco, applies hunks back to Y.Text |
+| shadcn legacy `<Toast>` (Radix-based) | Deprecated; adds Radix Toast peer dep for no benefit | `sonner` — already installed |
+| `react-diff-viewer` (praneshr) | Abandoned 6 years ago; no React 18+ compatibility | `react-diff-view` (otakustay) |
+| Zustand `persist` for chat messages | Documented decision in PROJECT.md: causes App Router hydration errors | PostgreSQL via Prisma REST API + manual `useEffect` load |
+| Zustand `persist` for font size | Same App Router hydration error risk | Manual `localStorage.getItem` in `useEffect` |
+| `allotment` | Less actively maintained than react-resizable-panels; no shadcn support | `react-resizable-panels` v4 via shadcn wrappers |
+
+---
+
+## Version Compatibility
+
+| Package | Version | Compatible With | Notes |
+|---------|---------|-----------------|-------|
+| `react-resizable-panels` | `^4.8.0` | React 19.2.4, Next.js 16.2.1 | Confirmed on shadcn React 19 compat page; use shadcn wrappers, not raw library exports |
+| `react-diff-view` | `^3.x` | React 18+, React 19 | No deprecated React APIs; pure rendering |
+| `diff` | `^5.x` | Node 22, browser | Pure JS, zero deps; `createTwoFilesPatch` for unified diff strings |
+| `sonner` | `^2.0.7` | React 18+, React 19.2.4 | Already installed; v2.0.7 released Aug 2025 |
+| `y-monaco` | `^0.1.6` | `yjs@^13.x` | Existing binding — diff view must NOT mount a second DiffEditor against the same Y.Text |
 
 ---
 
 ## Sources
 
-- npm registry live queries (2026-03-28) — `@hocuspocus/server@3.4.4`, `y-monaco@0.1.6`, `monaco-editor@0.55.1`, `@monaco-editor/react@4.7.0`, `yjs@13.6.30`, `next-auth@5.0.0-beta.30`, `@auth/prisma-adapter@2.11.1`, `@xterm/xterm@6.0.0` — HIGH confidence
-- [@hocuspocus/server peer deps](https://github.com/ueberdosis/hocuspocus) — `yjs@^13.6.8`, `y-protocols@^1.0.6` — HIGH confidence
-- [@monaco-editor/react@4.7.0 peer deps](https://www.npmjs.com/package/@monaco-editor/react) — includes `react@^19.0.0` — HIGH confidence (verified via `npm view`)
-- [Hocuspocus SQLite docs](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite) — configuration options, default `:memory:` warning — HIGH confidence
-- [authjs.dev — Migrating to v5](https://authjs.dev/getting-started/migrating-to-v5) — `AUTH_*` prefix, file layout, adapter scope change — HIGH confidence
-- [authjs.dev — Environment Variables](https://authjs.dev/guides/environment-variables) — `AUTH_GITHUB_ID` auto-detection — HIGH confidence
-- [y-monaco README](https://github.com/yjs/y-monaco/blob/master/README.md) — `MonacoBinding` constructor, awareness CSS classes — HIGH confidence
-- [Monaco + Turbopack issue](https://github.com/vercel/next.js/issues/72613) — confirmed broken with Turbopack — HIGH confidence
-- [WebSearch: next-auth v5 + Next.js 15/16 App Router patterns (2026)](https://codevoweb.com/how-to-set-up-next-js-15-with-nextauth-v5/) — MEDIUM confidence (multiple sources agree)
+- [react-resizable-panels CHANGELOG (main branch)](https://github.com/bvaughn/react-resizable-panels/blob/main/CHANGELOG.md) — v4.8.0 latest confirmed HIGH confidence
+- [shadcn/ui Resizable docs](https://ui.shadcn.com/docs/components/resizable) — updated to v4 February 2025; wrapper API unchanged HIGH confidence
+- [shadcn/ui React 19 compat page](https://ui.shadcn.com/docs/react-19) — react-resizable-panels listed "Works with React 19 using npm" HIGH confidence
+- [shadcn/ui Sonner docs](https://ui.shadcn.com/docs/components/sonner) — Sonner is official shadcn toast; legacy Toast deprecated HIGH confidence
+- [sonner GitHub (emilkowalski/sonner)](https://github.com/emilkowalski/sonner) — v2.0.7 released August 2, 2025; 518k dependents HIGH confidence
+- [react-diff-view GitHub (otakustay)](https://github.com/otakustay/react-diff-view) — hunk API, customEvents per hunk MEDIUM confidence
+- [Yjs Monaco bindings docs](https://docs.yjs.dev/ecosystem/editor-bindings/monaco) — y-monaco binding model ownership MEDIUM confidence
+- [Monaco Editor IStandaloneEditorConstructionOptions](https://microsoft.github.io/monaco-editor/typedoc/interfaces/editor.IStandaloneEditorConstructionOptions.html) — fontSize via updateOptions MEDIUM confidence
+- `apps/web/package.json` inspection — sonner, zustand, lucide-react, @monaco-editor/react already present HIGH confidence
+- `apps/server/prisma/schema.prisma` inspection — ChatMessage model absent; Project model available for relation HIGH confidence
 
 ---
-*Stack research for: iTECify v1.1 — Collaborative Editor Core (Hocuspocus + Monaco + NextAuth v5)*
-*Researched: 2026-03-28*
+
+*Stack research for: iTECify v2.0 — UI/UX & Feature Polish*
+*Researched: 2026-03-30*

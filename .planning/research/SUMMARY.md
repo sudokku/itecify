@@ -1,17 +1,17 @@
 # Project Research Summary
 
-**Project:** iTECify — Real-time collaborative AI-powered coding sandbox
-**Domain:** Collaborative editor core — Hocuspocus + Monaco + Auth.js v5 + Y.js (milestone v1.1)
-**Researched:** 2026-03-28
+**Project:** iTECify v2.0 — UI/UX & Feature Polish
+**Domain:** Real-time collaborative AI-powered web IDE — polish milestone
+**Researched:** 2026-03-30
 **Confidence:** HIGH
 
 ## Executive Summary
 
-iTECify v1.1 (Collaborative Editor Core) integrates four well-documented but highly coupling-sensitive technologies: Hocuspocus (Y.js WebSocket server), Monaco Editor, Auth.js v5, and Y.js CRDT. The combination is production-proven — Replit migrated to the same Y.js CRDT approach in 2023 — but the integration seams are where all bugs originate. The core thesis is simple: Y.js handles all conflict resolution automatically; the developer's job is to wire it correctly and avoid the anti-patterns that cause silent failures. Competitor editors (CodeSandbox, Replit) use proprietary OT or Y.js backends; iTECify uses Hocuspocus which provides authentication hooks, extension-based persistence, and a direct-connection API for the future AI peer — features that generic `y-websocket-server` lacks.
+iTECify v2.0 is a UI/UX polish milestone on top of a fully-functioning v1.2 collaborative sandbox. The product already has Monaco + y-monaco + Hocuspocus + xterm.js + Socket.io + Auth.js + Prisma all working in production. This milestone does NOT require new architectural invention — it requires careful integration work that respects hard-won constraints (two-port architecture, no Zustand persist middleware, y-monaco model ownership). The research confirms that the vast majority of features are achievable with minimal or zero new npm dependencies; the three new packages needed are `react-resizable-panels`, `react-diff-view`, and `diff`. Everything else builds on what is already installed.
 
-The recommended approach is to build in strict dependency order: Auth.js v5 foundation first, then the WS token bridge (auth handshake between Next.js and Hocuspocus), then the full Hocuspocus server, then the Monaco/Y.js editor client, then file tree and presence bar. Dashboard and login can run in parallel after Auth.js is established. This order is non-negotiable — every downstream component depends on a verified session and a connected, authenticated WebSocket provider. The entire milestone targets Dev 1 (one developer) over a single sprint, with its outputs directly unblocking Dev 2 (terminal) and Dev 3 (AI peer) who need the structural layout slots and a stable Y.Doc respectively.
+The recommended approach is to structure work as five sequential layers: (1) database and API foundation first, (2) layout restructure second because it is the most disruptive change and must happen before any other EditorShell modifications, (3) AI interaction improvements third because they require the Monaco ref threading that the layout restructure establishes, (4) project and file management fourth, and (5) polish and bug fixes last. The inline diff / per-hunk accept-reject feature is the only high-complexity feature; it is correctly deferred to v2.1 because it requires destroying and recreating the y-monaco MonacoBinding, which carries multi-peer CRDT risk.
 
-The key risk is silent failure: three of the eight documented pitfalls produce no visible error (wrong env var name for Auth.js v5, JWE/JWS token mismatch in Hocuspocus auth, Monaco SSR crash that passes `tsc` but fails at runtime). The mitigation is to establish each integration layer with its verification test before building on top of it. The WS token bridge (`/api/auth/ws-token`) is the single most non-obvious architectural element — it bridges Auth.js's encrypted JWE session cookies (which Hocuspocus cannot decode) to a plain HS256 JWT that Hocuspocus can verify. Building without it causes an `onAuthenticate` hook that always throws, with an error message that looks like a wrong secret rather than a format mismatch.
+The top risks are: (a) the terminal:resize socket event firing with stale dimensions during panel drag — mitigated by a 150ms debounce; (b) y-monaco binding conflict if a Monaco DiffEditor is mounted over the same Y.Text model — mitigated by using `react-diff-view` outside Monaco entirely; (c) Hocuspocus SQLite orphaning on project delete — mitigated by a two-step delete that removes the SQLite document before the PostgreSQL row. All three risks are well-understood and have clear prevention strategies documented in the research.
 
 ---
 
@@ -19,163 +19,140 @@ The key risk is silent failure: three of the eight documented pitfalls produce n
 
 ### Recommended Stack
 
-The existing monorepo baseline (Next.js 16, React 19, Prisma, PostgreSQL, TypeScript 6 strict) is already installed and validated from Phase 01. This milestone adds twelve new packages. The most critical version constraint is the Y.js singleton: `yjs` must be pinned to a single version across all workspaces via a root `overrides` entry. If two different versions coexist in `node_modules`, CRDT merges silently diverge — cursors stop syncing, documents diverge, with no error message.
+The baseline (Next.js 15, Hocuspocus, Monaco, y-monaco, xterm.js, NextAuth, Prisma, Socket.io, OpenRouter, Zustand) is fully validated and does not change. Three new npm packages are needed: `react-resizable-panels@^4.8.0` (shadcn's official backing library, React 19 compatible), `react-diff-view@^3.x` (standalone hunk-level diff renderer that avoids the y-monaco conflict), and `diff@^5.x` (pure-JS unified diff string computation that feeds `react-diff-view`). `sonner` for toasts, `lucide-react` for icons, and `react-syntax-highlighter` for chat code blocks are already installed and need wiring only.
 
-Auth.js v5 (`next-auth@beta`) is required for App Router compatibility; v4 is incompatible with the RSC model. `@hocuspocus/server` v4.0.0-rc.0 must be avoided — it requires `@y/y`, the unreleased rebranded yjs package, which breaks the entire stable ecosystem (`y-monaco`, `y-websocket`, `@hocuspocus/provider`). Monaco cannot run under Turbopack (open issue vercel/next.js#72613); webpack mode is mandatory. Note: the Phase 01 baseline uses Next.js 16, React 19, and Tailwind v4 — the global SUMMARY.md version matrix from earlier research (which referenced Next.js 15, React 18, Tailwind v3) is superseded by the actual installed versions confirmed by STACK.md on 2026-03-28.
+Two critical "do not use" decisions from the research: do not mount Monaco's built-in `<DiffEditor>` against the live Y.Text-backed model (CRDT desync risk); do not add Zustand `persist` middleware to any store (Next.js 15 App Router hydration error — validated broken in v1.2). Both have safe alternatives documented in STACK.md.
 
-**Core technologies:**
-- `@hocuspocus/server@^3.4.4`: Y.js WebSocket collaboration server on port 3001 — built-in auth hooks, extension system, persistence; 3.x is the latest stable line (3.4.4 verified)
-- `@hocuspocus/extension-sqlite@^3.4.4`: persist Y.Doc binary state — zero extra infrastructure; must use a file path, never `:memory:`; WAL mode required to prevent write lock contention
-- `yjs@^13.6.30`: CRDT shared types (Y.Doc, Y.Map, Y.Array, Y.Text) — must be a singleton enforced via root `overrides`; 13.6.30 satisfies all three peer dep ranges
-- `y-monaco@^0.1.6`: bind Y.Text to Monaco `ITextModel` — handles undo/redo and cursor awareness correctly; manual binding is error-prone
-- `@monaco-editor/react@^4.7.0`: Monaco React wrapper with SSR-safe lazy loading — v4.7.0 is the first stable version with React 19 peer dep support
-- `@hocuspocus/provider@^3.4.4`: Y.js WebSocket client — speaks Hocuspocus auth handshake; handles reconnection with exponential backoff; exposes `awareness`
-- `next-auth@beta` (v5.0.0-beta.30): Auth.js v5 — required for App Router; `AUTH_*` env prefix replaces `NEXTAUTH_*`; `await auth()` replaces `getServerSession()`
-- `@auth/prisma-adapter@^2.11.1`: persist sessions and OAuth accounts to Prisma — v5 replacement for deprecated `@next-auth/prisma-adapter`
-- `jose`: mint short-lived HS256 JWTs for the WS token bridge (Auth.js → Hocuspocus)
-- `@xterm/xterm@^6.0.0`: terminal emulator placeholder — install now so Dev 2 does not need a dependency bump PR; the unscoped `xterm` is deprecated
+**Core technologies (new additions only):**
+- `react-resizable-panels@^4.8.0`: layout-level resizable panels for editor/terminal split and sidebar widths — shadcn/ui official backing library, React 19 confirmed
+- `react-diff-view@^3.x`: per-hunk diff rendering outside Monaco — avoids y-monaco model ownership conflict
+- `diff@^5.x`: unified diff string computation — pure JS, feeds `react-diff-view`'s `parseDiff()`
+- CSS custom property + Monaco `updateOptions`: in-app zoom — zero new dependencies, correct approach for xterm.js and Monaco
 
 ### Expected Features
 
-All features in this milestone are P1. There are no optional items — every feature on the list is a prerequisite for the collaborative editor to function or for unblocking Dev 2 (terminal) or Dev 3 (AI peer).
+The feature research distinguishes between P1 (must ship v2.0), P2 (should ship or defer to v2.1), and P3 (future milestone). The research is opinionated: inline diff and per-hunk accept/reject are explicitly P3 because the y-monaco conflict makes them disproportionately risky for a polish milestone.
 
-**Must have (table stakes):**
-- Real-time text sync with no merge conflicts — Y.js CRDT handles automatically; wiring must be correct (provider → Y.Doc → MonacoBinding initialization order is strict)
-- Remote cursor and selection display — y-monaco renders when awareness is passed to MonacoBinding; per-clientId CSS injection required for distinct user colors
-- Presence bar showing connected user avatars — awareness state `{ user: { name, color } }` per clientId; subscribe via `awareness.on("update")`
-- User-specific cursor color and label — deterministic hash of user ID, not `Math.random()`; survives reconnect and session changes
-- Session-scoped authentication — Hocuspocus `onAuthenticate` validates JWT; throws to reject unauthenticated connections
-- Document persistence that survives server restart — `@hocuspocus/extension-sqlite` with file-based database path; WAL mode enabled
-- File tree navigation — `Y.Array<FileNode>` on `YDOC_KEYS.FILE_TREE`; all peers see file operations as CRDT events (not local state)
-- Multi-file open with tabs — local React state for open tabs; MonacoBinding swapped on tab switch with mandatory `binding.destroy()` before remount
-- File CRUD (create, rename, delete) — all multi-step operations wrapped in `ydoc.transact()` for atomic delivery to all peers
-- Protected editor routes — Next.js middleware using `auth()` from Auth.js v5; guards `/dashboard` and `/editor/:id`
-- Dashboard with project list and creation — Prisma query on `Project` model; project ID becomes the Hocuspocus room name
-- GitHub OAuth login — Auth.js v5 GitHub provider; `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `AUTH_SECRET` in `.env`
+**Must have (P1 — table stakes):**
+- Terminal at bottom with resizable drag handle — removes the biggest layout complaint; users expect this from every dev tool
+- Right sidebar (AI panel) toggle — mirrors existing left sidebar toggle; asymmetry is jarring
+- Toast notifications for all mutations — file operations, project operations, connection state
+- AI chat code blocks with syntax highlighting and copy button — AI responses are unreadable without this
+- Project rename from dashboard — table stakes for any project management tool
+- Project delete with confirmation dialog — required for dashboard housekeeping
+- UAT-4 fix: sandbox timeout container release — known bug from v1.1 (`pool.release()` and `sessions.delete()` never called in the timeout branch of `sandbox-socket.ts`)
 
-**Should have (differentiators within v1.1):**
-- AI-ready Y.Doc structure initialized on room creation — `files`, `fileTree`, `ai-suggestions`, `metadata` seeded in `onLoadDocument` so Dev 3 can write to `ai-suggestions` without a schema migration
-- Awareness color assignment that survives reconnect — deterministic HSL from user ID hash in `packages/shared`; same user always gets the same color across sessions
-- File tree as authoritative shared state — `Y.Array` in Y.Doc, not local React state; all peers see file operations in real time as CRDT events
-- JWT token bridge from Auth.js to Hocuspocus — no separate auth microservice; `AUTH_SECRET` is the only shared secret between the two processes
-- Placeholder panels for terminal and AI — structural layout slots that unblock Dev 2 and Dev 3 immediately
+**Should have (P2 — differentiators, ship in v2.0 or v2.1):**
+- Chat history persistence via PostgreSQL — project-scoped chat must survive refresh and device changes
+- In-app zoom control via per-component font-size API — professional touch for multi-monitor workflows
+- AI insertion modes: replace file / insert at cursor — surgical AI acceptance beyond whole-file replace
+- Better chat message bubble UI — visual polish to match AI-first product positioning
 
-**Defer (v2+):**
-- LSP / IntelliSense for non-TS/JS languages — requires per-language backend server and port multiplexing; Monaco built-in TS worker covers primary use case in v1
-- Y.js version snapshots and history — complex storage format and diff viewer UX; Y.js built-in undo manager per Y.Text covers immediate need
-- Git integration
-- One-click deployment
+**Defer to v2.1+ (P3 — high complexity):**
+- Inline diff view for AI suggestions — requires y-monaco binding teardown/recreate cycle; multi-peer CRDT risk
+- Per-hunk accept/reject — depends on inline diff view
+- Apply-as-diff AI insertion mode — depends on inline diff view
 
 ### Architecture Approach
 
-The architecture follows the existing two-port constraint (port 3001 = Hocuspocus only, port 3002 = Express + Socket.io, never mixed) and monorepo workspace structure established in Phase 01. The new integration adds one non-obvious bridging layer: Auth.js v5 encrypts sessions as JWE (not readable JWTs), which Hocuspocus cannot decode with `jose.jwtVerify()`. A dedicated Next.js Route Handler (`/api/auth/ws-token`) reads the session via `auth()` server-side and mints a short-lived HS256 JWT using `jose`. This is the only coupling point between the two processes — both share only `AUTH_SECRET`. The full data flow is: GitHub OAuth → Auth.js session cookie → `/api/auth/ws-token` → HS256 JWT → HocuspocusProvider → Hocuspocus `onAuthenticate` → verified user context.
+All v2.0 features map cleanly to the existing architecture without new services, new socket events, or new ports. The layout restructure is confined to `EditorShell.tsx` JSX only — `TerminalPanel.tsx` is container-agnostic. Chat persistence and project management use new Next.js App Router API routes hitting PostgreSQL. AI insertion modes become client-side `ydoc.transact()` writes — no Express changes needed. The `POST /api/ai/accept` endpoint becomes a status-only update; the Y.Text write moves to the client where the Monaco cursor position is actually known.
 
-**Major components:**
-1. `apps/web/auth.ts` + `apps/web/auth.config.ts` — Auth.js v5 root config with GitHub OAuth and Prisma adapter; split into two files to satisfy the Edge Runtime constraint (middleware cannot import Prisma)
-2. `apps/web/src/middleware.ts` — route guard using `auth.config.ts` only; redirects unauthenticated users from `/dashboard` and `/editor/*` to `/login`
-3. `apps/web/src/app/api/auth/ws-token/route.ts` — WS token bridge; mints short-lived HS256 JWT from verified Auth.js session for Hocuspocus consumption
-4. `apps/server/src/hocuspocus.ts` — full Hocuspocus Server replacing Phase 01 stub; JWT `onAuthenticate`, SQLite persistence with WAL mode, Y.Doc seeding via `YDOC_KEYS`
-5. `apps/web/src/components/editor/CollaborativeEditor.tsx` — HocuspocusProvider lifecycle, Y.Doc creation, awareness initialization; gates on `status === 'authenticated'`; returns `provider.destroy()` from `useEffect` cleanup
-6. `apps/web/src/components/editor/MonacoPane.tsx` — Monaco loaded via `dynamic(..., { ssr: false })`; `MonacoBinding` per active file from `Y.Map<Y.Text>`; `binding.destroy()` + `model.dispose()` on file switch
-7. `apps/web/src/components/file-tree/FileTree.tsx` — `Y.Array<FileNode>` CRUD wrapped in `ydoc.transact()`; ref + forceUpdate observer pattern (not useState); transaction origin tags to filter own writes
-8. `apps/web/src/components/editor/PresenceBar.tsx` — `awareness.on("update")` subscription; per-clientId dynamic CSS injection for cursor colors; `setLocalState(null)` on unmount and `beforeunload`
+**Components that change:**
+1. `EditorShell.tsx` — layout restructure (terminal bottom), right panel toggle, Monaco ref threading, project name display
+2. `ChatSidebar.tsx` — fetch chat history on mount, POST each message pair to API
+3. `SuggestionPanel.tsx` — insertion mode buttons, client-side Y.Text writes, receives Monaco ref
+4. `CollaborativeEditor.tsx` — exposes `editorRef` via forwarded ref or callback
+5. `ProjectCard.tsx` — adds DropdownMenu with rename and delete actions
 
-**Build order (strict dependency chain):**
-Auth.js v5 → WS token bridge → Hocuspocus server → CollaborativeEditor scaffold → MonacoPane + binding → FileTree → PresenceBar → Dashboard + login (parallel from Auth.js step)
+**New components:**
+- `ZoomControls.tsx` — +/- buttons in top bar
+- `RenameProjectDialog.tsx` — controlled dialog for project rename
+- `DeleteProjectDialog.tsx` — confirm dialog for project delete
+
+**New API routes (Next.js App Router, all PostgreSQL):**
+- `PATCH /api/projects/[id]` — rename with ownership check
+- `DELETE /api/projects/[id]` — delete with cascade (PostgreSQL + Hocuspocus SQLite + Socket.io redirect)
+- `GET /api/projects/[id]/chat` — load chat history on editor mount
+- `POST /api/projects/[id]/chat` — save message after AI response completes
+
+**No new socket events. No new Express routes. UAT-4 fix is the only change to existing Express code.**
 
 ### Critical Pitfalls
 
-1. **Hocuspocus auth fails silently on reconnect** — pass `token` as an async function (re-fetched per reconnect), not a static string; this is a confirmed bug in Hocuspocus v2 fixed in v3; add explicit `onClose` handler for code 4401; address in Phase 3 (Hocuspocus server)
+1. **terminal:resize fires with stale dimensions during drag** — `ResizeObserver` fires on every animation frame of a CSS transition. Debounce `fitAddon.fit()` + `socket.emit('terminal:resize')` by 150ms; emit only when `cols/rows` actually change; implement PTY `exec.resize()` server-side in the same phase as the drag handle.
 
-2. **Auth.js v5 JWE/JWS mismatch — `onAuthenticate` always throws** — Auth.js v5 encrypts sessions as JWE; `jose.jwtVerify()` expects JWS and always fails; use the WS token bridge pattern: mint a plain HS256 JWT on the Next.js side that Hocuspocus can verify normally; address in Phase 2 (WS token bridge)
+2. **y-monaco MonacoBinding conflict with Monaco DiffEditor** — Mounting a DiffEditor on or near the Y.Text-backed model pushes mutations through the binding to all peers. For v2.0: use `react-diff-view` outside Monaco entirely. For future inline diff (v2.1): destroy the binding before the diff preview and recreate it after accept/reject.
 
-3. **Auth.js v5 wrong env var / Edge Runtime crash** — set `AUTH_SECRET` (not `NEXTAUTH_SECRET`) from day one; use split config (`auth.config.ts` for Edge/middleware, `auth.ts` for route handlers with Prisma adapter); address in Phase 1 (Auth.js)
+3. **Project delete leaves Hocuspocus SQLite orphaned** — Deleting the PostgreSQL row does not remove the Hocuspocus SQLite document. Fix: (1) broadcast `project:deleted` via Socket.io to redirect open browser tabs; (2) remove the SQLite document via Hocuspocus extension API or a `beforeLoadDocument` hook that rejects missing projects.
 
-4. **Monaco SSR crash** — every component importing `@monaco-editor/react`, `y-monaco`, or `@hocuspocus/provider` must be `"use client"` loaded via `dynamic(..., { ssr: false })`; never use `--turbopack`; must be the very first pattern established when the editor component is introduced
+4. **Chat persistence via Zustand persist middleware causes hydration errors** — Validated broken in v1.2. Never add `persist` middleware. Use `useEffect` to fetch from the PostgreSQL API on mount (client-side only).
 
-5. **React + Y.js sync loop (60fps re-renders of file tree)** — never put Y.js shared types in `useState`; use `useRef` + `forceUpdate` reducer for all Y.js observer subscriptions; filter by `event.transaction.origin` to skip own writes; address in Phase 6 (FileTree)
-
-6. **Y.js awareness ghost cursors + server memory leak** — call `provider.awareness.setLocalState(null)` on both component unmount AND `window.beforeunload`; always return `provider.destroy()` from `useEffect` cleanup; address in Phase 4 (CollaborativeEditor scaffold) and Phase 7 (PresenceBar)
-
-7. **SQLite content duplication on server restart** — in the `fetch()` callback, return the raw stored `Uint8Array` with zero transformation; never reconstruct a Y.Doc to "validate" the binary; retroactive fix requires wiping the database; address in Phase 3
-
-8. **Session-before-WebSocket race condition + Strict Mode double-mount** — gate `HocuspocusProvider` initialization on `status === 'authenticated'`; the Strict Mode double-mount creates orphaned connections and visible duplicate cursors if `provider.destroy()` is omitted from `useEffect` cleanup
+5. **CSS zoom via `transform: scale()` breaks xterm.js character cell geometry** — xterm.js uses `getBoundingClientRect()` for character measurement; CSS transforms corrupt this. Implement zoom as discrete font-size changes: `terminal.options.fontSize = BASE * zoom` + `fitAddon.fit()` for xterm, `editor.updateOptions({ fontSize })` for Monaco.
 
 ---
 
 ## Implications for Roadmap
 
-The build order is strictly determined by dependencies. There is no flexibility in sequencing — each phase is a prerequisite for the next. The phase structure below maps directly to the dependency-driven build order from ARCHITECTURE.md, with Dashboard extracted as a parallel track.
+Based on the architecture build order identified in ARCHITECTURE.md, the following phase structure is recommended. The order respects compilation dependencies, minimizes integration risk, and ensures each phase is independently shippable.
 
-### Phase 1: Auth.js v5 Foundation
-**Rationale:** Every downstream component requires a verified session. Retrofitting the split-config Edge Runtime pattern after server components and route handlers exist requires touching every file that calls `auth()`. The `Account` model Prisma migration must run before GitHub OAuth works.
-**Delivers:** GitHub OAuth sign-in, JWT sessions with `AUTH_SECRET`, split config (`auth.config.ts` / `auth.ts`), route protection middleware, `Account` model Prisma migration, `.env.example` with `AUTH_*` vars
-**Addresses:** GitHub OAuth login, protected editor routes (table stakes)
-**Avoids:** Auth.js v5 wrong env var / cookie name / Edge Runtime crash (Pitfall 3); Prisma adapter in middleware crash
+### Phase 1: Database & API Foundation
 
-### Phase 2: WS Token Bridge
-**Rationale:** Auth.js v5 encrypts sessions as JWE; Hocuspocus `onAuthenticate` needs a plain verifiable JWT. This is a short phase (one API route + `jose` dependency) but must be completed and tested in isolation before any Hocuspocus work begins — the `onAuthenticate` hook cannot be validated without a token it can actually verify.
-**Delivers:** `GET /api/auth/ws-token` route minting short-lived HS256 JWT via `jose`; verified against `onAuthenticate` stub
-**Addresses:** JWT token bridge differentiator; eliminates need for a separate auth microservice
-**Avoids:** JWE/JWS mismatch in `onAuthenticate` (Pitfall 2); Anti-Pattern 3 (passing Auth.js JWE directly to Hocuspocus)
+**Rationale:** All persistence features (chat history, project rename, project delete) require Prisma models and API routes. These have no frontend dependencies and can be built and tested in isolation before any UI changes. Building them first means every subsequent phase can wire to a live API immediately.
+**Delivers:** `ChatMessage` Prisma model + migration; `GET/POST /api/projects/[id]/chat`; `PATCH/DELETE /api/projects/[id]`; auth-guarded ownership checks on all routes.
+**Addresses:** Chat history persistence (P2); Project rename/delete (P1)
+**Avoids:** Pitfall 3 (hydration from persist middleware) — correct persistence architecture established before any frontend work
 
-### Phase 3: Full Hocuspocus Server
-**Rationale:** The editor client cannot connect until the server validates tokens, seeds Y.Doc, and persists state. WAL mode and the correct `fetch()` implementation (raw `Uint8Array` pass-through) must be in this phase — retroactively fixing SQLite content duplication requires wiping the database. The Hocuspocus server must be validated in isolation before the frontend is wired.
-**Delivers:** Full `@hocuspocus/server@^3.4.4` on port 3001; JWT `onAuthenticate` using `jwtVerify`; SQLite persistence with WAL mode and file path; idempotent Y.Doc seeding via `YDOC_KEYS` in `onLoadDocument`
-**Addresses:** Hocuspocus room management, document persistence, Y.Doc structure initialization (table stakes + differentiator)
-**Avoids:** Hocuspocus auth reconnect failure (Pitfall 1); SQLite content duplication and memory leak (Pitfall 7); `:memory:` anti-pattern
+### Phase 2: Layout Restructure
 
-### Phase 4: CollaborativeEditor Scaffold
-**Rationale:** MonacoPane, FileTree, and PresenceBar all depend on a connected `HocuspocusProvider` with a valid `Y.Doc` and `awareness` instance. Provider lifecycle, session guard, and awareness initialization must be centralized in `CollaborativeEditor.tsx` before child components are built. Strict Mode double-mount cleanup must be established here.
-**Delivers:** `HocuspocusProvider` wiring gated on `status === 'authenticated'`; Y.Doc initialization; awareness setup with deterministic user colors from ID hash; `provider.destroy()` cleanup on unmount; `setAwarenessField("user", { name, color })` on connect
-**Addresses:** Deterministic cursor color assignment that survives reconnect (differentiator)
-**Avoids:** Session-before-WebSocket race condition (Pitfall 8); orphaned provider from missing cleanup (Pitfall 8); ghost cursors from missing awareness cleanup (Pitfall 6)
+**Rationale:** Moving the terminal to the bottom is the highest-impact, most disruptive change. It modifies `EditorShell.tsx` which is touched by almost every other phase. Doing it first ensures all subsequent phases integrate against the final layout. The xterm.js FitAddon / ResizeObserver interaction must be validated here before zoom is added.
+**Delivers:** Terminal at bottom with resizable drag handle (`react-resizable-panels`); right sidebar AI panel toggle; PTY `exec.resize()` wired server-side; debounced `terminal:resize` protocol.
+**Uses:** `react-resizable-panels@^4.8.0` via `npx shadcn add resizable`
+**Avoids:** Pitfall 1 (terminal:resize stale dimensions) — debounce and PTY resize land together; Pitfall 6 (xterm CSS zoom) — terminal fit behavior validated in this phase before zoom is added
 
-### Phase 5: MonacoPane + File Tabs
-**Rationale:** The editor is the core value proposition. MonacoBinding depends on a working Y.Doc and awareness from Phase 4. The `dynamic(..., { ssr: false })` guard must be in the first commit that introduces the editor component — adding it retroactively while debugging SSR issues is disorienting.
-**Delivers:** Monaco editor loaded via `dynamic(..., { ssr: false })`; `MonacoBinding` per active file path in `Y.Map<Y.Text>`; `binding.destroy()` + `model.dispose()` on file switch; file tab local React state; `detectLanguage(filePath)` for Monaco model language
-**Addresses:** Real-time text sync, remote cursor display, multi-file tabs (table stakes)
-**Avoids:** Monaco SSR crash (Pitfall 4); MonacoBinding without cleanup (Architecture anti-pattern 5); Turbopack incompatibility
+### Phase 3: AI Chat Improvements
 
-### Phase 6: FileTree Sidebar
-**Rationale:** File CRUD depends on a working Y.Doc from Phase 4. The ref + forceUpdate observer pattern established here generalizes to all Y.js-driven React state, including PresenceBar in Phase 7. Building file tree first creates the pattern foundation.
-**Delivers:** FileTree sidebar reading `Y.Array<FileNode>` via `ydoc.transact()` CRUD; ref + forceUpdate observer pattern; `event.transaction.origin` filtering; atomic file create/delete wrapping both `fileTree` Y.Array and `files` Y.Map in a single transaction
-**Addresses:** File tree navigation, file CRUD, file tree as authoritative shared state (table stakes + differentiator)
-**Avoids:** React + Y.js sync loop causing 60fps re-renders (Pitfall 5); optimistic file tree anti-pattern; partial state from multi-step operations outside `ydoc.transact()`
+**Rationale:** After layout is stable, the AI panel is in its final position. Chat improvements (code blocks, better UI, history persistence) should be built against the settled layout. Chat persistence depends on Phase 1 API routes. Code block rendering requires no new dependencies.
+**Delivers:** Chat message code blocks with syntax highlighting and copy button; distinct user/assistant bubble UI with timestamps; chat history load-on-mount from PostgreSQL via `useEffect`; save-after-response to PostgreSQL.
+**Uses:** `react-syntax-highlighter` (already installed); Phase 1 chat API routes
+**Avoids:** Pitfall 3 (Zustand persist hydration error) — `useEffect` load pattern confirmed; Pitfall 8 (PeerManager teardown race) — writes go through PostgreSQL API, not server-side AIPeer ydoc
 
-### Phase 7: PresenceBar + Cursor Styling
-**Rationale:** Presence depends on the awareness instance from Phase 4. Per-clientId CSS injection and `setLocalState(null)` cleanup on unmount and `beforeunload` must be in the same PR that introduces awareness rendering — not added as a follow-up.
-**Delivers:** PresenceBar with connected user avatars and names; dynamic `<style>` injection for `.yRemoteSelection-${clientId}` and `.yRemoteSelectionHead-${clientId}`; `setLocalState(null)` on unmount and `beforeunload`; `provider.destroy()` cleanup
-**Addresses:** Remote cursor display, presence bar, user-specific cursor color and label (table stakes)
-**Avoids:** Ghost cursors persisting after tab close (Pitfall 6); all remote cursors same color anti-pattern; server memory leak from awareness not destroyed
+### Phase 4: AI Code Insertion Modes
 
-### Phase 8: Dashboard + Login (Parallel Track)
-**Rationale:** Can start immediately after Phase 1 completes — requires only a verified session and the Prisma `Project` model (already scaffolded in Phase 01). Runs in parallel with Phases 4–7 with no cross-dependency.
-**Delivers:** Login page with GitHub OAuth sign-in button; dashboard page with project list (Prisma `Project` query) and create project form; editor layout with structural placeholder panels for Dev 2 (terminal) and Dev 3 (AI); `@xterm/xterm` installed as placeholder
-**Addresses:** Dashboard with project management, OAuth login, placeholder panels (table stakes + differentiator)
-**Avoids:** Missing entry point to the editor
+**Rationale:** Requires the Monaco editor ref thread-through established during the layout restructure (`CollaborativeEditor` exposes ref → `EditorShell` holds it → `AIPanelTabs` passes it → `SuggestionPanel` consumes it). Must follow Phase 2 so the ref prop chain exists. Moves accept logic to the client for cursor-aware insertion.
+**Delivers:** Three insertion modes on the suggestion card (Replace file, Insert at cursor, Apply as diff placeholder); client-side `ydoc.transact()` for all Y.Text writes; `POST /api/ai/accept` demoted to status-only update.
+**Avoids:** Pitfall 2 (charOffset computed server-side on stale document) — cursor offset read from Monaco on the client, applied immediately via `ydoc.transact()`
+
+### Phase 5: Project & File Management
+
+**Rationale:** Dashboard-level project rename and delete require Phase 1 API routes. The cascade delete (PostgreSQL + Hocuspocus SQLite + Socket.io redirect) is the most operationally complex piece. File tree rename/delete is largely already implemented — this phase verifies, guards edge cases, and polishes it.
+**Delivers:** `ProjectCard` dropdown with Rename/Delete; `RenameProjectDialog`; `DeleteProjectDialog` with Hocuspocus SQLite cleanup + Socket.io `project:deleted` broadcast; in-editor project name display; file tree rename/delete toast confirmation; `CollaborativeEditor` guard for stale Y.Text on remote rename.
+**Avoids:** Pitfall 7 (Hocuspocus SQLite orphan on project delete) — two-step delete is the explicit deliverable; Pitfall 5 (stale Y.Text on remote rename) — `filesMap.has(path)` guard added before creating empty Y.Text
+
+### Phase 6: Polish & Bug Fixes
+
+**Rationale:** All structural changes are complete. This phase covers the remaining P1/P2 items: in-app zoom (safe now that layout is final and terminal fit behavior is validated), comprehensive toast coverage, and UAT-4 bug fix. Low-risk changes are easier to ship cleanly as a final sweep without disturbing the structural phases.
+**Delivers:** In-app zoom control (`ZoomControls.tsx` + `useZoom` Zustand slice); comprehensive toast notifications for all mutations; UAT-4 fix (`pool.release()` + `sessions.delete()` in `sandbox-socket.ts` timeout handler); hardcoded `localhost:3002` replaced with env var.
+**Avoids:** Pitfall 6 (CSS zoom breaks xterm) — zoom implemented via `terminal.options.fontSize` and `editor.updateOptions`, not `transform: scale()`
 
 ### Phase Ordering Rationale
 
-- **Auth before everything:** Three pitfalls (Pitfalls 1, 3, 8) are impossible to debug without a working, verified auth pipeline. The split-config Edge Runtime constraint affects `middleware.ts` which is the first file touched — setting it up incorrectly forces a rewrite of every consuming file.
-- **Token bridge before Hocuspocus server:** The `onAuthenticate` hook cannot be validated without a token format it can actually decode. Building the server first and deferring the bridge produces false "auth works" conclusions in local testing.
-- **CollaborativeEditor scaffold before child components:** `CollaborativeEditor.tsx` is the dependency injection point for the single `Y.Doc` and `HocuspocusProvider` instances shared by MonacoPane, FileTree, and PresenceBar. Building children without it leads to each component creating its own provider, which breaks CRDT convergence.
-- **FileTree before PresenceBar:** The ref + forceUpdate observer pattern is established in FileTree and then reused identically in PresenceBar. Building them in this order prevents discovering the wrong `useState` approach only after both are built.
-- **Dashboard parallel from Phase 1:** Dashboard has no dependency on Hocuspocus, Monaco, or Y.js — only Auth.js session and Prisma. Running it in parallel allows efficient use of a single developer's time.
+- Foundation before UI (Phase 1 before all others) prevents phase rework where UI is built with no backend to connect to.
+- Layout before features (Phase 2 before 3/4/5) ensures all subsequent phases integrate against the final `EditorShell` structure; ref threading established once.
+- AI chat before AI insertion (Phase 3 before 4) because chat code blocks are simpler and validate the AI panel render pipeline in the new layout before adding insertion complexity.
+- Project management after AI insertion (Phase 5 after 4) because the cascade delete is operationally complex and should not be combined with the Monaco ref plumbing work.
+- Polish last (Phase 6) because zoom interacts with the terminal container, which must be finalized before zoom correctness can be tested.
 
 ### Research Flags
 
 Phases likely needing deeper research during planning:
-- **Phase 3 (Hocuspocus Server):** The WAL mode pragma insertion point via `@hocuspocus/extension-sqlite` hooks is community-sourced (MEDIUM confidence) — the correct hook (`onListen` or custom `onStoreDocument`) should be validated against Hocuspocus v3 source or changelog before implementation.
-- **Phase 5 (MonacoPane + Tabs):** The `binding.destroy()` + `model.dispose()` lifecycle on rapid tab switching has documented edge cases in the Yjs community forum (MEDIUM confidence) but no official Hocuspocus reference implementation. Treat the first working implementation as a testbed and add a stress test before considering Phase 5 done.
+- **Phase 4 (AI insertion modes):** The `ydoc.transact()` cursor offset application has an edge case when the AIPeer server-side ydoc lags behind the frontend ydoc. A test plan for concurrent edits should be written before implementation begins.
+- **Phase 5 (project delete cascade):** Hocuspocus extension API for programmatic SQLite document deletion is not confirmed against the installed version. A spike to confirm the correct API call (or `beforeLoadDocument` hook pattern) should precede implementation.
 
 Phases with standard patterns (skip research-phase):
-- **Phase 1 (Auth.js v5):** Fully documented in official Auth.js migration guide and Edge compatibility guide (HIGH confidence).
-- **Phase 2 (WS Token Bridge):** Code sample provided verbatim in ARCHITECTURE.md, verified against official Auth.js and jose docs (HIGH confidence).
-- **Phase 4 (CollaborativeEditor Scaffold):** HocuspocusProvider API is stable and documented; session guard is a standard React `useEffect` pattern (HIGH confidence).
-- **Phase 6 (FileTree):** Y.Array CRDT operations and the ref + forceUpdate pattern are documented in official Yjs docs and community (HIGH confidence for the pattern; MEDIUM for transaction origin filtering).
-- **Phase 7 (PresenceBar):** Awareness API and CSS injection documented in y-monaco README and PITFALLS.md (HIGH confidence).
-- **Phase 8 (Dashboard):** Standard Next.js App Router + Prisma patterns (HIGH confidence).
+- **Phase 1 (DB/API):** Prisma model + Next.js App Router API route is a well-documented pattern.
+- **Phase 2 (layout):** `react-resizable-panels` v4 with shadcn wrappers is fully documented; terminal ResizeObserver pattern already exists in the codebase.
+- **Phase 3 (chat UI):** `react-syntax-highlighter` usage pattern already exists in `SuggestionPanel.tsx`; PostgreSQL fetch-on-mount pattern is standard.
+- **Phase 6 (polish/UAT-4):** Bug fix location confirmed (`sandbox-socket.ts` lines 121-127); zoom API verified (Monaco `updateOptions`, xterm `options.fontSize`).
 
 ---
 
@@ -183,50 +160,46 @@ Phases with standard patterns (skip research-phase):
 
 | Area | Confidence | Notes |
 |------|------------|-------|
-| Stack | HIGH | All versions verified against live npm registry 2026-03-28; peer dep ranges cross-checked; RC packages identified and excluded; installed baseline confirmed from Phase 01 package.json |
-| Features | HIGH | Hocuspocus/Y.js/Monaco from official docs; Auth.js v5 from official migration guide; file tree multi-file patterns from Yjs community forum (MEDIUM for that sub-topic specifically) |
-| Architecture | HIGH | All critical integration points verified against official Hocuspocus, Auth.js, and y-monaco docs; all code samples are from authoritative sources; WS token bridge pattern cross-referenced with Auth.js third-party backend guide |
-| Pitfalls | HIGH | All 8 pitfalls verified against official GitHub issue trackers with specific issue numbers cited; Auth.js migration guide; React Strict Mode docs; Yjs awareness docs |
+| Stack | HIGH | All packages verified against npm registry, shadcn docs, and GitHub as of March 2026; version compatibility confirmed for React 19 / Next.js 15 |
+| Features | HIGH | Derived from direct codebase inspection of current state + competitor analysis; P1/P2/P3 classification is well-grounded in implementation cost |
+| Architecture | HIGH | All findings from direct codebase file inspection — actual component structure, prop interfaces, and bug locations confirmed in source |
+| Pitfalls | HIGH | Critical pitfalls backed by specific GitHub issues (xterm #2488, #3242, Hocuspocus #803) and direct code inspection confirming UAT-4 bug location in `sandbox-socket.ts` |
 
 **Overall confidence:** HIGH
 
 ### Gaps to Address
 
-- **Y.js file tree lookup at scale:** `Y.Array<FileNode>` with O(n) linear lookup is acceptable for < 200 nodes. Migration to `Y.Map<FileNode>` would require a contracts change across all three developer packages. Flag as a known limitation in Phase 6 implementation notes.
-- **SQLite WAL mode activation hook:** The `db.pragma('journal_mode = WAL')` insertion point in `@hocuspocus/extension-sqlite` is community-sourced. Validate the correct hook during Phase 3 before committing the persistence layer.
-- **MonacoBinding rapid tab-switch edge cases:** Simultaneous `binding.destroy()` and new binding creation during rapid tab switching has no official coverage. Add a two-user, rapid tab-switch stress test as a Phase 5 acceptance criterion.
-- **Hocuspocus connection rate limiting per user:** PITFALLS.md security section notes that no rate limiting on Hocuspocus connections allows resource exhaustion (100 open tabs = 100 in-memory Y.Doc instances). Out of scope for v1.1 but should be tracked as a v1.2 security hardening item in the security mistakes table.
+- **Hocuspocus document deletion API:** The exact server-side call to remove a SQLite document when a project is deleted is not confirmed. `@hocuspocus/extension-sqlite` programmatic document removal was not verified against the installed version. Spike required in Phase 5 planning.
+- **react-diff-view per-hunk customEvents integration:** The accept/reject widget pattern with `customEvents` is documented but only at MEDIUM confidence — no verified working integration in a y-monaco context exists. Acceptable since inline diff is deferred to v2.1.
+- **Chat API route placement disagreement:** STACK.md recommends Express routes; ARCHITECTURE.md recommends Next.js App Router routes. Resolution: use Next.js App Router routes — they benefit from Auth.js session checking via `auth()` without an extra network hop, and all chat persistence is PostgreSQL-only with no real-time requirements.
 
 ---
 
 ## Sources
 
 ### Primary (HIGH confidence)
-- npm registry live queries (2026-03-28) — all package versions and peer dep ranges verified: `@hocuspocus/server@3.4.4`, `y-monaco@0.1.6`, `monaco-editor@0.55.1`, `@monaco-editor/react@4.7.0`, `yjs@13.6.30`, `next-auth@5.0.0-beta.30`, `@auth/prisma-adapter@2.11.1`, `@xterm/xterm@6.0.0`
-- [Hocuspocus official docs](https://tiptap.dev/docs/hocuspocus/) — hooks reference, authentication guide, SQLite extension, awareness guide
-- [Hocuspocus issues #566, #813, #846](https://github.com/ueberdosis/hocuspocus/issues/) — auth reconnect failure, false-positive error message, memory leak; all fixed in v3
-- [Auth.js v5 migration guide](https://authjs.dev/getting-started/migrating-to-v5) — `AUTH_*` prefix, file layout, adapter scope, session access pattern
-- [Auth.js Edge compatibility guide](https://authjs.dev/guides/edge-compatibility) — split config pattern for middleware
-- [Auth.js third-party backend integration guide](https://authjs.dev/guides/integrating-third-party-backends) — WS token bridge rationale
-- [Auth.js Prisma adapter docs](https://authjs.dev/getting-started/adapters/prisma) — `@auth/prisma-adapter`, `Account` model requirement
-- [y-monaco GitHub README](https://github.com/yjs/y-monaco) — `MonacoBinding` constructor, awareness CSS classes, cleanup
-- [Yjs Awareness docs](https://docs.yjs.dev/api/about-awareness) — 30-second offline timeout behavior
-- [Yjs Transactions docs](https://beta.yjs.dev/docs/api/transactions/) — `ydoc.transact()` atomicity guarantee
-- [vercel/next.js issue #72613](https://github.com/vercel/next.js/issues/72613) — Monaco + Turbopack incompatibility confirmed
-- [y-websocket issue #47](https://github.com/yjs/y-websocket/issues/47) — Awareness not destroyed, server memory leak
-- [React Strict Mode docs](https://react.dev/reference/react/StrictMode) — double-mount behavior in development
+- Direct codebase inspection: `EditorShell.tsx`, `TerminalPanel.tsx`, `AIPanelTabs.tsx`, `ChatSidebar.tsx`, `SuggestionPanel.tsx`, `CollaborativeEditor.tsx`, `AIPeer.ts`, `PeerManager.ts`, `useFileTree.ts`, `useAIStore.ts`, `sandbox-socket.ts`, `schema.prisma`, `socket-events.ts`, `yjs-schema.ts`, `apps/web/package.json`
+- [shadcn/ui Resizable docs](https://ui.shadcn.com/docs/components/resizable) — react-resizable-panels v4 wrapper API, updated February 2025
+- [shadcn/ui React 19 compat page](https://ui.shadcn.com/docs/react-19) — react-resizable-panels "Works with React 19 using npm" confirmed
+- [shadcn/ui Sonner docs](https://ui.shadcn.com/docs/components/sonner) — Sonner is official shadcn toast; legacy Radix Toast deprecated
+- [sonner GitHub (emilkowalski/sonner)](https://github.com/emilkowalski/sonner) — v2.0.7 released August 2, 2025; 518k dependents
+- [react-resizable-panels CHANGELOG](https://github.com/bvaughn/react-resizable-panels/blob/main/CHANGELOG.md) — v4.8.0 current as of March 2026
+- `.planning/PROJECT.md` — documented key decisions: no Zustand persist, two-port architecture, cancelStream vs destroy
 
 ### Secondary (MEDIUM confidence)
-- [Yjs community — y-monaco multiple files](https://discuss.yjs.dev/t/y-monaco-multiple-files/289) — file binding swap pattern and edge cases
-- [Yjs community — React state management and Y.js](https://discuss.yjs.dev/t/react-state-management-and-yjs/351) — ref + forceUpdate pattern rationale
-- [Yjs community — live cursors with colors via y-monaco](https://discuss.yjs.dev/t/unable-to-get-live-cursors-with-specified-colors-and-username-using-y-monaco/2485) — per-clientId CSS injection pattern
-- [codevoweb.com — Next.js 15 + NextAuth v5](https://codevoweb.com/how-to-set-up-next-js-15-with-nextauth-v5/) — cross-referenced; multiple sources agree
-- [Hocuspocus SQLite extension docs](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite) — WAL mode approach (hook not specified in docs)
+- [react-diff-view GitHub (otakustay)](https://github.com/otakustay/react-diff-view) — hunk API, customEvents per hunk
+- [Yjs Monaco bindings docs](https://docs.yjs.dev/ecosystem/editor-bindings/monaco) — y-monaco model ownership constraints
+- [Monaco Editor IStandaloneEditorConstructionOptions](https://microsoft.github.io/monaco-editor/typedoc/interfaces/editor.IStandaloneEditorConstructionOptions.html) — fontSize via updateOptions
+- [Cursor features page](https://cursor.com/features) — AI diff view, inline suggestion UX patterns
+- [Vercel AI SDK markdown chatbot with memoization](https://ai-sdk.dev/cookbook/next/markdown-chatbot-with-memoization) — streaming-safe markdown rendering pattern
 
-### Tertiary (LOW confidence)
-- Monaco SSR pattern (dev.to article) — older but confirmed by multiple current sources that `dynamic + ssr:false` is the correct approach
-- [microsoft/TypeScript issue #54359](https://github.com/microsoft/TypeScript/issues/54359) — `exports` field resolution gap with workspace symlinks (documents the risk; fix is in configuration)
+### Tertiary (confirming known pitfalls)
+- [xterm.js Issue #2488](https://github.com/xtermjs/xterm.js/issues/2488) — CSS transform breaks character cell geometry (confirmed unresolved)
+- [xterm.js Issue #3242](https://github.com/xtermjs/xterm.js/issues/3242) — character selection affected by CSS scaling
+- [Hocuspocus Issue #803](https://github.com/ueberdosis/hocuspocus/issues/803) — provider.destroy() reopens connection
+- [Liveblocks: Why you can't delete Yjs documents](https://liveblocks.io/docs/guides/why-you-cant-delete-yjs-documents) — Y.Doc orphan risk on project delete
+- [Zustand + Next.js hydration Discussion #1382](https://github.com/pmndrs/zustand/discussions/1382) — persist middleware hydration error pattern
 
 ---
-*Research completed: 2026-03-28*
+*Research completed: 2026-03-30*
 *Ready for roadmap: yes*

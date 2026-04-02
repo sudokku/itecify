@@ -4,9 +4,14 @@
   "private": true,
   "main": "./src/index.ts",
   "dependencies": {
-    "@itecify/shared": "*"
+    "@hocuspocus/provider": "^3.4.4",
+    "@itecify/shared": "*",
+    "openai": "^6.33.0",
+    "ws": "^8.20.0",
+    "yjs": "^13.6.30"
   },
   "devDependencies": {
+    "@types/ws": "^8.18.1",
     "typescript": "^6.0.2"
   }
 }

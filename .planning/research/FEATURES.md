@@ -1,23 +1,24 @@
 # Feature Research
 
-**Domain:** Real-time collaborative AI-powered coding sandbox
-**Milestone scope:** v1.1 — Collaborative Editor Core (Dev 1)
-**Researched:** 2026-03-28
-**Confidence:** HIGH for Hocuspocus/Y.js/Monaco (official docs verified); HIGH for NextAuth.js v5 (official migration guide verified); MEDIUM for file tree Y.js patterns (community-sourced, no single canonical example)
+**Domain:** UI/UX & Feature Polish for a collaborative AI-powered web IDE
+**Milestone:** v2.0 — UI/UX & Feature Polish
+**Researched:** 2026-03-30
+**Confidence:** HIGH for layout/toast/project-management patterns (VS Code official docs + verified implementations); MEDIUM for inline diff (Monaco + y-monaco interaction is niche); MEDIUM for chat history persistence approach (multiple viable patterns, choice depends on consistency preference)
 
 ---
 
-## Milestone Focus
+## Context: What Already Exists
 
-This revision focuses exclusively on the five feature areas being built in v1.1:
+Before categorizing features, the current state matters:
 
-1. Hocuspocus room management + JWT auth
-2. Monaco + Y.js binding (y-monaco)
-3. Multi-cursor awareness (Y.js awareness protocol)
-4. File tree CRUD via Y.js (Y.Array + Y.Map)
-5. NextAuth.js v5 authentication
-
-Prior research covering the full project (competitor analysis, terminal, AI peer, deployment anti-features) remains valid but is not repeated here. This file adds the implementation-level breakdown for the collaborative editor milestone.
+- Terminal is in the **right sidebar bottom half**, sharing space with the AI panel (which occupies the top half). This is the primary layout problem.
+- The left sidebar (file tree) has a toggle button in the top bar but **no right-side AI panel toggle** — the right panel is always visible.
+- Chat messages are stored in **Zustand with no persistence** — explicitly disabled because the `persist` middleware caused Next.js 15 App Router hydration errors.
+- AI suggestions stored in `Y.Map("ai-suggestions")` — **accept currently replaces the entire file content** (see `/api/ai/accept`). The AI writes the full rewritten file; accept is a whole-file replacement.
+- `sonner` is already imported in `EditorShell.tsx` (`toast.info`, `toast.success`) — the Toaster provider is **already wired in**.
+- File rename and delete exist in the file tree via context menu — but **not in the dashboard** and not on the project name itself.
+- The dashboard ProjectCard has no action buttons — it is a plain link to the editor.
+- The `sandbox:error` event fires with the message "Execution timed out after 30s" but the container is **not released** after timeout (UAT-4 known bug: `sandbox:status` goes to `idle` but `pool.release()` is never called on timeout path).
 
 ---
 
@@ -25,145 +26,136 @@ Prior research covering the full project (competitor analysis, terminal, AI peer
 
 ### Table Stakes (Users Expect These)
 
-Features users assume exist in any collaborative editor. Missing these = product feels incomplete or broken.
+Features users assume exist in a code editor environment. Missing these makes the product feel unfinished.
 
 | Feature | Why Expected | Complexity | Notes |
 |---------|--------------|------------|-------|
-| Real-time text sync with no merge conflicts | Core promise of a collaborative editor. Users expect Google Docs behavior — edits from any user appear within milliseconds and never produce a conflict | HIGH | y-monaco + HocuspocusProvider wires Y.Text to Monaco model. CRDT handles merges automatically. Setup is mechanical but requires correct initialization order (Y.Doc → Provider → MonacoBinding). |
-| Remote cursor / selection display | Every collaborative editor (Google Docs, Figma, CodeSandbox, Replit) shows where other users are editing. Missing = users cannot orient themselves | MEDIUM | y-monaco renders remote cursors when awareness is passed to MonacoBinding. Requires CSS for `.yRemoteSelection` and `.yRemoteSelectionHead` classes plus per-user color injection via `awareness.on("update")` listener. |
-| Presence bar (connected user avatars) | Users need to know who else is in the session. A "ghost room" experience (no presence) feels broken | LOW | Y.js awareness tracks `{ user: { name, color } }` per clientId. A React component observing `awareness.getStates()` is sufficient. Colors must be assigned deterministically per user (hash of user ID) to survive reconnect. |
-| User-specific cursor color and label | Cursors must be distinguishable. Unlabeled cursors of the same color are indistinguishable and fail the presence contract | LOW | CSS class injection: `yRemoteSelection-${clientId}` with per-user color. Name tooltip on cursor head. Both come from awareness state set by the client on connect. |
-| Session-scoped authentication | Hocuspocus rooms must reject unauthenticated connections. Opening a room to anonymous clients is a security hole and breaks any permission model | MEDIUM | `onAuthenticate` hook on the Hocuspocus server validates the JWT. Client passes token via `HocuspocusProvider({ token: jwtString })`. Server throws to reject; returns context object to allow. JWT signed with AUTH_SECRET from NextAuth.js — both systems share the same secret. |
-| Document persistence (survives server restart) | Without persistence, every server restart destroys in-progress work. Unacceptable even in development | LOW | Hocuspocus SQLite extension (`@hocuspocus/extension-sqlite`) with `database: "db.sqlite"`. Plug-and-play; no custom hooks needed for v1. `onStoreDocument` is debounced automatically. |
-| File tree navigation | Developers need to navigate multi-file projects. A blank editor with no file context is disorienting | MEDIUM | Y.Array on `ydoc.getArray("fileTree")` with `FileNode` objects (from `@itecify/shared`). Reads/writes via Y.js transactions. React component observes `fileTree.observe()`. Tree is authoritative — file creation/deletion modifies `fileTree` AND `files` Y.Map atomically. |
-| Multi-file open (tabs) | Switching between open files without losing position is expected in any editor | MEDIUM | Tabs are local React state (which files are "open" and which is "active"). The active file maps to a Monaco model backed by a Y.Text from `ydoc.getMap("files").get(path)`. Switching tabs swaps which Y.Text MonacoBinding is attached to — requires `binding.destroy()` before remounting. |
-| File CRUD (create, rename, delete) | A file tree without create/rename/delete is read-only and useless. Users expect full control | MEDIUM | All operations go through Y.js transactions: create = push to `fileTree` YArray + set empty Y.Text in `files` YMap; rename = update node in `fileTree` + reassign key in `files`; delete = remove from both. Transactions ensure atomicity across all peers. |
-| Protected editor routes | Unauthenticated users must not access project editor pages. Redirect to login is standard | LOW | Next.js middleware using `auth()` from Auth.js v5. Matcher targets `/dashboard/:path*` and `/editor/:path*`. One middleware file handles all protected routes. |
-| Dashboard with project list and creation | Users need a way to create projects and navigate between them. Without this, the editor has no entry point | MEDIUM | Standard Next.js App Router page. Reads from PostgreSQL via Prisma (`Project` model). Project creation inserts DB row and navigates to `/editor/[projectId]`. The Hocuspocus room name equals the project ID. |
-| OAuth login (GitHub) | Developers expect GitHub OAuth as a first-class login method. Username/password forms are friction for developer tools | LOW | Auth.js v5 GitHub provider. Set `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `AUTH_SECRET` in `.env`. Auto-detected by Auth.js without explicit config. JWT strategy is the default when no adapter requires database sessions. |
+| Terminal at bottom (VS Code layout) | Every developer tool since 2015 puts the terminal below the editor, not beside it. Side terminal is disorienting and wastes horizontal space. | MEDIUM | Requires replacing the current fixed flex layout with a vertical `ResizablePanelGroup` (react-resizable-panels, already in shadcn/ui). The xterm.js `FitAddon` + `ResizeObserver` already handles dynamic sizing — the panel just needs to be repositioned. |
+| Resizable terminal/editor split | Users resize constantly. A fixed-height bottom panel is immediately frustrating. | LOW | `ResizableHandle` with `withHandle` from shadcn provides the drag handle. Must wire min/max sizes (terminal min ~100px, editor min ~200px). |
+| Right sidebar (AI panel) toggle | The file tree has a toggle; the AI panel does not. Asymmetry is jarring. Users need the full editor width when writing. | LOW | Mirror the existing `sidebarCollapsed` pattern. Add `aiPanelCollapsed` state. Wire to a button in the top bar (right side). |
+| Toast notifications for user actions | File created/renamed/deleted, link copied, project renamed — all need brief confirmation. Silence after an action creates doubt. | LOW | `sonner` is already imported and used in two places. Extend to cover all mutations systematically. No new dependency needed. |
+| File rename confirmation flow | Right-click rename exists, but the UX is inline input already (via `RenameInput.tsx`). Expected pattern works; just needs to be wired for consistency. | LOW | Already implemented. Ensure it triggers a toast on completion. |
+| File delete with confirmation dialog | Deleting a file is destructive. Users expect a "Are you sure?" confirm, especially for directories. | LOW | A `Dialog` confirmation is already used for directory delete in `FileTree.tsx`. Verify it covers all delete paths and is consistent. |
+| Project rename | Users name projects hastily. Every project management tool allows rename. Missing this forces creating a new project. | MEDIUM | Requires a Prisma `project.update` call. Can be a dashboard-level action (inline edit on card or dialog) and an in-editor action (click the project name in the top bar). |
+| Project delete | Users accumulate test projects. No delete = a cluttered dashboard they cannot manage. | MEDIUM | Requires Prisma `project.delete`. Must cascade-delete associated Y.doc (SQLite Hocuspocus persistence), all containers in the pool for that projectId, and chat history. Requires a confirmation dialog — this is irreversible. |
+| AI chat code blocks with syntax highlighting | AI responses contain code. Rendering it as plain text is unreadable. Every AI chat UI (ChatGPT, Claude.ai, Cursor) renders code blocks with syntax highlighting. | MEDIUM | The chat currently uses `<p className="whitespace-pre-wrap">` for all content. Need to detect markdown code fences and render them with a syntax highlighter (react-syntax-highlighter is already installed for SuggestionPanel). Need streaming-safe rendering — code blocks should render even before the closing fence arrives. |
+| Copy button on code blocks | Standard expectation in any AI chat UI since 2023. Users copy code into the editor. | LOW | Wraps code block component. Use `navigator.clipboard.writeText`. Show "Copied!" confirmation for 2 seconds. No new dependency. |
+| Sandbox timeout error display (UAT-4) | Executing an infinite loop should show a clear red error in the terminal. This is already partially implemented (the error event fires) but the visual display in the terminal is not confirmed working per UAT-4 deferral notes. | LOW | The `sandbox:error` handler in `TerminalPanel.tsx` already writes `\x1b[31mError: ${message}\x1b[0m` in red ANSI. The bug is that the container is **not released** after timeout — `pool.release()` is never called in the timeout branch. Fix is in `sandbox-socket.ts`: add `pool.release(entry.containerId, entry.language)` + `sessions.delete(projectId)` in the timeout handler. |
 
 ### Differentiators (Competitive Advantage)
 
-Features within v1.1 scope that distinguish this milestone from a basic Monaco integration.
+Features that elevate iTECify above a basic collaborative editor. These align with the core value proposition of AI as a first-class collaborator.
 
 | Feature | Value Proposition | Complexity | Notes |
 |---------|-------------------|------------|-------|
-| AI-ready Y.Doc structure initialized on room creation | The Y.Doc is pre-partitioned into `files`, `fileTree`, `ai-suggestions`, and `metadata` maps/arrays from the first connection. This means the AI peer (Dev 3) can write to `ai-suggestions` without any migration or schema change | LOW | `onLoadDocument` hook checks if the doc is new and calls an `initializeYDoc(doc)` helper that primes all four keys. This initialization pattern is not standard in basic Hocuspocus examples and prevents schema drift between devs. |
-| Awareness-driven color assignment that survives reconnect | Most examples assign cursor colors randomly on connect, so every reconnect changes a user's color. This creates confusion in longer sessions | LOW | Color is derived from a deterministic hash of the authenticated user's ID (from JWT context in Hocuspocus, passed as awareness `user.color`). Same user always gets the same color across sessions and reconnects. |
-| File tree as authoritative shared state (not local-only) | In most multi-file Monaco examples, the file list is local React state. Making it a Y.Array means all users see the same file tree and file creation/deletion is a collaborative event visible to all peers immediately | MEDIUM | Requires treating `fileTree` writes as Y.js transactions, not local state mutations. File creates/deletes that touch both `files` and `fileTree` must be wrapped in `ydoc.transact()` to appear atomic. |
-| JWT token issued by Auth.js passed directly to Hocuspocus | The auth pipeline is end-to-end: GitHub OAuth → Auth.js JWT (encrypted JWE) → decoded sub/name/email → passed as `token` to HocuspocusProvider → validated in `onAuthenticate` → user context attached to connection. No separate token service needed | MEDIUM | Requires extracting the raw JWT string on the client (via `getToken({ raw: true })` from `next-auth/jwt`) and passing it to HocuspocusProvider. Server decodes with same `AUTH_SECRET`. Avoids a separate auth microservice. |
-| Placeholder panels for terminal and AI (structural) | Editor layout pre-allocates panel slots for Dev 2 (terminal) and Dev 3 (AI). This lets all three devs test integration points in isolation without UI coupling | LOW | Three-panel layout: left sidebar (file tree), center (Monaco), right placeholder panels. Panel components accept children; the AI and terminal panels render `<slot />` or a "coming soon" state. Structural contract defined in v1.1. |
+| Inline diff view for AI suggestions | Cursor and GitHub Copilot show you exactly what the AI changed at the line level. Accept/reject is less scary when you can see the diff. Currently iTECify shows the full rewritten file in a card — users cannot see what changed. | HIGH | This is the hardest feature in the milestone. Monaco has a `DiffEditor` component but it conflicts with the existing `y-monaco` binding — you cannot have both active on the same model. The safe approach: use a **side-by-side or inline overlay diff without mounting a second Monaco instance on the live Y.Text model**. Use `monaco.editor.createDiffEditor` on a temporary unbound model for preview only. Accept/reject then applies changes to the Y.Text via the existing accept/reject API. Per-hunk accept/reject requires computing diff hunks (use `diff` npm package or `jsdiff`) and applying them selectively. |
+| Per-hunk accept/reject | Surgical AI acceptance — accept the function body but reject the import change. This matches Cursor's inline suggestion UX. | HIGH | Depends on the inline diff view being implemented first. Compute diff hunks client-side, render each hunk with individual accept/reject controls. Apply accepted hunks to Y.Text via `Y.Text.applyDelta`. Rejecting means not applying that hunk. |
+| AI code insertion modes (replace / insert at cursor / apply as diff) | Currently the only mode is "replace entire file" (what accept does). Insert at cursor places the code at the Monaco cursor position without replacing anything. Apply as diff shows the diff and lets the user decide. | HIGH | Three distinct behaviors. "Replace file" is the existing path. "Insert at cursor" requires reading Monaco's `editor.getPosition()` and applying a Y.Text delta insert at that offset. "Apply as diff" is the diff view feature above. These modes should be selectable on the suggestion card (radio buttons or dropdown). |
+| Chat history persistence (survives refresh) | In-session chat is lost on every refresh. Cursor and Replit persist chat history per project. For a tool where users return to projects over time, losing context is a workflow problem. | MEDIUM | The `persist` middleware in Zustand is ruled out (caused hydration errors per the v1.2 key decisions). Alternatives: (1) store messages in `Y.Map("chat-history")` on the shared Y.Doc — survives refresh, syncs across collaborators, but adds real-time overhead for historical data; (2) store in PostgreSQL via a new `ChatMessage` model — survives refresh and is the cleanest approach, but requires a server endpoint; (3) localStorage keyed by `projectId` — simple, per-browser, no server round-trip. **Recommended:** localStorage keyed by projectId. Avoids hydration issues, works immediately, can be upgraded to server-side later. Do NOT use the Zustand `persist` middleware — write localStorage directly in the store's `addMessage` action, load on mount with `useEffect`. |
+| In-app zoom control | VS Code has `Ctrl+=/−` zoom. Replit has a zoom control. For a collaborative tool used on monitors of different sizes, a zoom control that scales all text (editor font, terminal font, sidebar text) is a professional touch. | MEDIUM | Do not use `transform: scale()` on the root element — it breaks Monaco's internal hit-testing and xterm.js measurements. The correct approach: maintain a `zoom` state (steps: 0.8, 0.9, 1.0, 1.1, 1.25, 1.5), apply it as a CSS custom property (`--zoom-factor`), and apply it to: (a) Monaco `editor.updateOptions({ fontSize: BASE_FONT_SIZE * zoom })`, (b) xterm Terminal `terminal.options.fontSize = BASE_FONT_SIZE * zoom` + `fitAddon.fit()`, (c) sidebar/panel text via `font-size: calc(0.875rem * var(--zoom-factor))`. Store in localStorage for persistence across sessions. |
+| Better AI chat message UI (typography and bubbles) | The current chat renders user messages in `bg-secondary` and assistant in `bg-card border`. This is functional but not polished. Cursor and Claude.ai have distinct visual treatments for user vs. assistant messages. | LOW | Visual polish only. User messages: right-aligned with a branded background. Assistant messages: left-aligned with avatar indicator. Add timestamps. Add subtle animation on new message arrival. This requires no new dependencies — just CSS and layout changes to `ChatSidebar.tsx`. |
 
 ### Anti-Features (Commonly Requested, Often Problematic)
 
 | Feature | Why Requested | Why Problematic | Alternative |
 |---------|---------------|-----------------|-------------|
-| Socket.io on port 3001 | Seems like a natural WebSocket addition alongside Hocuspocus | Hocuspocus uses the Y.js binary WebSocket protocol. Socket.io's protocol is incompatible. Mixing them on the same port silently corrupts collaboration state | Keep port 3001 exclusively Hocuspocus. All non-CRDT events go to port 3002 (Express + Socket.io). The two-port split is already a locked architectural decision. |
-| Language Server Protocol (LSP) in v1.1 | Developers want TypeScript go-to-definition and full IntelliSense | LSP requires a per-language backend server, a WebSocket proxy, and complex lifecycle management. Adds a third service or port multiplexing that conflicts with the two-port architecture | Monaco's built-in TypeScript worker covers the primary use case for TS/JS without any backend. Defer LSP to v2 when the core collaboration loop is stable. |
-| Operational Transform instead of CRDT | OT is the alternative to CRDT (used by Google Docs internally) | Y.js CRDT is already the locked technology choice. Switching would eliminate Hocuspocus, y-monaco, and all integration contracts. There is no benefit to exploring this in v1.1 | Use Y.js CRDT as decided. CRDT requires no central transform server — simpler operational model for the two-port architecture. |
-| Random session colors (no determinism) | Simple to implement — Math.random() on connect | Every reconnect changes the user's cursor color. In a long session with several disconnects, users cannot tell which cursor is which collaborator. Trust is eroded. | Hash the authenticated user's ID to a fixed HSL color. One utility function in `packages/shared/` shared by client and Hocuspocus context. |
-| Monaco keybinding overrides (Cmd+S = server save) | Developers expect Cmd+S to save | Hocuspocus persistence is automatic (debounced `onStoreDocument`). Adding Cmd+S handling creates a false sense that saves are manual and trains users to think the doc is unsaved between keystrokes. Adds complexity with no benefit. | Remove the override. Show a "saved" indicator driven by the Hocuspocus `synced` event instead. |
-| CRDT snapshots / version history in v1.1 | Users want undo history or version snapshots | Y.js supports snapshots, but the storage format and UX for presenting history is complex. `@hocuspocus/extension-sqlite` stores a single current document state by default — adding snapshot storage requires schema changes and a diff viewer UI | Y.js built-in undo manager per Y.Text (client-side undo/redo) covers the immediate need. Full version history is a v2+ feature. |
-| Optimistic file tree (local state first, Y.js second) | Faster perceived performance on file operations | File tree operations that update local state before Y.js transactions lead to flicker and divergence when the Y.js observer fires and produces the same update. Users see each operation twice. | Drive the file tree component directly from `fileTree.observe()` only. Y.js local updates are synchronous — there is no perceptible latency on local operations. |
+| Zustand `persist` middleware for chat history | Simplest way to persist Zustand state | Causes hydration errors in Next.js 15 App Router. Already validated as broken in v1.2. The `persist` middleware tries to read from localStorage during SSR and causes a mismatch between server and client render. | Write to localStorage directly in store actions; read on mount in a `useEffect`. |
+| Monaco `DiffEditor` mounted on live Y.Text model | Natural choice for showing AI diffs — Monaco has a built-in diff editor | y-monaco binding owns the model. Mounting a second editor (DiffEditor) on the same Y.Text model will cause conflicting edit operations — both editors will fight over the content. This can corrupt the Y.Doc CRDT state. | Create a temporary unbound Monaco model for the "original" content. Use DiffEditor with that temporary model as original and the live model as modified, but in read-only mode for the diff view. Accept writes through the normal Y.Text API. |
+| `transform: scale()` root zoom | Simple one-liner that scales everything visually | Breaks Monaco's internal coordinate system (hit testing for cursor placement, selection) and xterm.js's cell measurement (FitAddon calculates wrong terminal dimensions). Both editors use absolute pixel measurements internally. | Zoom each component independently: Monaco via `editor.updateOptions({ fontSize })`, xterm via `terminal.options.fontSize` + `fitAddon.fit()`, UI text via CSS custom property. |
+| Soft delete for projects | Prevents accidental loss, easier to recover | Adds complexity (filter all queries, add `deletedAt` to schema, add a "trash" UI). For a v2 polish milestone, this is over-engineering — users expect the delete to be permanent with a confirmation dialog. | Show a confirmation dialog before delete. Make the delete hard. No soft delete for now. |
+| Real-time chat broadcast to collaborators | Other users could see the AI chat in real time | Chat is currently per-user (stored in Zustand). Broadcasting it via Y.Doc would make everyone see everyone else's AI queries, which may not be desired. Adds significant complexity to the chat model. | Store chat in localStorage (per user, per project). If collaborative chat is later desired, it becomes a deliberate feature decision, not a side effect of persistence. |
 
 ---
 
 ## Feature Dependencies
 
 ```
-[GitHub OAuth Login]
-    └──requires──> [AUTH_GITHUB_ID, AUTH_GITHUB_SECRET in .env]
-    └──produces──> [Auth.js JWT (JWE, encrypted)]
+[Terminal at bottom]
+    └──requires──> [ResizablePanelGroup replacing flex layout]
+                       └──depends on──> [react-resizable-panels (shadcn resizable already available)]
 
-[Protected Editor Routes]
-    └──requires──> [GitHub OAuth Login]
-    └──implemented via──> [Next.js middleware + auth() from Auth.js v5]
+[Inline diff view]
+    └──requires──> [Diff computation (jsdiff or similar)]
+    └──requires──> [Temporary unbound Monaco model for original content]
+    └──enables──> [Per-hunk accept/reject]
+    └──enables──> [AI insertion mode: apply as diff]
 
-[Dashboard / Project Management]
-    └──requires──> [GitHub OAuth Login]
-    └──requires──> [PostgreSQL + Prisma Project model]  ← already scaffolded in Phase 01
+[Per-hunk accept/reject]
+    └──requires──> [Inline diff view]
+    └──requires──> [Y.Text delta application knowledge (not trivial)]
 
-[Hocuspocus Room (port 3001)]
-    └──requires──> [JWT from Auth.js]  (token passed from client)
-    └──implements──> [onAuthenticate hook validates JWT with AUTH_SECRET]
-    └──implements──> [SQLite persistence via @hocuspocus/extension-sqlite]
-    └──initializes──> [Y.Doc structure: files, fileTree, ai-suggestions, metadata]  ← from @itecify/shared YDOC_KEYS
+[AI code insertion modes]
+    └──requires──> [Inline diff view] (for "apply as diff" mode)
+    └──requires──> [Monaco cursor position API] (for "insert at cursor" mode)
+    └──"replace file" mode already works via existing /api/ai/accept endpoint
 
-[Monaco Editor + Y.js Co-editing]
-    └──requires──> [Hocuspocus Room]  (provider WebSocket connection)
-    └──requires──> [Y.Text from ydoc.getMap("files").get(activeFilePath)]
-    └──implements──> [MonacoBinding(yText, model, editors, awareness)]
+[Chat history persistence]
+    └──independent──> (no other feature depends on it)
+    └──enhances──> [Better chat UI] (history visible with better rendering)
 
-[Multi-cursor Awareness]
-    └──requires──> [Monaco Editor + Y.js Co-editing]  (awareness from HocuspocusProvider)
-    └──requires──> [User context in awareness state]  (set on connect from JWT)
-    └──requires──> [CSS injection for per-user cursor colors]
+[Better chat UI / code blocks]
+    └──enhances──> [Chat history persistence] (more history → more code blocks)
+    └──independent from all layout changes]
 
-[Presence Bar (avatars)]
-    └──requires──> [Multi-cursor Awareness]  (reads awareness.getStates())
+[Project rename + delete]
+    └──requires──> [Server action or API endpoint + Prisma schema update]
+    └──project delete requires──> [Cascade cleanup: Y.doc SQLite, container pool, chat history]
 
-[File Tree CRUD]
-    └──requires──> [Hocuspocus Room]  (shared Y.Doc)
-    └──requires──> [Y.Array("fileTree") + Y.Map("files")]  ← from YDOC_KEYS schema
-    └──uses──> [ydoc.transact() for atomic multi-key operations]
+[In-app zoom]
+    └──independent from all other features]
+    └──conflicts with──> [transform: scale() approach] (breaks Monaco + xterm)
 
-[File Tabs]
-    └──requires──> [File Tree CRUD]  (knows which files exist)
-    └──requires──> [Monaco Editor]  (swap binding on tab switch)
-    └──implements──> [binding.destroy() before remounting MonacoBinding]
+[Right sidebar toggle]
+    └──enables──> [Terminal at bottom] (with sidebar hidden, terminal gets full width at bottom)
+    └──independent implementation from terminal relayout]
 
-[AI-ready Y.Doc structure]
-    └──requires──> [Hocuspocus Room]
-    └──enables──> [Dev 3 AI peer]  (writes to ai-suggestions without schema changes)
-
-[Placeholder Terminal + AI Panels]
-    └──requires──> [Editor Layout]
-    └──enables──> [Dev 2 terminal integration]  (structural slot)
-    └──enables──> [Dev 3 AI panel integration]  (structural slot)
+[UAT-4 timeout fix]
+    └──independent from UI features]
+    └──fix location: sandbox-socket.ts timeout handler]
+    └──fix: add pool.release() + sessions.delete() in the setTimeout callback]
 ```
 
 ### Dependency Notes
 
-- **JWT shared secret is the single coupling point between Auth.js and Hocuspocus.** Both must use the same `AUTH_SECRET`. This is the only shared configuration between the Next.js frontend and the Hocuspocus server processes.
-- **MonacoBinding must be destroyed before switching files.** Calling `binding.destroy()` releases Y.js observers and Monaco model listeners. Failing to do this leaks event listeners and causes ghost cursor behavior from the previous file.
-- **File tree Y.Array and files Y.Map must be updated atomically.** A create/delete that updates only one of the two will leave the doc in an inconsistent state visible to all peers. Use `ydoc.transact()` for all file operations.
-- **Awareness state must be set before the first edit.** If `awareness.setLocalState({ user: { name, color } })` is called after MonacoBinding, the first edit appears as an anonymous cursor. Set awareness immediately after HocuspocusProvider connects (`provider.on("connect", () => awareness.setLocalState(...))`).
-- **Y.Doc initialization (onLoadDocument) must be idempotent.** If the doc already has keys (loaded from SQLite), the initialization helper must not overwrite them. Check `!ydoc.getMap("files").size` or similar before calling `set()`.
+- **Inline diff requires careful Monaco model management:** The live Y.Text-bound model must never be the "original" in a DiffEditor. Only the "modified" slot can use the live model, and only in display/read-only mode. Accept must bypass the diff editor and go through the Y.Text API directly.
+
+- **Terminal at bottom is a layout restructure, not a component change:** `TerminalPanel.tsx` itself does not need to change. The change is in `EditorShell.tsx` — replacing the `flex` layout with `ResizablePanelGroup`. The `ResizeObserver` inside `TerminalPanel.tsx` will automatically respond to the new container size.
+
+- **Project delete requires cascade order:** (1) Release any active container for this projectId from the pool, (2) delete the Y.doc from Hocuspocus SQLite (or at minimum, disconnect all providers for this room), (3) delete ChatMessages from PostgreSQL (once persistence is added), (4) delete the Project row from PostgreSQL. If done out of order, orphaned containers or Y.doc state will accumulate.
+
+- **Chat persistence must come before code blocks for full value:** Code blocks in AI responses are only meaningful to re-read if the history survives. Implement persistence before polishing the rendering, or the improved rendering only applies to the current session.
+
+- **Zoom is independent but order matters for terminal:** If zoom is implemented before terminal relayout, the xterm `fitAddon.fit()` call that the zoom triggers will re-calculate based on the current (side) container size. After terminal relayout, the container changes. Ensure `fitAddon.fit()` is called after both zoom changes AND layout changes.
 
 ---
 
-## MVP Definition for v1.1
+## MVP Definition
 
-### Build in This Milestone (v1.1 — Dev 1 Scope)
+### Launch With (v2.0 — this milestone)
 
-Minimum set needed to validate the collaborative editor core and unblock Dev 2 + Dev 3.
+The non-negotiable items that move the product from "functional but rough" to "production-ready":
 
-- [ ] Hocuspocus server on port 3001 with SQLite persistence + JWT `onAuthenticate` hook
-- [ ] Y.Doc initialized with `files`, `fileTree`, `ai-suggestions`, `metadata` keys on first load
-- [ ] Monaco Editor wired to Y.Text via MonacoBinding with awareness passed
-- [ ] Remote cursors visible with per-user colors derived from user ID hash
-- [ ] Presence bar showing connected user avatars and names
-- [ ] File tree sidebar reading `fileTree` Y.Array with create, rename, delete operations
-- [ ] File tabs tracking open files in local React state, switching MonacoBinding on tab change
-- [ ] Auth.js v5 GitHub OAuth with JWT strategy; `AUTH_SECRET` shared with Hocuspocus
-- [ ] Protected routes via Next.js middleware (`/dashboard`, `/editor/:projectId`)
-- [ ] Dashboard page with project list (Prisma query) and create project form
-- [ ] Editor layout with structural placeholder panels for terminal and AI
+- [ ] Terminal at bottom with resizable drag handle — removes the biggest layout complaint
+- [ ] Right sidebar (AI panel) toggle — completes the sidebar symmetry
+- [ ] Toast notifications for all mutations — file operations, project operations, link copy
+- [ ] AI chat code blocks with syntax highlighting and copy button — AI responses are unreadable without this
+- [ ] Better chat message bubble UI — visual polish that matches the AI-first product positioning
+- [ ] Project rename from dashboard — table stakes for any project management
+- [ ] Project delete with confirmation — required for dashboard housekeeping
+- [ ] UAT-4 fix: sandbox timeout red error + container release — known bug from v1.1, must not ship to v2.0 still broken
 
-### Defer to Dev 2 / Dev 3 / v1.x
+### Add After Core Layout Is Stable (v2.0 or v2.1)
 
-- [ ] Express + Socket.io event server (port 3002) — Dev 2 scope
-- [ ] xterm.js terminal connected to Docker exec — Dev 2 scope
-- [ ] AI peer writing to `ai-suggestions` Y.Map — Dev 3 scope
-- [ ] AI suggestions panel with accept/dismiss UI — Dev 3 scope
-- [ ] Multi-language Docker execution — Dev 2 scope
+- [ ] Chat history persistence via localStorage — requires layout to be stable first (hydration concerns are layout-adjacent)
+- [ ] In-app zoom control — polish feature, implement after layout restructure settles
+- [ ] AI insertion modes: replace / insert at cursor — builds on existing accept path, easier once layout is stable
+- [ ] File rename / delete toast confirmation — low effort, add alongside project management
 
-### Defer to v2+
+### Defer to v2.1+ (High Complexity, High Value)
 
-- [ ] LSP / IntelliSense for non-TS/JS languages
-- [ ] Version history / Y.js snapshots
-- [ ] Git integration
-- [ ] One-click deployment
+- [ ] Inline diff view — HIGH complexity due to y-monaco conflict. Requires careful implementation and dedicated research phase
+- [ ] Per-hunk accept/reject — depends on inline diff view
+- [ ] Apply as diff insertion mode — depends on inline diff view
 
 ---
 
@@ -171,58 +163,167 @@ Minimum set needed to validate the collaborative editor core and unblock Dev 2 +
 
 | Feature | User Value | Implementation Cost | Priority |
 |---------|------------|---------------------|----------|
-| Hocuspocus room + JWT auth + SQLite | HIGH | MEDIUM | P1 |
-| Y.Doc structure initialization | HIGH | LOW | P1 |
-| Monaco + y-monaco binding | HIGH | MEDIUM | P1 |
-| Remote cursors (awareness + CSS) | HIGH | LOW | P1 |
-| Presence bar (avatar list) | HIGH | LOW | P1 |
-| Auth.js v5 GitHub OAuth + JWT | HIGH | LOW | P1 |
-| Protected routes (middleware) | HIGH | LOW | P1 |
-| File tree sidebar (Y.Array read + observe) | HIGH | MEDIUM | P1 |
-| File CRUD (create / rename / delete) | HIGH | MEDIUM | P1 |
-| File tabs (local state + binding swap) | HIGH | MEDIUM | P1 |
-| Dashboard + project management | MEDIUM | MEDIUM | P1 |
-| Placeholder terminal + AI panels | HIGH (unblocks Dev 2/3) | LOW | P1 |
-| Deterministic cursor color from user ID | MEDIUM | LOW | P1 |
-| LSP / IntelliSense (non-TS/JS) | MEDIUM | HIGH | P3 |
-| Y.js version snapshots | MEDIUM | HIGH | P3 |
+| Terminal at bottom | HIGH | MEDIUM | P1 |
+| Right sidebar toggle | HIGH | LOW | P1 |
+| Toast notifications (systematic) | MEDIUM | LOW | P1 |
+| AI chat code blocks + copy button | HIGH | MEDIUM | P1 |
+| Project rename | HIGH | MEDIUM | P1 |
+| Project delete | HIGH | MEDIUM | P1 |
+| UAT-4 fix (container release + red error) | HIGH | LOW | P1 |
+| Better chat bubble UI | MEDIUM | LOW | P2 |
+| Chat history persistence | MEDIUM | MEDIUM | P2 |
+| In-app zoom | MEDIUM | MEDIUM | P2 |
+| AI insertion modes (replace/insert/diff) | HIGH | HIGH | P2 |
+| File rename/delete toast | LOW | LOW | P2 |
+| Inline diff view | HIGH | HIGH | P3 |
+| Per-hunk accept/reject | HIGH | HIGH | P3 |
 
 **Priority key:**
-- P1: Must have for v1.1 launch
-- P2: Should have, add when possible
-- P3: Nice to have, future consideration
+- P1: Must ship in v2.0
+- P2: Should ship in v2.0 if time permits, otherwise v2.1
+- P3: Future milestone — requires dedicated research and planning
 
 ---
 
 ## Competitor Feature Analysis
 
-(Scoped to collaborative editor experience only — not full platform comparison)
+| Feature | VS Code | Cursor | Replit | Our Approach |
+|---------|---------|--------|--------|--------------|
+| Terminal position | Bottom panel, resizable via drag handle at top edge | Bottom panel (identical to VS Code) | Bottom panel with toggle button | Move to bottom with shadcn ResizableHandle |
+| Sidebar toggle | Ctrl+B toggles left sidebar; secondary sidebar toggle is separate | Same as VS Code | Toggle buttons visible in toolbar | Buttons in top bar (already have left toggle, add right) |
+| AI code blocks | N/A (extension-dependent) | Syntax highlighted with copy button, file path in header | Plain text in chat | react-syntax-highlighter (already installed) with copy button |
+| AI diff view | GitHub Copilot shows inline diffs | Inline diff with accept/reject per hunk; "Apply" model handles integration | Not prominent in Replit chat | Whole-file diff first (DiffEditor), per-hunk deferred |
+| Chat history | Per-workspace SQLite (Copilot) | Persisted per project in VS Code workspace state | Session-based with multi-session management | localStorage keyed by projectId |
+| Project management | Rename/delete via OS file system | Same | Rename/delete in dashboard with confirmation | Dialog for rename, confirmation dialog for delete |
+| Zoom | Ctrl+= / Ctrl+- / Ctrl+scroll; scales editor + UI | Same | Slider in settings | Per-component zoom via CSS custom property + Monaco/xterm API |
+| Toast notifications | Native VS Code notifications (bottom-right toast) | Same | Toast at top of screen | sonner (already wired), bottom-right |
 
-| Feature | CodeSandbox | Replit | iTECify v1.1 Approach |
-|---------|-------------|--------|------------------------|
-| Collaboration protocol | Proprietary OT-based sync | Y.js CRDT (added 2023) | Y.js CRDT via Hocuspocus — same CRDT model as Replit's backend |
-| Remote cursors | Yes, avatar follow mode | Yes, live colored cursors per user | Y.js awareness + y-monaco CSS injection — same outcome, no third-party service |
-| File tree as shared state | Local per-session, server-authoritative | Collaborative (Y.js) | Y.Array in Y.Doc — all peers see file ops as CRDT events |
-| Auth for collaboration rooms | Project URL = implicit auth | OAuth + team membership | JWT from Auth.js validated in Hocuspocus `onAuthenticate` hook |
-| Persistence | Cloud-backed (proprietary) | Cloud-backed (proprietary) | SQLite via `@hocuspocus/extension-sqlite` (dev); swappable for Database extension in prod |
-| Editor | CodeMirror 6 | CodeMirror 6 | Monaco (VS Code engine) — stronger TS/JS built-in support |
+---
+
+## Concrete Behavior Specifications
+
+These describe the exact expected behavior, concrete enough to write requirements from.
+
+### Terminal at Bottom
+
+- The editor area splits horizontally: editor above, terminal below, draggable handle between them.
+- Default split: editor 70%, terminal 30% of the content area height.
+- Minimum terminal height: 80px (enough to see 3-4 lines). Maximum: 80% of content area.
+- The right AI panel remains on the right side (full height, not split by the terminal).
+- Layout: `[Left sidebar] | [ResizablePanelGroup vertical: [Editor top] [Handle] [Terminal bottom]] | [AI panel right]`
+- The drag handle shows a visible grip (shadcn `withHandle`).
+- Terminal height persists in localStorage across sessions.
+
+### Sidebar Toggles
+
+- Left toggle (file tree): already exists. Ensure it emits `toast.info("File tree hidden")` / `toast.info("File tree shown")` — actually, **no** — toggles should NOT toast. They are visual state changes the user can see immediately. No toast needed.
+- Right toggle (AI panel): add a `ChevronLeft`/`ChevronRight` button to the top-right of the top bar. When collapsed, the full editor width is available. Transition: `transition-all duration-200 ease-in-out`, mirroring the left sidebar.
+- State persists for the session (no need for localStorage on sidebar visibility).
+
+### In-App Zoom
+
+- Zoom levels: 80%, 90%, 100% (default), 110%, 125%, 150%.
+- Controls: `+` and `−` buttons in the top bar, or keyboard shortcut `Ctrl+=` / `Ctrl+-`.
+- Current zoom level shown as a label (e.g., "100%") between the buttons.
+- Effect: Monaco `editor.updateOptions({ fontSize })`, xterm `terminal.options.fontSize` + `fitAddon.fit()`, UI text via `--zoom: <factor>` CSS custom property applied to the root `div` of `EditorShell`.
+- Persists in localStorage under key `itecify:zoom`.
+
+### AI Chat Code Blocks
+
+- Detect markdown code fences in message content (``` ``` with optional language identifier).
+- Render code blocks with `react-syntax-highlighter` (vscDarkPlus theme, already used in `SuggestionPanel.tsx`) inside the message bubble.
+- Show a "Copy" button (clipboard icon) at the top-right of each code block.
+- On copy: button label changes to "Copied!" for 1.5 seconds, then reverts. No toast for this — the inline feedback is sufficient.
+- Streaming messages: render partial code blocks during streaming. If a code fence is open but not yet closed, render what's available as plain code without the fence syntax.
+- Non-code content in messages: paragraphs with `whitespace-pre-wrap`, `break-words`.
+
+### AI Code Insertion Modes
+
+The suggestion card in `SuggestionPanel.tsx` gains a mode selector when a suggestion is in `done` or `pending` status:
+
+- **Replace file** (current behavior): calls `POST /api/ai/accept` which calls `AIPeer.applyAccept()`. The AIPeer replaces the entire Y.Text content.
+- **Insert at cursor**: does NOT call the server accept endpoint. Instead, reads `monacoEditor.getPosition()` for the active file, converts cursor position to a character offset in the Y.Text, and inserts the suggestion's code at that position via `yText.insert(offset, code)`. Marks the suggestion as `accepted` via `POST /api/ai/accept` (or a new endpoint).
+- **Apply as diff**: opens the diff view for this suggestion (see inline diff section). Deferred to v2.1.
+
+The default mode is "Replace file" (backward compatible).
+
+### Chat History Persistence
+
+- On `addMessage`: after adding to Zustand state, write the full `chatMessages` array to `localStorage` under key `itecify:chat:${projectId}`.
+- On mount (in `ChatSidebar.tsx`): in a `useEffect` with `[projectId]` dependency, read from localStorage and hydrate the store via a new `loadMessages(projectId, messages)` action. Do this client-side only (never during SSR). This avoids the hydration error that Zustand `persist` caused.
+- Maximum stored messages: 100 per project (trim oldest when exceeded).
+- Messages stored: role, content, status, timestamp. Do not store `suggestionId` — it becomes stale after page reload.
+
+### Project Rename
+
+- Dashboard: each `ProjectCard` gets a dropdown menu (three-dot icon, appears on hover). "Rename" opens an inline edit on the card title, or a small Dialog with a text input pre-filled with the current name.
+- In-editor: clicking the project name in the top bar (`<span className="text-base font-semibold truncate">{projectId}</span>`) transitions it to an inline text input. On Enter or blur: `POST /api/projects/:id` with `{ name }`.
+- Currently the top bar shows `{projectId}` (the UUID). After rename, it should show `{project.name}`. This requires fetching the project name on editor load (currently it is not fetched — fix needed alongside rename).
+- On success: `toast.success("Project renamed")`.
+- On error: `toast.error("Failed to rename project")`.
+
+### Project Delete
+
+- Dashboard: dropdown menu on `ProjectCard` includes "Delete". Clicking opens a confirmation `Dialog`: "Delete [project name]? This cannot be undone." with a red "Delete" button.
+- On confirm: `DELETE /api/projects/:id`. Server must: release any active container for this projectId from the pool (send event via Socket.io or directly), delete Y.doc persistence from Hocuspocus SQLite (Hocuspocus stores docs in SQLite by room name = projectId), delete the Prisma `Project` row (cascades to any relations).
+- On success: remove the card from the dashboard grid. `toast.success("Project deleted")`.
+- Do NOT redirect to dashboard from within the editor on delete — the user would have already navigated from the dashboard to confirm.
+
+### Sandbox Timeout Fix (UAT-4)
+
+Current bug in `sandbox-socket.ts` timeout handler (line 121-127):
+```
+entry.timeoutHandle = setTimeout(() => {
+  const current = sessions.get(projectId)
+  if (current?.version !== version) return
+  current.bashStream?.write('\x03')   // sends SIGINT
+  io.to(room).emit('sandbox:error', projectId, 'Execution timed out after 30s')
+  io.to(room).emit('sandbox:status', projectId, 'idle')
+  // BUG: pool.release() and sessions.delete() are never called here
+}, SANDBOX.EXEC_TIMEOUT_MS)
+```
+
+Fix: after emitting `sandbox:status` idle, also call `pool.release(entry.containerId, entry.language)` and `sessions.delete(projectId)`. Change status from `idle` to `error` on timeout (red dot in terminal status bar).
+
+The terminal's existing `sandbox:error` handler already writes the red ANSI error. No frontend changes needed — just verify the message appears correctly after the backend fix.
+
+### Toast Notification Coverage
+
+All mutations that currently happen silently should emit toasts. Current coverage (already in EditorShell):
+- Link copied: `toast.success('Link copied')` ✓
+- File deleted by another user: `toast.info(...)` ✓
+
+Missing coverage (add in v2.0):
+- File created: `toast.success('File created')`
+- File renamed: `toast.success('Renamed to [name]')`
+- File deleted (by self): `toast.success('[name] deleted')`
+- Project renamed: `toast.success('Project renamed')`
+- Project deleted: `toast.success('Project deleted')`
+- AI suggestion accepted: `toast.success('Applied to [filename]')`
+- AI suggestion rejected: `toast.info('Suggestion dismissed')`
+- Connection lost: `toast.warning('Disconnected — reconnecting...')` (tie to socket disconnect event)
+- Connection restored: `toast.success('Reconnected')`
 
 ---
 
 ## Sources
 
-- [Hocuspocus — Hooks reference](https://tiptap.dev/docs/hocuspocus/server/hooks) — official docs, verified 2026-03-28
-- [Hocuspocus — Authentication guide](https://tiptap.dev/docs/hocuspocus/guides/auth) — official docs, verified 2026-03-28
-- [Hocuspocus — SQLite extension](https://tiptap.dev/docs/hocuspocus/server/extensions/sqlite) — official docs, verified 2026-03-28
-- [Hocuspocus — Persistence guide](https://tiptap.dev/docs/hocuspocus/guides/persistence) — official docs, verified 2026-03-28
-- [y-monaco — GitHub repository](https://github.com/yjs/y-monaco) — official repo, verified 2026-03-28
-- [Monaco + Hocuspocus example](https://tiptap.dev/hocuspocus/examples/monaco) — official Tiptap example, verified 2026-03-28
-- [Auth.js — Migrating to v5](https://authjs.dev/getting-started/migrating-to-v5) — official migration guide, verified 2026-03-28
-- [Auth.js — Next.js reference](https://authjs.dev/reference/nextjs) — official docs, verified 2026-03-28
-- [y-websocket — Yjs Docs](https://docs.yjs.dev/ecosystem/connection-provider/y-websocket) — official Yjs docs
-- [y-monaco — multiple files discussion](https://discuss.yjs.dev/t/y-monaco-multiple-files/289) — Yjs community (MEDIUM confidence: community forum, not official docs)
-- [Setting up Auth in Next.js 15 with NextAuth.js v5](https://medium.com/front-end-weekly/setting-up-authentication-in-next-js-15-using-nextauth-js-v5-264f54d5471f) — cross-reference article
+- [VS Code Custom Layout docs](https://code.visualstudio.com/docs/configure/custom-layout) — terminal panel positioning and resizable behavior
+- [VS Code User Interface docs](https://code.visualstudio.com/docs/getstarted/userinterface) — sidebar toggle behavior (Ctrl+B)
+- [shadcn/ui Resizable component](https://ui.shadcn.com/docs/components/radix/resizable) — react-resizable-panels v4, ResizablePanelGroup/Panel/Handle API
+- [react-resizable-panels npm](https://www.npmjs.com/package/react-resizable-panels) — persistence support, min/max size constraints
+- [shadcn/ai code block component](https://www.shadcn.io/ai/code-block) — Shiki-powered code blocks with copy button pattern for AI chat
+- [Vercel AI SDK markdown chatbot with memoization](https://ai-sdk.dev/cookbook/next/markdown-chatbot-with-memoization) — streaming-safe markdown rendering pattern
+- [Monaco inline diff with accept/reject (GitHub)](https://github.com/Dimitri-WEI-Lingfeng/monaco-inline-diff-editor-with-accept-reject-undo) — reference implementation for Monaco diff with accept/reject
+- [Monaco IDiffEditorBaseOptions](https://microsoft.github.io/monaco-editor/typedoc/interfaces/editor.IDiffEditorBaseOptions.html) — DiffEditor API
+- [y-monaco GitHub](https://github.com/yjs/y-monaco) — MonacoBinding constraints and known issues
+- [sonner GitHub](https://github.com/emilkowalski/sonner) — already-installed toast library, API reference
+- [shadcn/ui Sonner docs](https://www.shadcn.io/ui/sonner) — Toaster provider wiring
+- [MDN CSS zoom property](https://developer.mozilla.org/en-US/docs/Web/CSS/zoom) — zoom vs transform:scale cross-browser behavior
+- [Cursor features page](https://cursor.com/features) — AI diff view, inline suggestion patterns
+- [Replit 2025 in review](https://blog.replit.com/2025-replit-in-review) — chat persistence, project management patterns
+- [Next.js Server Actions with Prisma](https://www.hashbuilds.com/articles/next-js-server-actions-with-prisma-complete-crud-tutorial) — rename/delete CRUD pattern
 
 ---
-*Feature research for: iTECify v1.1 — Collaborative Editor Core (Hocuspocus + Monaco + Y.js + NextAuth.js v5)*
-*Researched: 2026-03-28*
+*Feature research for: v2.0 UI/UX & Feature Polish — iTECify collaborative web IDE*
+*Researched: 2026-03-30*
